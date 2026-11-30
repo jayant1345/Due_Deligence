@@ -2086,6 +2086,212 @@
     downloadCaseFieldFormPdf(resolvedId, downloadFlag);
   }
 
+  // =========================================================================
+  // WATERMARK-PRESERVING PHOTO ROTATION FOR SELFIE & HOME/OFFICE PHOTO SLOTS
+  // Rotates the photo pixels (90° Left / 90° Right / Auto) on the server while
+  // keeping the HOME/OFFICE ADDRESS + GPS watermark banner horizontally at the bottom.
+  // =========================================================================
+  function _resolveActiveServerCaseId() {
+    const cid =
+      (typeof window.activeCaseId !== "undefined" && window.activeCaseId) ||
+      document.getElementById("caseSelectorSelect")?.value ||
+      "";
+    if (typeof window.caseRegistry !== "undefined" && window.caseRegistry && cid && window.caseRegistry[cid]) {
+      return window.caseRegistry[cid].db_id || cid;
+    }
+    return cid;
+  }
+
+  async function rotateAttendanceSelfie(degOrMode = 90) {
+    const serverCaseId = _resolveActiveServerCaseId();
+    if (!serverCaseId) {
+      alert("Please select an active case first.");
+      return;
+    }
+    const selfieImg = document.getElementById("selfieModalImg") || document.getElementById("dispAgentSelfieCardImg");
+    const activeSrc = (selfieImg && selfieImg.src) || "";
+    const isAuto = String(degOrMode).toLowerCase() === "auto";
+    const deg = isAuto ? "auto" : ((Number(degOrMode) % 360) + 360) % 360;
+
+    const btnL = document.getElementById("btnSelfieRotateLeft");
+    const btnR = document.getElementById("btnSelfieRotateRight");
+    const statusTxt = document.getElementById("selfieRotateStatusText");
+    if (btnL) btnL.disabled = true;
+    if (btnR) btnR.disabled = true;
+    if (statusTxt) {
+      statusTxt.textContent = "Rotating...";
+      statusTxt.classList.remove("hidden");
+    }
+
+    try {
+      const res = await fetch(`/api/v1/cases/${encodeURIComponent(serverCaseId)}/documents/rotate`, {
+        method: "POST",
+        headers: _getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          doc_type: "AGENT_SELFIE",
+          image_url: activeSrc && !activeSrc.includes("placeholders") && !activeSrc.startsWith("data:") ? activeSrc : "",
+          degrees: deg,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const newUrl = data.image_url || `${activeSrc.split("?")[0]}?t=${Date.now()}`;
+
+      // Clear any stale localStorage selfie cache so the rotated server image is authoritative
+      try {
+        if (typeof window.activeCaseId !== "undefined" && window.activeCaseId) {
+          localStorage.removeItem("selfie_" + window.activeCaseId);
+        }
+        localStorage.removeItem("selfie_" + serverCaseId);
+      } catch (_) {}
+
+      ["selfieModalImg", "dispAgentSelfieCardImg", "dispAgentSelfieThumb"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.src = newUrl;
+      });
+
+      if (typeof window.caseRegistry !== "undefined" && window.caseRegistry) {
+        const c = window.caseRegistry[window.activeCaseId] || window.caseRegistry[serverCaseId];
+        if (c) c.agent_selfie = newUrl;
+      }
+
+      if (typeof window.fetchLiveCaseDocuments === "function" && window.activeCaseId) {
+        await window.fetchLiveCaseDocuments(window.activeCaseId);
+        // Re-apply cache-busted URL so browser doesn't show cached pre-rotation bitmap
+        ["selfieModalImg", "dispAgentSelfieCardImg", "dispAgentSelfieThumb"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.src = newUrl;
+        });
+      }
+
+      if (statusTxt) {
+        statusTxt.textContent = `Rotated ${data.rotated_degrees || deg}° ✓`;
+        setTimeout(() => {
+          if (statusTxt) statusTxt.classList.add("hidden");
+        }, 2000);
+      }
+    } catch (e) {
+      console.warn("rotateAttendanceSelfie error:", e);
+      if (statusTxt) statusTxt.classList.add("hidden");
+      alert("Could not rotate attendance selfie: " + (e.message || "Server error"));
+    } finally {
+      if (btnL) btnL.disabled = false;
+      if (btnR) btnR.disabled = false;
+    }
+  }
+
+  async function rotateSitePhotoSlot(slotIndex, degOrMode = 90) {
+    const serverCaseId = _resolveActiveServerCaseId();
+    if (!serverCaseId) {
+      alert("Please select an active case first.");
+      return;
+    }
+    const slotImg = document.getElementById(`imgPhoto${slotIndex}`);
+    const activeSrc = (slotImg && slotImg.src) || "";
+    if (!activeSrc || activeSrc.includes("placeholders")) {
+      alert(`No uploaded photo in Slot ${slotIndex} to rotate yet.`);
+      return;
+    }
+
+    const activeFolder =
+      (typeof window.currentPhotoFolder !== "undefined" && window.currentPhotoFolder) || "residence";
+    const c =
+      typeof window.caseRegistry !== "undefined" && window.caseRegistry && window.activeCaseId
+        ? window.caseRegistry[window.activeCaseId]
+        : null;
+    const folderList = c
+      ? activeFolder === "residence"
+        ? c.residence_photos
+        : activeFolder === "co_work"
+          ? c.co_work_photos
+          : c.work_photos
+      : null;
+    const slotObj = Array.isArray(folderList) ? folderList[slotIndex - 1] : null;
+    const docId = slotObj && slotObj.id && !String(slotObj.id).includes("_") ? slotObj.id : null;
+
+    const isAuto = String(degOrMode).toLowerCase() === "auto";
+    const deg = isAuto ? "auto" : ((Number(degOrMode) % 360) + 360) % 360;
+
+    const statusBadge = document.getElementById(`statusPhoto${slotIndex}`);
+    const prevStatusText = statusBadge ? statusBadge.textContent : "";
+    if (statusBadge) statusBadge.textContent = "ROTATING...";
+
+    try {
+      const res = await fetch(`/api/v1/cases/${encodeURIComponent(serverCaseId)}/documents/rotate`, {
+        method: "POST",
+        headers: _getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          document_id: docId,
+          slot_number: slotIndex,
+          folder: activeFolder,
+          image_url: activeSrc,
+          degrees: deg,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const newUrl = data.image_url || `${activeSrc.split("?")[0]}?t=${Date.now()}`;
+
+      if (slotImg) slotImg.src = newUrl;
+      if (slotObj) slotObj.src = newUrl;
+      if (statusBadge) statusBadge.textContent = "ROTATED ✓";
+
+      if (typeof window.fetchLiveCaseDocuments === "function" && window.activeCaseId) {
+        await window.fetchLiveCaseDocuments(window.activeCaseId);
+        if (slotImg) slotImg.src = newUrl;
+        if (slotObj) slotObj.src = newUrl;
+      }
+      setTimeout(() => {
+        if (statusBadge && statusBadge.textContent === "ROTATED ✓") {
+          statusBadge.textContent = prevStatusText || "MATCH";
+        }
+      }, 1800);
+    } catch (e) {
+      console.warn("rotateSitePhotoSlot error:", e);
+      if (statusBadge) statusBadge.textContent = prevStatusText || "MATCH";
+      alert(`Could not rotate Photo ${slotIndex}: ` + (e.message || "Server error"));
+    }
+  }
+
+  // Enhance rotateDocModal so rotating a Residence/Office photo inside the full-page lightbox (#docZoomModal)
+  // also refreshes the 4-slot grid cards (imgPhoto1..4) and live case documents with the cache-busted URL.
+  if (typeof window.rotateDocModal === "function" && !window.rotateDocModal._wmSlotSyncWrapped) {
+    const origRotateDocModal = window.rotateDocModal;
+    const wrappedRotateDocModal = async function (degOrMode = 90) {
+      const result = await origRotateDocModal.apply(this, arguments);
+      try {
+        const frontImg = document.getElementById("zoomFrontImg");
+        const latestSrc = (frontImg && frontImg.src) || "";
+        const cleanFile = latestSrc ? latestSrc.split("?")[0].split("/").pop() : "";
+        if (cleanFile) {
+          for (let s = 1; s <= 4; s++) {
+            const slotEl = document.getElementById(`imgPhoto${s}`);
+            if (slotEl && slotEl.src && slotEl.src.split("?")[0].endsWith(cleanFile)) {
+              slotEl.src = latestSrc;
+            }
+          }
+          ["selfieModalImg", "dispAgentSelfieCardImg", "dispAgentSelfieThumb"].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el && el.src && el.src.split("?")[0].endsWith(cleanFile)) {
+              el.src = latestSrc;
+            }
+          });
+        }
+      } catch (_) {}
+      return result;
+    };
+    wrappedRotateDocModal._wmSlotSyncWrapped = true;
+    window.rotateDocModal = wrappedRotateDocModal;
+  }
+
+  window.rotateAttendanceSelfie = rotateAttendanceSelfie;
+  window.rotateSitePhotoSlot = rotateSitePhotoSlot;
   window.downloadCaseFieldFormPdf = downloadCaseFieldFormPdf;
   window.downloadActiveCaseFieldFormPdf = downloadActiveCaseFieldFormPdf;
   window.switchActivityLogViewMode = switchActivityLogViewMode;

@@ -2805,6 +2805,9 @@ async def rotate_case_document_image(
 
     doc_id_str = str((req or {}).get("document_id") or "").strip()
     image_url = str((req or {}).get("image_url") or "").strip()
+    req_doc_type = str((req or {}).get("doc_type") or "").strip().upper()
+    req_folder = str((req or {}).get("folder") or "").strip().lower()
+    req_slot = (req or {}).get("slot_number")
     degrees_raw = (req or {}).get("degrees", "auto")
 
     # Strip any query-string cache buster from image_url
@@ -2824,16 +2827,53 @@ async def rotate_case_document_image(
         except ValueError:
             target_doc = None
 
-    if not target_doc and clean_img_url:
-        base_fname = os.path.basename(clean_img_url)
-        res = await db.execute(select(CaseDocument).where(CaseDocument.case_id == loan_case.id))
-        for d in res.scalars().all():
-            u1 = (d.watermarked_url or "").split("?")[0]
-            u2 = (d.storage_url or "").split("?")[0]
-            u3 = ((d.ocr_data or {}).get("image_url") or "").split("?")[0] if isinstance(d.ocr_data, dict) else ""
-            if any(base_fname and os.path.basename(u) == base_fname for u in (u1, u2, u3) if u):
-                target_doc = d
-                break
+    if not target_doc:
+        base_fname = os.path.basename(clean_img_url) if clean_img_url else ""
+        clean_base_fname = base_fname[3:] if base_fname.startswith("wm_") else base_fname
+        res = await db.execute(
+            select(CaseDocument)
+            .where(CaseDocument.case_id == loan_case.id)
+            .order_by(desc(CaseDocument.created_at))
+        )
+        all_case_docs = res.scalars().all()
+        if clean_base_fname:
+            for d in all_case_docs:
+                u1 = (d.watermarked_url or "").split("?")[0]
+                u2 = (d.storage_url or "").split("?")[0]
+                u3 = ((d.ocr_data or {}).get("image_url") or "").split("?")[0] if isinstance(d.ocr_data, dict) else ""
+                for u in (u1, u2, u3):
+                    if not u:
+                        continue
+                    ub = os.path.basename(u)
+                    ub_clean = ub[3:] if ub.startswith("wm_") else ub
+                    if ub == base_fname or ub_clean == clean_base_fname:
+                        target_doc = d
+                        break
+                if target_doc:
+                    break
+        if not target_doc and req_doc_type == "AGENT_SELFIE":
+            for d in all_case_docs:
+                dt_val = d.doc_type.value if hasattr(d.doc_type, "value") else str(d.doc_type)
+                if str(dt_val).upper() == "AGENT_SELFIE":
+                    target_doc = d
+                    break
+        if not target_doc and req_slot is not None:
+            try:
+                slot_int = int(req_slot)
+            except (TypeError, ValueError):
+                slot_int = None
+            if slot_int is not None:
+                for d in all_case_docs:
+                    od = d.ocr_data if isinstance(d.ocr_data, dict) else {}
+                    d_slot = getattr(d, "slot_number", None) or od.get("slot_number")
+                    try:
+                        d_slot_int = int(d_slot) if d_slot is not None else None
+                    except (TypeError, ValueError):
+                        d_slot_int = None
+                    d_folder = str(od.get("folder") or "").lower()
+                    if d_slot_int == slot_int and (not req_folder or d_folder == req_folder):
+                        target_doc = d
+                        break
 
     # Collect all candidate file paths on disk to rotate in lockstep
     paths_to_rotate = set()
@@ -2853,6 +2893,17 @@ async def rotate_case_document_image(
         p = _resolve_doc_image_path(u_clean)
         if p and os.path.exists(p):
             paths_to_rotate.add(os.path.normpath(p))
+            # Also check for companion raw or wm_ file in same directory
+            p_dir = os.path.dirname(p)
+            p_base = os.path.basename(p)
+            if p_base.startswith("wm_"):
+                raw_companion = os.path.join(p_dir, p_base[3:])
+                if os.path.exists(raw_companion):
+                    paths_to_rotate.add(os.path.normpath(raw_companion))
+            else:
+                wm_companion = os.path.join(p_dir, f"wm_{p_base}")
+                if os.path.exists(wm_companion):
+                    paths_to_rotate.add(os.path.normpath(wm_companion))
         fname = os.path.basename(u_clean)
         if fname:
             for extra_cand in (
@@ -2876,7 +2927,26 @@ async def rotate_case_document_image(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid rotation degrees")
 
     if deg in (90, 180, 270):
-        await run_in_threadpool(_apply_rotation_if_needed, deg, *list(paths_to_rotate))
+        from app.services.image_watermark import rotate_photo_keep_bottom_watermark
+        off_addr = loan_case.office_address
+        co_off_addr = loan_case.co_applicant_office_address
+        if loan_case.field_form_data:
+            try:
+                ffd = json.loads(loan_case.field_form_data) if isinstance(loan_case.field_form_data, str) else loan_case.field_form_data
+                if isinstance(ffd, dict):
+                    off_addr = (ffd.get("office_details") or {}).get("address") or off_addr
+                    co_off_addr = (ffd.get("office_details_co") or {}).get("address") or co_off_addr
+            except Exception:
+                pass
+        await run_in_threadpool(
+            rotate_photo_keep_bottom_watermark,
+            deg,
+            list(paths_to_rotate),
+            target_doc,
+            loan_case,
+            off_addr,
+            co_off_addr,
+        )
 
     if target_doc:
         target_doc.captured_at = datetime.now(timezone.utc)
@@ -2887,9 +2957,18 @@ async def rotate_case_document_image(
             target_doc.ocr_data = updated_ocr
         await db.commit()
 
-    canonical_url = clean_img_url or (target_doc.watermarked_url if target_doc else "") or ""
-    if "/static/extracted_pages/" in canonical_url:
-        canonical_url = canonical_url.replace("/static/extracted_pages/", "/storage/separated_docs/")
+    raw_canonical = (target_doc.watermarked_url if target_doc and target_doc.watermarked_url else None) or clean_img_url or ""
+    norm_canonical = raw_canonical.replace("\\", "/")
+    if "/static/extracted_pages/" in norm_canonical:
+        norm_canonical = norm_canonical.replace("/static/extracted_pages/", "/storage/separated_docs/")
+    if "storage_uploads/" in norm_canonical:
+        canonical_url = "/storage/" + norm_canonical.split("storage_uploads/")[-1]
+    elif norm_canonical.startswith("/"):
+        canonical_url = norm_canonical
+    elif norm_canonical:
+        canonical_url = f"/storage/{norm_canonical}"
+    else:
+        canonical_url = ""
     cache_busted_url = f"{canonical_url}?t={int(datetime.now(timezone.utc).timestamp() * 1000)}" if canonical_url else ""
 
     return {
