@@ -2290,8 +2290,280 @@
     window.rotateDocModal = wrappedRotateDocModal;
   }
 
+  async function saveSelfieRotationToCase() {
+    const serverCaseId = _resolveActiveServerCaseId();
+    if (!serverCaseId) {
+      alert("Please select an active case first.");
+      return;
+    }
+    const selfieImg = document.getElementById("selfieModalImg") || document.getElementById("dispAgentSelfieCardImg");
+    const activeSrc = (selfieImg && selfieImg.src) || "";
+    const saveBtn = document.getElementById("btnSelfieSaveRotation");
+    const saveTxt = document.getElementById("btnSelfieSaveRotationText");
+    const statusTxt = document.getElementById("selfieRotateStatusText");
+    if (saveBtn) saveBtn.disabled = true;
+    if (saveTxt) saveTxt.textContent = "Saving...";
+
+    try {
+      const res = await fetch(`/api/v1/cases/${encodeURIComponent(serverCaseId)}/documents/rotate`, {
+        method: "POST",
+        headers: _getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          doc_type: "AGENT_SELFIE",
+          image_url: activeSrc && !activeSrc.includes("placeholders") && !activeSrc.startsWith("data:") ? activeSrc : "",
+          degrees: 0,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const newUrl = data.image_url || `${activeSrc.split("?")[0]}?v=${Date.now()}`;
+
+      try {
+        if (typeof window.activeCaseId !== "undefined" && window.activeCaseId) {
+          localStorage.removeItem("selfie_" + window.activeCaseId);
+        }
+        localStorage.removeItem("selfie_" + serverCaseId);
+      } catch (_) {}
+
+      ["selfieModalImg", "dispAgentSelfieCardImg", "dispAgentSelfieThumb"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.src = newUrl;
+      });
+
+      if (typeof window.caseRegistry !== "undefined" && window.caseRegistry) {
+        const c = window.caseRegistry[window.activeCaseId] || window.caseRegistry[serverCaseId];
+        if (c) c.agent_selfie = newUrl;
+      }
+
+      if (typeof window.fetchLiveCaseDocuments === "function" && window.activeCaseId) {
+        await window.fetchLiveCaseDocuments(window.activeCaseId);
+        ["selfieModalImg", "dispAgentSelfieCardImg", "dispAgentSelfieThumb"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.src = newUrl;
+        });
+      }
+
+      if (saveTxt) saveTxt.textContent = "Saved ✓";
+      if (statusTxt) {
+        statusTxt.textContent = "✓ Saved to Case!";
+        statusTxt.classList.remove("hidden");
+        setTimeout(() => {
+          if (statusTxt) statusTxt.classList.add("hidden");
+        }, 2500);
+      }
+      if (typeof window.showToast === "function") {
+        window.showToast("✓ Attendance Selfie rotation saved permanently to case!", 3500);
+      }
+      setTimeout(() => {
+        if (saveTxt) saveTxt.textContent = "Save";
+      }, 2200);
+    } catch (e) {
+      console.warn("saveSelfieRotationToCase error:", e);
+      if (saveTxt) saveTxt.textContent = "Save";
+      alert("Could not save attendance selfie rotation: " + (e.message || "Server error"));
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  }
+
+  async function saveSlotPhotoRotationToCase(slotIndex) {
+    const serverCaseId = _resolveActiveServerCaseId();
+    if (!serverCaseId) {
+      alert("Please select an active case first.");
+      return;
+    }
+    const slotImg = document.getElementById(`imgPhoto${slotIndex}`);
+    const activeSrc = (slotImg && slotImg.src) || "";
+    if (!activeSrc || activeSrc.includes("placeholders")) {
+      alert(`No uploaded photo in Slot ${slotIndex} to save yet.`);
+      return;
+    }
+    const activeFolder =
+      (typeof window.currentPhotoFolder !== "undefined" && window.currentPhotoFolder) || "residence";
+    const c =
+      typeof window.caseRegistry !== "undefined" && window.caseRegistry && window.activeCaseId
+        ? window.caseRegistry[window.activeCaseId]
+        : null;
+    const folderList = c
+      ? activeFolder === "residence"
+        ? c.residence_photos
+        : activeFolder === "co_work"
+          ? c.co_work_photos
+          : c.work_photos
+      : null;
+    const slotObj = Array.isArray(folderList) ? folderList[slotIndex - 1] : null;
+    const docId = slotObj && slotObj.id && !String(slotObj.id).includes("_") ? slotObj.id : null;
+
+    const saveBtn = document.getElementById(`btnSavePhotoSlot${slotIndex}`);
+    const statusBadge = document.getElementById(`statusPhoto${slotIndex}`);
+    const prevStatusText = statusBadge ? statusBadge.textContent : "";
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = "⏳";
+    }
+    if (statusBadge) statusBadge.textContent = "SAVING...";
+
+    try {
+      const res = await fetch(`/api/v1/cases/${encodeURIComponent(serverCaseId)}/documents/rotate`, {
+        method: "POST",
+        headers: _getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          document_id: docId,
+          slot_number: slotIndex,
+          folder: activeFolder,
+          image_url: activeSrc,
+          degrees: 0,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const newUrl = data.image_url || `${activeSrc.split("?")[0]}?v=${Date.now()}`;
+      if (slotImg) slotImg.src = newUrl;
+      if (slotObj) slotObj.src = newUrl;
+      if (saveBtn) saveBtn.textContent = "✓ Saved";
+      if (statusBadge) statusBadge.textContent = "SAVED ✓";
+
+      if (typeof window.fetchLiveCaseDocuments === "function" && window.activeCaseId) {
+        await window.fetchLiveCaseDocuments(window.activeCaseId);
+        if (slotImg) slotImg.src = newUrl;
+        if (slotObj) slotObj.src = newUrl;
+      }
+      if (typeof window.showToast === "function") {
+        window.showToast(`✓ Photo Slot ${slotIndex} rotation saved permanently to case!`, 3500);
+      }
+      setTimeout(() => {
+        if (saveBtn) saveBtn.textContent = "💾 Save";
+        if (statusBadge && statusBadge.textContent === "SAVED ✓") {
+          statusBadge.textContent = prevStatusText || "MATCH";
+        }
+      }, 2200);
+    } catch (e) {
+      console.warn("saveSlotPhotoRotationToCase error:", e);
+      if (saveBtn) saveBtn.textContent = "💾 Save";
+      if (statusBadge) statusBadge.textContent = prevStatusText || "MATCH";
+      alert(`Could not save Photo ${slotIndex}: ` + (e.message || "Server error"));
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  }
+
+  async function saveViewerPhotoRotationToCase() {
+    const serverCaseId = _resolveActiveServerCaseId();
+    if (!serverCaseId) {
+      alert("Please select an active case first.");
+      return;
+    }
+    const d =
+      typeof window.viewerDocList !== "undefined" &&
+      Array.isArray(window.viewerDocList) &&
+      typeof window.viewerCurrentIndex === "number"
+        ? window.viewerDocList[window.viewerCurrentIndex]
+        : null;
+    const flipCard = document.getElementById("zoomFlipCard");
+    const isFlipped = flipCard && flipCard.classList.contains("is-flipped");
+    const frontImg = document.getElementById("zoomFrontImg");
+    const backImg = document.getElementById("zoomBackImg");
+    const activeImg = isFlipped ? backImg : frontImg;
+    const activeSrc = (activeImg && activeImg.src) || (d && d.src) || "";
+    if (!activeSrc || activeSrc.includes("placeholders")) {
+      alert("No photo or document loaded to save.");
+      return;
+    }
+
+    // If there is any pending CSS rotation in docZoomState, commit that rotation; else commit 0 (confirm saved state)
+    const pendingCssDeg =
+      typeof window.docZoomState !== "undefined" && window.docZoomState && Number(window.docZoomState.rotation)
+        ? ((Number(window.docZoomState.rotation) % 360) + 360) % 360
+        : 0;
+
+    const btnTop = document.getElementById("btnViewerSaveRotation");
+    const txtTop = document.getElementById("btnViewerSaveRotationText");
+    const btnHud = document.getElementById("btnHudSaveRotation");
+    const txtHud = document.getElementById("btnHudSaveRotationText");
+    if (btnTop) btnTop.disabled = true;
+    if (btnHud) btnHud.disabled = true;
+    if (txtTop) txtTop.textContent = "Saving...";
+    if (txtHud) txtHud.textContent = "Saving...";
+
+    try {
+      const docId = !isFlipped && d && d.id && !String(d.id).includes("_") ? d.id : null;
+      const res = await fetch(`/api/v1/cases/${encodeURIComponent(serverCaseId)}/documents/rotate`, {
+        method: "POST",
+        headers: _getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          document_id: docId,
+          image_url: activeSrc,
+          degrees: pendingCssDeg,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      const newUrl = data.image_url || `${activeSrc.split("?")[0]}?v=${Date.now()}`;
+
+      if (typeof window.docZoomState !== "undefined" && window.docZoomState) {
+        window.docZoomState.rotation = 0;
+        if (typeof window.updateZoomTransform === "function") window.updateZoomTransform();
+      }
+      if (activeImg) activeImg.src = newUrl;
+      if (d) {
+        if (isFlipped && d.backSrc) d.backSrc = newUrl;
+        else d.src = newUrl;
+      }
+
+      const cleanFile = newUrl.split("?")[0].split("/").pop();
+      if (cleanFile) {
+        for (let s = 1; s <= 4; s++) {
+          const slotEl = document.getElementById(`imgPhoto${s}`);
+          if (slotEl && slotEl.src && slotEl.src.split("?")[0].endsWith(cleanFile)) {
+            slotEl.src = newUrl;
+          }
+        }
+        ["selfieModalImg", "dispAgentSelfieCardImg", "dispAgentSelfieThumb"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el && el.src && el.src.split("?")[0].endsWith(cleanFile)) {
+            el.src = newUrl;
+          }
+        });
+      }
+
+      if (typeof window.fetchLiveCaseDocuments === "function" && window.activeCaseId) {
+        await window.fetchLiveCaseDocuments(window.activeCaseId);
+      }
+
+      if (txtTop) txtTop.textContent = "Saved ✓";
+      if (txtHud) txtHud.textContent = "Saved ✓";
+      if (typeof window.showToast === "function") {
+        window.showToast("✓ Photo rotation saved permanently to case!", 3500);
+      }
+      setTimeout(() => {
+        if (txtTop) txtTop.textContent = "Save";
+        if (txtHud) txtHud.textContent = "Save";
+      }, 2200);
+    } catch (e) {
+      console.warn("saveViewerPhotoRotationToCase error:", e);
+      if (txtTop) txtTop.textContent = "Save";
+      if (txtHud) txtHud.textContent = "Save";
+      alert("Could not save rotation to case: " + (e.message || "Server error"));
+    } finally {
+      if (btnTop) btnTop.disabled = false;
+      if (btnHud) btnHud.disabled = false;
+    }
+  }
+
   window.rotateAttendanceSelfie = rotateAttendanceSelfie;
   window.rotateSitePhotoSlot = rotateSitePhotoSlot;
+  window.saveSelfieRotationToCase = saveSelfieRotationToCase;
+  window.saveSlotPhotoRotationToCase = saveSlotPhotoRotationToCase;
+  window.saveViewerPhotoRotationToCase = saveViewerPhotoRotationToCase;
   window.downloadCaseFieldFormPdf = downloadCaseFieldFormPdf;
   window.downloadActiveCaseFieldFormPdf = downloadActiveCaseFieldFormPdf;
   window.switchActivityLogViewMode = switchActivityLogViewMode;

@@ -1645,10 +1645,12 @@ async def list_case_documents(
             include_in_report = bool(d.ocr_data.get("include_in_report"))
 
         ocr_payload = d.ocr_data or {}
+        rot_ver = ocr_payload.get("rotated_at") if isinstance(ocr_payload, dict) else None
+        display_url = f"{clean_url}?v={rot_ver}" if (rot_ver and "?" not in clean_url) else clean_url
         if light and isinstance(ocr_payload, dict) and ocr_payload.get("source") == "pdf_ingest":
             ocr_payload = {
                 k: ocr_payload.get(k)
-                for k in ("source", "folder", "slot_number", "include_in_report", "original_filename", "relationship_to_applicant")
+                for k in ("source", "folder", "slot_number", "include_in_report", "original_filename", "relationship_to_applicant", "rotated_at")
                 if k in ocr_payload
             }
 
@@ -1657,7 +1659,7 @@ async def list_case_documents(
             "doc_type": doc_type_val,
             "slot_number": slot_num,
             "folder": doc_folder,
-            "url": clean_url,
+            "url": display_url,
             "include_in_report": include_in_report,
             "latitude": d.latitude,
             "longitude": d.longitude,
@@ -1706,6 +1708,9 @@ async def list_case_documents(
 
 def _resolve_doc_image_path(raw_url: Optional[str]) -> Optional[str]:
     """Same fallback search pdf_generator.py uses to turn a stored URL into a real file on disk."""
+    if not raw_url:
+        return None
+    raw_url = str(raw_url).split("?")[0].strip()
     if not raw_url:
         return None
     if os.path.exists(raw_url):
@@ -2663,6 +2668,9 @@ async def _ai_ingested_pages(db: AsyncSession, loan_case: LoanCase) -> List[Dict
             # Canonicalize all separated page URLs to persistent volume /storage/separated_docs/
             if "/static/extracted_pages/" in raw_url:
                 raw_url = raw_url.replace("/static/extracted_pages/", "/storage/separated_docs/")
+            rot_ver = page.get("rotated_at")
+            if rot_ver and "?" not in raw_url:
+                raw_url = f"{raw_url}?v={rot_ver}"
             page["image_url"] = raw_url
             page["doc_type"] = page.get("llm_doc_type", page.get("doc_type"))
             page["id"] = str(d.id)  # the actual CaseDocument row id, needed to delete this one page
@@ -2948,13 +2956,14 @@ async def rotate_case_document_image(
             co_off_addr,
         )
 
+    rot_ts = int(datetime.now(timezone.utc).timestamp() * 1000)
     if target_doc:
         target_doc.captured_at = datetime.now(timezone.utc)
-        if isinstance(target_doc.ocr_data, dict):
-            updated_ocr = dict(target_doc.ocr_data)
-            updated_ocr["rotation_needed"] = 0
-            updated_ocr["header_edge"] = "TOP"
-            target_doc.ocr_data = updated_ocr
+        updated_ocr = dict(target_doc.ocr_data) if isinstance(target_doc.ocr_data, dict) else {}
+        updated_ocr["rotation_needed"] = 0
+        updated_ocr["header_edge"] = "TOP"
+        updated_ocr["rotated_at"] = rot_ts
+        target_doc.ocr_data = updated_ocr
         await db.commit()
 
     raw_canonical = (target_doc.watermarked_url if target_doc and target_doc.watermarked_url else None) or clean_img_url or ""
@@ -2969,15 +2978,17 @@ async def rotate_case_document_image(
         canonical_url = f"/storage/{norm_canonical}"
     else:
         canonical_url = ""
-    cache_busted_url = f"{canonical_url}?t={int(datetime.now(timezone.utc).timestamp() * 1000)}" if canonical_url else ""
+    cache_busted_url = f"{canonical_url}?v={rot_ts}" if canonical_url else ""
 
     return {
         "status": "success",
+        "saved": True,
         "rotated_degrees": deg,
+        "rotated_at": rot_ts,
         "document_id": str(target_doc.id) if target_doc else doc_id_str,
         "image_url": cache_busted_url,
         "clean_url": canonical_url,
-        "message": f"Rotated {deg}° clockwise to upright position." if deg else "Document is already in upright position (0°).",
+        "message": f"Rotated {deg}° clockwise and saved permanently to case." if deg else "Rotation saved permanently to case.",
     }
 
 
