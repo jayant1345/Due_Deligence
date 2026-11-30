@@ -1375,18 +1375,26 @@ async def assemble_cpv_report_data(
     # Under "Verifier Executive":
     #   1st subfield (Name row 1) = CA Office Dealing Clerk / Executive
     #   2nd subfield (Name row 2) = Field Visit Executive (Field Agent)
+    # Strip any parenthetical role/designation suffix like "(Field Verification Officer)" or "(Sr. Partner)"
+    def _strip_verifier_brackets(val: Any) -> str:
+        if not val:
+            return ""
+        return re.sub(r"\s*\([^)]*\)", "", str(val)).strip()
+
     resolved_verifiers: List[str] = ["", ""]
     if verifier_names:
-        v_list = [str(n).strip() for n in verifier_names if str(n).strip()]
+        v_list = [_strip_verifier_brackets(n) for n in verifier_names if _strip_verifier_brackets(n)]
         if len(v_list) >= 2:
             resolved_verifiers = [v_list[0], v_list[1]]
         elif len(v_list) == 1:
             resolved_verifiers = ["", v_list[0]]
     else:
-        clerk_str = (_title(str(dealing_clerk).strip()) or str(dealing_clerk).strip()) if (dealing_clerk and str(dealing_clerk).strip()) else ""
+        clean_clerk = _strip_verifier_brackets(dealing_clerk)
+        clerk_str = (_title(clean_clerk) or clean_clerk) if clean_clerk else ""
         field_exec_str = ""
-        if raw_exec:
-            parts = [p.strip() for p in re.split(r"\s*(?:&|/|,|\band\b)\s*", str(raw_exec), flags=re.IGNORECASE) if p.strip()]
+        clean_raw_exec = _strip_verifier_brackets(raw_exec)
+        if clean_raw_exec:
+            parts = [p.strip() for p in re.split(r"\s*(?:&|/|,|\band\b)\s*", clean_raw_exec, flags=re.IGNORECASE) if p.strip()]
             formatted_parts = [_title(p) or p for p in parts]
             if clerk_str:
                 field_exec_str = ", ".join(formatted_parts)

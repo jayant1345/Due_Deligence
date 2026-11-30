@@ -636,7 +636,7 @@ def build_cpv_report(data: Dict[str, Any], output_path: str) -> Dict[str, Any]:
         co_names_str = ", ".join([x for x in co_names_list if x])
         _set_cell_or_na(_ucells(T[0], 3)[-1], co_names_str)
         row = 4
-    verifiers = (data.get("verifier_names") or []) + ["", ""]
+    verifiers = [re.sub(r"\s*\([^)]*\)", "", str(v or "")).strip() for v in ((data.get("verifier_names") or []) + ["", ""])]
     _set_cell(_ucells(T[0], row)[-1], verifiers[0])
     _set_cell(_ucells(T[0], row + 1)[-1], verifiers[1])
     _set_cell_or_na(_ucells(T[0], row + 2)[-1], data.get("file_allotted_by"))

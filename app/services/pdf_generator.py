@@ -463,6 +463,12 @@ def generate_certified_cpv_report(
     # Under "Verifier Executive":
     #   1st subfield = CA Office Dealing Clerk / Executive
     #   2nd subfield = Field Visit Executive (Field Agent)
+    # Strip any parenthetical role/designation suffix like "(Field Verification Officer)" or "(Sr. Partner)"
+    def _strip_exec_brackets(val: Any) -> str:
+        if not val:
+            return ""
+        return re.sub(r"\s*\([^)]*\)", "", str(val)).strip()
+
     field_visit_exec_name = (
         field_form.get("verifier_agent_name")
         or field_form.get("executive")
@@ -470,8 +476,8 @@ def generate_certified_cpv_report(
         or case_data.get("agent_name")
         or ""
     )
-    dealing_clerk_name = str(field_form.get("ca_dealing_clerk") or field_form.get("dealing_clerk") or "").strip()
-    field_visit_exec_clean = str(field_visit_exec_name or "").strip()
+    dealing_clerk_name = _strip_exec_brackets(field_form.get("ca_dealing_clerk") or field_form.get("dealing_clerk") or "")
+    field_visit_exec_clean = _strip_exec_brackets(field_visit_exec_name)
     if not dealing_clerk_name and field_visit_exec_clean:
         exec_parts = [p.strip() for p in re.split(r"\s*(?:&|/|,|\band\b)\s*", field_visit_exec_clean, flags=re.IGNORECASE) if p.strip()]
         if len(exec_parts) >= 2:
