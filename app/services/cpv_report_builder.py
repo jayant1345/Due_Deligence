@@ -19,6 +19,11 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt
 from PIL import Image
 
+from app.services.field_form_pdf_ingest import (
+    ensure_english_report_text,
+    sanitize_structure_to_english,
+)
+
 TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "report_templates")
 TEMPLATES = {1: "cpv_1_person.docx", 2: "cpv_2_person.docx"}
 PHOTO_SECTIONS = {
@@ -32,7 +37,9 @@ PHOTO_AREA_H_IN = 7.3
 
 
 def _v(value: Any) -> str:
-    return "" if value is None else str(value).strip()
+    if value is None:
+        return ""
+    return str(ensure_english_report_text(str(value).strip()) or "").strip()
 
 
 # ---------------------------------------------------------------------------
@@ -51,6 +58,7 @@ def _first_run_props(p) -> Optional[Any]:
 
 
 def _set_par_text(p, text: str) -> None:
+    text = str(ensure_english_report_text(text) or "") if text is not None else ""
     rpr = _first_run_props(p)
     if p.runs:
         p.runs[0].text = text
@@ -609,6 +617,7 @@ def _fill_summary_narrative(doc, data: Dict[str, Any], persons: int) -> None:
 # ---------------------------------------------------------------------------
 
 def build_cpv_report(data: Dict[str, Any], output_path: str) -> Dict[str, Any]:
+    data = sanitize_structure_to_english(data)
     applicant = data["applicant"]
     co = data.get("co_applicant")
     persons = 2 if co else 1

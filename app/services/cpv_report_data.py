@@ -18,6 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.document import CaseDocument, DocumentType
 from app.models.loan_case import LoanCase, VisitRecord
 from app.models.user import User
+from app.services.field_form_pdf_ingest import (
+    ensure_english_report_text,
+    sanitize_structure_to_english,
+)
 from app.services.pdf_separator import _name_score, assign_relationships, reconcile_case_documents
 
 SITE_PHOTO_TYPES = {
@@ -175,7 +179,10 @@ def _years_since(dmy: Optional[str], on: date) -> Optional[str]:
 def _strip_regional_suffix(val: Optional[str]) -> Optional[str]:
     # The PWA's Marital Status dropdown stores a bilingual value, e.g. "Married (પરિણિત)" -
     # fonts used for the report have no Gujarati glyphs, so that suffix prints as black boxes.
-    return re.sub(r"\s*\([^)]*\)\s*$", "", val).strip() if val else val
+    if not val:
+        return val
+    cleaned = ensure_english_report_text(val) or ""
+    return re.sub(r"\s*\([^)]*\)\s*$", "", cleaned).strip()
 
 
 def _strip_title_prefix(name: Optional[str]) -> Optional[str]:
@@ -1451,7 +1458,7 @@ async def assemble_cpv_report_data(
             "relation_to_applicant": ec_rel,
         })
 
-    return {
+    return sanitize_structure_to_english({
         "loan_type": loan_type,
         "bank_branch": f"{loan_case.bank_name}, {loan_case.branch}" if loan_case.branch else loan_case.bank_name,
         "report_date": on.strftime("%d.%m.%Y"),
@@ -1470,4 +1477,4 @@ async def assemble_cpv_report_data(
         "place": "Ahmedabad",
         "signature_path": sig_path,
         "cross_check": summary,
-    }
+    })

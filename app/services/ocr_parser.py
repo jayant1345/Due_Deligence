@@ -90,6 +90,7 @@ INSTRUCTIONS:
 3. Extract the address (if present) and calculate a match score (0-100) against the master target address.
 4. Extract unique identifiers (full Aadhaar number, PAN Number, Meter Number, Consumer Number, Employee ID/Code, Udyam Registration Number e.g. UDYAM-GJ-01-0123456, 15-character GSTIN e.g. 24ABCDE1234F1Z5).
 5. Note any signs of photo tampering, font mismatch, or discrepancies.
+6. ENGLISH ONLY OUTPUT: All extracted fields (extracted_name, extracted_address, summary, discrepancy_reasons) MUST be in English (Latin alphabet) only. If any text on the document is in Gujarati or Hindi, transliterate or translate it into English. Never output Gujarati or Devanagari characters.
 
 Return ONLY a valid JSON object with the following keys:
 {{

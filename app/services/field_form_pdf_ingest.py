@@ -53,6 +53,7 @@ relationship ("Self", "Husband", "Wife", "Father", "Mother", "Son", "Daughter", 
 Normalize obvious spelling slips in relations or positions (e.g. "FERIND" -> "Friend", "MENEGER" -> "Manager").
 If a field contains only "N", "NA", "Na", or "Nil" as a placeholder for "none", return null for that field
 (except office_ownership where "NA" is a radio button option, and nameboard_visibility_residence / office_nameboard_visibility where "No" is a real answer).
+ENGLISH ONLY OUTPUT (NO GUJARATI OR HINDI SCRIPT): Every extracted value in the JSON MUST be in clean English (Latin alphabet) only. Strip any Gujarati or Hindi translations in parentheses (e.g. output "TV" not "TV (ટેલિવિઝન)", "Married" not "Married (પરિણિત)"). If any name, address, landmark, relation, or answer is written in Gujarati or Hindi script, translate or transliterate it into English (e.g. "રમેશભાઈ પટેલ" -> "Rameshbhai Patel"). Never output any Gujarati or Devanagari characters.
 
 Return ONLY a JSON object with exactly these keys:
 {{
@@ -633,10 +634,387 @@ def reconcile_family_members_for_applicant(
     return cleaned_fam
 
 
+_INDIC_RE = re.compile(r"[\u0900-\u097F\u0A80-\u0AFF]")
+
+_INDIC_DIGIT_MAP = str.maketrans(
+    "૦૧૨૩૪૫૬૭૮૯०१२३४५६७८९",
+    "01234567890123456789",
+)
+
+# Exact Gujarati / Hindi CPV phrase & word translations (longer phrases first)
+_INDIC_PHRASE_TRANSLATIONS = [
+    ("પોતે / અરજદાર", "Self"),
+    ("બાઇક / એક્ટિવા", "TWO WHEELER"),
+    ("વોશિંગ મશીન", "WASHING MACHINE"),
+    ("ફોર વ્હીલર", "CAR"),
+    ("ટુ વ્હીલર", "TWO WHEELER"),
+    ("ડાઇનિંગ ટેબલ", "DINING TABLE"),
+    ("ટેલિવિઝન", "TV"),
+    ("રેફ્રિજરેટર", "FRIDGE"),
+    ("માઇક્રોવેવ", "MICROWAVE"),
+    ("ઇન્વર્ટર", "INVERTER"),
+    ("કમ્પ્યુટર", "COMPUTER"),
+    ("કોમ્પ્યુટર", "COMPUTER"),
+    ("સીસીટીવી", "CCTV"),
+    ("ભારત સરકાર", "Government of India"),
+    ("ગુજરાત સરકાર", "Government of Gujarat"),
+    ("અપરિણિત", "Unmarried"),
+    ("અપરણીત", "Unmarried"),
+    ("પરિણિત", "Married"),
+    ("પરણીત", "Married"),
+    ("અરજદાર", "Applicant"),
+    ("ગૃહિણી", "House Wife"),
+    ("ઘરકામ", "House Wife"),
+    ("વિદ્યાર્થી", "Student"),
+    ("આધારિત", "Dependent"),
+    ("નિવૃત્ત", "Retired"),
+    ("વ્યવસાય", "Business"),
+    ("ભાડુઆત", "Rented"),
+    ("ભાડાનું", "Rented"),
+    ("માલિક", "Owned"),
+    ("પોતાનું", "Owned"),
+    ("પાડોશી", "Neighbour"),
+    ("પડોશી", "Neighbour"),
+    ("બંગલો", "Bungalow"),
+    ("એપાર્ટમેન્ટ", "Apartment"),
+    ("સોસાયટી", "Society"),
+    ("કારખાનું", "Factory"),
+    ("ફેક્ટરી", "Factory"),
+    ("ગોડાઉન", "Godown"),
+    ("અમદાવાદ", "Ahmedabad"),
+    ("ગાંધીનગર", "Gandhinagar"),
+    ("વડોદરા", "Vadodara"),
+    ("રાજકોટ", "Rajkot"),
+    ("ભાવનગર", "Bhavnagar"),
+    ("જામનગર", "Jamnagar"),
+    ("જૂનાગઢ", "Junagadh"),
+    ("મહેસાણા", "Mehsana"),
+    ("આણંદ", "Anand"),
+    ("નડિયાદ", "Nadiad"),
+    ("ભરૂચ", "Bharuch"),
+    ("નવસારી", "Navsari"),
+    ("વલસાડ", "Valsad"),
+    ("પાલનપુર", "Palanpur"),
+    ("હિંમતનગર", "Himatnagar"),
+    ("સુરેન્દ્રનગર", "Surendranagar"),
+    ("મોરબી", "Morbi"),
+    ("ગુજરાત", "Gujarat"),
+    ("સુરત", "Surat"),
+    ("હિન્દુ", "Hindu"),
+    ("હિંદુ", "Hindu"),
+    ("મુસ્લિમ", "Muslim"),
+    ("ખ્રિસ્તી", "Christian"),
+    ("જૈન", "Jain"),
+    ("શીખ", "Sikh"),
+    ("પોતે", "Self"),
+    ("પતિ", "Husband"),
+    ("પત્ની", "Wife"),
+    ("પિતા", "Father"),
+    ("માતા", "Mother"),
+    ("પુત્ર", "Son"),
+    ("દીકરો", "Son"),
+    ("પુત્રી", "Daughter"),
+    ("દીકરી", "Daughter"),
+    ("સસરા", "Father-in-law"),
+    ("સાસુ", "Mother-in-law"),
+    ("દાદા", "Grandfather"),
+    ("દાદી", "Grandmother"),
+    ("કાકા", "Uncle"),
+    ("કાકી", "Aunt"),
+    ("મામા", "Uncle"),
+    ("મામી", "Aunt"),
+    ("ભત્રીજો", "Nephew"),
+    ("ભત્રીજી", "Niece"),
+    ("મિત્ર", "Friend"),
+    ("અન્ય", "Other"),
+    ("ધંધો", "Business"),
+    ("વેપાર", "Business"),
+    ("નોકરી", "Job"),
+    ("ખેતી", "Agriculture"),
+    ("ખેડૂત", "Farmer"),
+    ("મજૂરી", "Labour"),
+    ("ફ્લેટ", "Flat"),
+    ("મકાન", "House"),
+    ("દુકાન", "Shop"),
+    ("ઓફિસ", "Office"),
+    ("શેડ", "Shed"),
+    ("ફ્રિજ", "FRIDGE"),
+    ("ટીવી", "TV"),
+    ("એસી", "AC"),
+    ("પંખો", "FAN"),
+    ("સોફા", "SOFA"),
+    ("બાઇક", "TWO WHEELER"),
+    ("એક્ટિવા", "TWO WHEELER"),
+    ("ગાડી", "CAR"),
+    ("વર્ષ", "Years"),
+    ("મહિના", "Months"),
+    ("માસ", "Months"),
+    ("દિવસ", "Days"),
+    ("નજીક", "Near"),
+    ("પાસે", "Near"),
+    ("સામે", "Opposite"),
+    ("પાછળ", "Behind"),
+    ("રોડ", "Road"),
+    ("રસ્તો", "Road"),
+    ("નગર", "Nagar"),
+    ("પાર્ક", "Park"),
+    ("ચોક", "Chowk"),
+]
+
+# Name honorific suffixes in Gujarati/Devanagari that appear attached at the end of first names
+_INDIC_NAME_SUFFIXES = [
+    ("ભાઈ", "bhai"),
+    ("ભાઇ", "bhai"),
+    ("બેન", "ben"),
+    ("બહેન", "ben"),
+    ("કુમાર", "kumar"),
+    ("લાલ", "lal"),
+    ("સિંહ", "sinh"),
+    ("ચંદ્ર", "chandra"),
+    ("કાન્ત", "kant"),
+    ("ભાઈ", "bhai"),
+    ("भाई", "bhai"),
+    ("बेन", "ben"),
+    ("कुमार", "kumar"),
+    ("लाल", "lal"),
+    ("सिंह", "sinh"),
+]
+
+_INDIC_CONSONANTS = {
+    # Gujarati consonants
+    "ક": "k", "ખ": "kh", "ગ": "g", "ઘ": "gh", "ઙ": "ng",
+    "ચ": "ch", "છ": "chh", "જ": "j", "ઝ": "jh", "ઞ": "ny",
+    "ટ": "t", "ઠ": "th", "ડ": "d", "ઢ": "dh", "ણ": "n",
+    "ત": "t", "થ": "th", "દ": "d", "ધ": "dh", "ન": "n",
+    "પ": "p", "ફ": "f", "બ": "b", "ભ": "bh", "મ": "m",
+    "ય": "y", "ર": "r", "લ": "l", "ળ": "l", "વ": "v",
+    "શ": "sh", "ષ": "sh", "સ": "s", "હ": "h",
+    # Devanagari consonants
+    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng",
+    "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "ny",
+    "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
+    "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+    "प": "p", "फ": "f", "ब": "b", "भ": "bh", "म": "m",
+    "य": "y", "र": "r", "ल": "l", "ळ": "l", "व": "v",
+    "श": "sh", "ष": "sh", "स": "s", "ह": "h",
+    "क़": "q", "ख़": "kh", "ग़": "gh", "ज़": "z", "ड़": "r", "ढ़": "rh", "फ़": "f",
+}
+
+_INDIC_VOWELS = {
+    # Gujarati independent vowels
+    "અ": "a", "આ": "a", "ઇ": "i", "ઈ": "i", "ઉ": "u", "ઊ": "u",
+    "ઋ": "ru", "એ": "e", "ઐ": "ai", "ઓ": "o", "ઔ": "au", "ઍ": "e", "ઑ": "o",
+    # Devanagari independent vowels
+    "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u",
+    "ऋ": "ri", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "ऍ": "e", "ऑ": "o",
+}
+
+_INDIC_MATRAS = {
+    # Gujarati dependent vowel signs
+    "ા": "a", "િ": "i", "ી": "i", "ુ": "u", "ૂ": "u",
+    "ૃ": "ru", "ે": "e", "ૈ": "ai", "ો": "o", "ૌ": "au", "ૅ": "e", "ૉ": "o",
+    # Devanagari dependent vowel signs
+    "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u",
+    "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॅ": "e", "ॉ": "o",
+}
+
+_INDIC_VIRAMA = {"્", "्"}
+_INDIC_NASAL = {"ં", "ઁ", "ं", "ँ"}
+_INDIC_SILENT = {"઼", "ઽ", "़", "ऽ", "ઃ", "ः"}
+
+
+def _transliterate_indic_token(token: str) -> str:
+    """Phonetic Gujarati / Devanagari word-to-English (Latin) transliterator with schwa handling."""
+    if not token or not _INDIC_RE.search(token):
+        return token
+    s = token.strip()
+    if s == "હા" or s == "हाँ":
+        return "Yes"
+    if s == "ના" or s == "नहीं":
+        return "No"
+    if s == "ભાઈ" or s == "भाई":
+        return "Bhai"
+    if s == "બેન" or s == "બહેન":
+        return "Ben"
+
+    # Pre-split common trailing honorific suffixes so schwa before suffix is dropped naturally
+    trailing_suffix = ""
+    for ind_sfx, lat_sfx in _INDIC_NAME_SUFFIXES:
+        if s.endswith(ind_sfx) and len(s) > len(ind_sfx):
+            s = s[: -len(ind_sfx)]
+            trailing_suffix = lat_sfx
+            break
+
+    out: List[str] = []
+    n = len(s)
+    i = 0
+    consonant_count = sum(1 for ch in s if ch in _INDIC_CONSONANTS)
+    while i < n:
+        ch = s[i]
+        if ch in _INDIC_SILENT:
+            i += 1
+            continue
+        if ch in _INDIC_NASAL:
+            # Use 'm' before labial consonants (p, ph/f, b, bh, m), else 'n'
+            nxt = s[i + 1] if (i + 1) < n else ""
+            if nxt in ("પ", "ફ", "બ", "ભ", "મ", "प", "फ", "ब", "भ", "म"):
+                out.append("m")
+            else:
+                out.append("n")
+            i += 1
+            continue
+        if ch in _INDIC_VOWELS:
+            out.append(_INDIC_VOWELS[ch])
+            i += 1
+            continue
+        if ch in _INDIC_MATRAS:
+            out.append(_INDIC_MATRAS[ch])
+            i += 1
+            continue
+        if ch in _INDIC_VIRAMA:
+            i += 1
+            continue
+        if ch in _INDIC_CONSONANTS:
+            base = _INDIC_CONSONANTS[ch]
+            # Absorb optional nukta
+            if (i + 1) < n and s[i + 1] in ("઼", "़"):
+                i += 1
+            nxt = s[i + 1] if (i + 1) < n else ""
+            if nxt in _INDIC_VIRAMA:
+                out.append(base)
+                i += 2
+                continue
+            if nxt in _INDIC_MATRAS:
+                out.append(base + _INDIC_MATRAS[nxt])
+                i += 2
+                continue
+            # Check if this consonant is at the end of the Indic stem
+            is_end = (i + 1) >= n or not _INDIC_RE.match(nxt)
+            if is_end and consonant_count > 1:
+                out.append(base)
+            else:
+                out.append(base + "a")
+            i += 1
+            continue
+        # Non-Indic character
+        out.append(ch)
+        i += 1
+
+    res = "".join(out) + trailing_suffix
+    # Capitalize first letter if it was a standalone word
+    if res and res[0].isalpha():
+        res = res[0].upper() + res[1:]
+    return res
+
+
+def ensure_english_report_text(val: Optional[Any]) -> Optional[Any]:
+    """
+    Guarantees 100% English (Latin/ASCII) text for DOCX and PDF CPV reports:
+    1. Converts Gujarati (૦-૯) and Devanagari (०-९) digits to ASCII (0-9).
+    2. Strips parenthetical or bracketed Gujarati/Devanagari translations when English is present
+       (e.g., 'TV (ટેલિવિઝન), TWO WHEELER (બાઇક / એક્ટિવા)' -> 'TV, TWO WHEELER',
+       'Married (પરિણિત)' -> 'Married', 'Self / Applicant (પોતે / અરજદાર)' -> 'Self / Applicant').
+    3. Strips bilingual slash pairs where one side is English and the other is Gujarati/Devanagari.
+    4. Translates common standalone Gujarati/Hindi CPV terms (relations, occupations, ownership, assets, cities).
+    5. Transliterates any remaining Gujarati/Devanagari names or address tokens into readable English letters.
+    6. Strips any residual Indic characters so zero Gujarati/Devanagari glyphs ever reach DOCX or PDF.
+    """
+    if val is None or not isinstance(val, str):
+        return val
+    if not val or not _INDIC_RE.search(val):
+        return val
+
+    # 1. Convert Indic digits to ASCII digits
+    s = val.translate(_INDIC_DIGIT_MAP)
+    if not _INDIC_RE.search(s):
+        return s
+
+    # 2. Remove parenthetical (...) or bracketed [...] segments that contain Gujarati/Devanagari
+    #    whenever there is English/Latin text outside them (or if the inside is purely Indic).
+    def _strip_indic_parens(m: re.Match) -> str:
+        inner = m.group(1)
+        if not _INDIC_RE.search(inner):
+            return m.group(0)
+        # If inner has no Latin letters at all, drop the parenthetical completely
+        if not re.search(r"[A-Za-z]", inner):
+            return ""
+        # If inner has both Latin and Indic (e.g. "(Father / પિતા)"), keep only the Latin part
+        cleaned_inner = re.sub(r"[/|,-]?\s*[\u0900-\u097F\u0A80-\u0AFF]+[\u0900-\u097F\u0A80-\u0AFF\s/|,-]*", "", inner).strip(" /|,-")
+        return f" ({cleaned_inner})" if cleaned_inner else ""
+
+    s = re.sub(r"\s*\(([^)]*)\)", _strip_indic_parens, s)
+    s = re.sub(r"\s*\[([^\]]*)\]", _strip_indic_parens, s)
+
+    if not _INDIC_RE.search(s):
+        return re.sub(r"\s{2,}", " ", s).strip(" ,") if s.strip() else s.strip()
+
+    # 3. Clean bilingual slash/pipe pairs like "Government of India / ભારત સરકાર" or "અમદાવાદ / Ahmedabad"
+    s = re.sub(
+        r"([A-Za-z][A-Za-z0-9\s.,'&-]*?)\s*[/|]\s*[\u0900-\u097F\u0A80-\u0AFF][\u0900-\u097F\u0A80-\u0AFF\s.,'-]*",
+        r"\1",
+        s,
+    )
+    s = re.sub(
+        r"[\u0900-\u097F\u0A80-\u0AFF][\u0900-\u097F\u0A80-\u0AFF\s.,'-]*\s*[/|]\s*([A-Za-z][A-Za-z0-9\s.,'&-]*)",
+        r"\1",
+        s,
+    )
+
+    if not _INDIC_RE.search(s):
+        return re.sub(r"\s{2,}", " ", s).strip()
+
+    # 4. Translate known Gujarati/Hindi CPV vocabulary phrases & words
+    for ind_phrase, eng_phrase in _INDIC_PHRASE_TRANSLATIONS:
+        if ind_phrase in s:
+            s = s.replace(ind_phrase, eng_phrase)
+
+    if not _INDIC_RE.search(s):
+        return re.sub(r"\s{2,}", " ", s).strip()
+
+    # 5. Phonetic transliteration for any remaining Indic words (names, landmarks, societies, etc.)
+    s = re.sub(r"[\u0900-\u097F\u0A80-\u0AFF]+", lambda m: _transliterate_indic_token(m.group(0)), s)
+
+    # 6. Final safety strip of any residual Indic codepoints
+    s = _INDIC_RE.sub("", s)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+    return s
+
+
+_SKIP_SANITIZE_KEYS = {
+    "agent_selfie",
+    "storage_url",
+    "watermarked_url",
+    "signature_path",
+    "pdf_path",
+    "docx_path",
+    "photos",
+    "pan_photos",
+    "residence_photos",
+    "office_photos",
+}
+
+
+def sanitize_structure_to_english(obj: Any, key: Optional[str] = None) -> Any:
+    """Recursively sanitizes all strings in a dict/list/str to 100% English (no Gujarati/Devanagari),
+    while skipping file path / URL keys."""
+    if key in _SKIP_SANITIZE_KEYS:
+        return obj
+    if isinstance(obj, str):
+        return ensure_english_report_text(obj)
+    if isinstance(obj, list):
+        return [sanitize_structure_to_english(x, key=key) for x in obj]
+    if isinstance(obj, tuple):
+        return tuple(sanitize_structure_to_english(x, key=key) for x in obj)
+    if isinstance(obj, dict):
+        return {k: sanitize_structure_to_english(v, key=k) for k, v in obj.items()}
+    return obj
+
+
 def _clean_val(val: Optional[Any], allow_na: bool = False, allow_no: bool = False) -> Optional[str]:
     if val is None:
         return None
-    s = str(val).strip()
+    s = ensure_english_report_text(str(val).strip()) or ""
+    s = s.strip()
     if not s:
         return None
     if allow_no and s.lower() == "no":
@@ -1147,6 +1525,13 @@ def enrich_field_form_defaults(
             if not _clean_val(off_co.get("assessment")):
                 off_co["assessment"] = "POSITIVE"
         ff["office_details_co"] = off_co
+
+    # 7. Guarantee 100% English (zero Gujarati / Devanagari) on all report-facing keys of ff
+    #    while leaving ff["restore"] untouched so PWA form reload works identically.
+    raw_restore_backup = ff.get("restore")
+    ff = sanitize_structure_to_english(ff)
+    if raw_restore_backup is not None:
+        ff["restore"] = raw_restore_backup
 
     return ff
 

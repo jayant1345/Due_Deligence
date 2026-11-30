@@ -15,7 +15,7 @@ from reportlab.platypus import (
     Image,
     KeepTogether,
     PageBreak,
-    Paragraph,
+    Paragraph as _RLParagraph,
     SimpleDocTemplate,
     Spacer,
     Table,
@@ -23,7 +23,17 @@ from reportlab.platypus import (
 )
 from app.core.config import settings
 from app.services.applicant_slots import home_group_for_slot, parse_home_sharing
+from app.services.field_form_pdf_ingest import (
+    ensure_english_report_text,
+    sanitize_structure_to_english,
+)
 from app.services.pdf_separator import _name_score
+
+
+def Paragraph(text: Any, style: Any, *args: Any, **kwargs: Any) -> _RLParagraph:
+    """English-only wrapper around ReportLab Paragraph so zero Gujarati/Devanagari characters ever render in the PDF."""
+    clean_text = ensure_english_report_text(str(text)) if text is not None else ""
+    return _RLParagraph(clean_text, style, *args, **kwargs)
 
 
 def is_valid_image(path: Optional[str]) -> bool:
@@ -57,6 +67,9 @@ def generate_certified_cpv_report(
     for Union Bank of India and other empanelled banks.
     """
     os.makedirs(os.path.dirname(os.path.abspath(output_pdf_path)), exist_ok=True)
+    case_data = sanitize_structure_to_english(case_data or {})
+    document_items = sanitize_structure_to_english(document_items or [])
+    ca_remarks = ensure_english_report_text(ca_remarks) or ""
 
     # The FINAL CERTIFICATE block carries the handwritten signature of CA Pranav N. Shah
     # (M. No.: 033747). Even when an independent CA Office scrutiny desk user (user1, user2,

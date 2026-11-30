@@ -548,6 +548,7 @@ STRICT RULES
       down along the bottom edge, "BOTTOM". If already upright along the top edge, "TOP".
     - "rotation_needed": 0 | 90 | 180 | 270 — degrees CLOCKWISE to rotate the image so it is upright
       (TOP -> 0, LEFT -> 90, BOTTOM -> 180, RIGHT -> 270).
+13. ENGLISH ONLY OUTPUT (NO GUJARATI OR HINDI SCRIPT): Every extracted text field (holder_name, father_or_spouse_name, address, employer_name, designation, document_title, bank_name, bank_branch, loan_branch, observations, forensic_summary) MUST be in English (Latin alphabet) only. If a document prints a name, address, or employer in Gujarati or Hindi/Devanagari script without an English line, transliterate or translate it into clean English. Never output Gujarati or Devanagari characters in any JSON field.
 
 Return ONLY a JSON object with exactly these keys:
 {{

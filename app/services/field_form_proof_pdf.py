@@ -22,13 +22,19 @@ from reportlab.platypus import (
     HRFlowable,
     Image,
     KeepTogether,
-    Paragraph,
+    Paragraph as _RLParagraph,
     SimpleDocTemplate,
     Spacer,
     Table,
     TableStyle,
 )
 from xml.sax.saxutils import escape as _xml_escape
+from app.services.field_form_pdf_ingest import ensure_english_report_text
+
+
+def Paragraph(text: Any, style: Any, *args: Any, **kwargs: Any) -> _RLParagraph:
+    clean_text = ensure_english_report_text(str(text)) if text is not None else ""
+    return _RLParagraph(clean_text, style, *args, **kwargs)
 
 
 IST_OFFSET = timedelta(hours=5, minutes=30)
@@ -67,9 +73,10 @@ def _clean_val(val: Any, fallback: str = "Not Entered by Agent") -> str:
     if isinstance(val, bool):
         return "Yes" if val else "No"
     if isinstance(val, (list, tuple)):
-        items = [str(x).strip() for x in val if x not in (None, "")]
+        items = [str(ensure_english_report_text(str(x).strip()) or "").strip() for x in val if x not in (None, "")]
+        items = [x for x in items if x]
         return ", ".join(items) if items else fallback
-    s = str(val).strip()
+    s = str(ensure_english_report_text(str(val).strip()) or "").strip()
     return s if s else fallback
 
 
