@@ -569,15 +569,87 @@ def _person(pages: List[Dict[str, Any]], all_pages: List[Dict[str, Any]], on: da
     if sal == "Miss." and (not effective_marital or effective_marital.lower() == "married"):
         effective_marital = "Unmarried"
 
-    # Extract UDYAM / Shop Act registration number from pages if office_form reg_no is only placeholder
-    raw_reg_no = _first(pages, "employee_code", {"EMPLOYEE_ID_CARD"}) or office_form.get("reg_no") or None
-    if not raw_reg_no or raw_reg_no == "Verified at Site":
+    # Resolve Employee ID / Udyam Registration No. / GSTIN / Shop Act Reg. No. across person's pages,
+    # office_form, and all case pages (with PAN/firm-name matching and deterministic regex fallback).
+    from app.services.pdf_separator import extract_reg_and_emp_identifiers_from_text
+
+    person_pan = (_first(pages, "extracted_pan", {"PAN_CARD"}) or _first(pages, "extracted_pan") or "").strip().upper()
+    emp_code_val = (
+        _first(pages, "employee_code", {"EMPLOYEE_ID_CARD", "SALARY_SLIP", "FORM_16"})
+        or _first(pages, "employee_code")
+    )
+    udyam_val = _first(pages, "udyam_number")
+    gst_val = _first(pages, "gst_number")
+    biz_reg_val = _first(pages, "business_registration_number")
+
+    for p in pages:
+        reg_scan = extract_reg_and_emp_identifiers_from_text(
+            p.get("document_title"),
+            p.get("forensic_summary"),
+            p.get("employee_code"),
+            p.get("udyam_number"),
+            p.get("gst_number"),
+            p.get("business_registration_number"),
+        )
+        if not udyam_val and reg_scan.get("udyam_number"):
+            udyam_val = reg_scan["udyam_number"]
+        if not gst_val and reg_scan.get("gst_number"):
+            gst_val = reg_scan["gst_number"]
+        if not emp_code_val and reg_scan.get("employee_code"):
+            emp_code_val = reg_scan["employee_code"]
+
+    # Also check all_pages for Udyam / GST certificates whose holder_name was the trade/firm name
+    # (so relationship was UNKNOWN or matched via PAN / firm_name)
+    if not udyam_val or not gst_val or not biz_reg_val:
         for p in all_pages:
-            txt_blob = f"{p.get('document_title') or ''} {p.get('forensic_summary') or ''}"
-            m_udyam = re.search(r"\b(UDYAM-[A-Z]{2}-\d{2}-\d{7})\b", txt_blob, flags=re.IGNORECASE)
-            if m_udyam:
-                raw_reg_no = m_udyam.group(1).upper()
-                break
+            p_rel = p.get("relationship_to_applicant")
+            p_pan = str(p.get("extracted_pan") or "").strip().upper()
+            p_emp_nm = str(p.get("employer_name") or p.get("holder_name") or "").strip()
+            matches_this_person = False
+            if p in pages:
+                matches_this_person = True
+            elif person_pan and p_pan and p_pan == person_pan:
+                matches_this_person = True
+            elif form_firm_name and p_emp_nm and (_name_score(form_firm_name, p_emp_nm) or 0) >= 75:
+                matches_this_person = True
+            elif p_rel in (None, "UNKNOWN") and (form_firm_name or (form_occupation and "business" in form_occupation.lower())):
+                matches_this_person = True
+            if not matches_this_person:
+                continue
+            reg_scan = extract_reg_and_emp_identifiers_from_text(
+                p.get("document_title"),
+                p.get("forensic_summary"),
+                p.get("employee_code"),
+                p.get("udyam_number"),
+                p.get("gst_number"),
+                p.get("business_registration_number"),
+            )
+            if not udyam_val:
+                udyam_val = p.get("udyam_number") or reg_scan.get("udyam_number")
+            if not gst_val:
+                gst_val = p.get("gst_number") or reg_scan.get("gst_number")
+            if not biz_reg_val:
+                biz_reg_val = p.get("business_registration_number")
+
+    form_reg_raw = str(office_form.get("reg_no") or "").strip()
+    if form_reg_raw.lower() in ("", "na", "n/a", "none", "null", "verified at site", "-"):
+        form_reg_clean = None
+    else:
+        form_reg_clean = form_reg_raw
+
+    reg_parts: List[str] = []
+    if emp_code_val:
+        reg_parts.append(str(emp_code_val).strip())
+    if udyam_val and str(udyam_val).strip() not in reg_parts:
+        reg_parts.append(str(udyam_val).strip())
+    if gst_val and str(gst_val).strip() not in reg_parts:
+        reg_parts.append(f"GSTIN: {str(gst_val).strip()}" if reg_parts else str(gst_val).strip())
+    if biz_reg_val and str(biz_reg_val).strip() not in reg_parts and not udyam_val and not gst_val:
+        reg_parts.append(str(biz_reg_val).strip())
+    if form_reg_clean and all(form_reg_clean.upper() not in rp.upper() for rp in reg_parts):
+        reg_parts.append(form_reg_clean)
+
+    raw_reg_no = " / ".join(reg_parts) if reg_parts else (office_form.get("reg_no") or None)
 
     display = f"{sal} {_title(name)}".strip() if name else ""
     return {

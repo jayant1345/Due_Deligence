@@ -67,6 +67,13 @@ ALLOWED_DOC_TYPES = set(LLM_TO_DOCUMENT_TYPE.keys())
 PAN_FORMAT = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]$")
 TAN_FORMAT = re.compile(r"^[A-Z]{4}[0-9]{5}[A-Z]$")
 IFSC_FORMAT = re.compile(r"^[A-Z]{4}0[A-Z0-9]{6}$")
+GSTIN_IN_TEXT = re.compile(r"\b(\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z])\b", re.IGNORECASE)
+UDYAM_IN_TEXT = re.compile(r"\b(UDYAM\s*[-–]?\s*[A-Z]{2}\s*[-–]?\s*\d{2}\s*[-–]?\s*\d{7})\b", re.IGNORECASE)
+UAM_IN_TEXT = re.compile(r"\b([A-Z]{2}\d{2}[A-Z]\d{7})\b")
+EMP_CODE_IN_TEXT = re.compile(
+    r"(?:EMP(?:LOYEE)?\s*(?:ID|NO|NUMBER|CODE)|STAFF\s*(?:ID|NO|CODE)|ID\s*CARD\s*NO|E\.?\s*CODE|P\.?\s*NO\.?|PRAN\s*NO|GPF\s*NO|CPF\s*NO)\s*[:.\-#]?\s*([A-Z0-9][A-Z0-9/\-_]{2,18})",
+    re.IGNORECASE,
+)
 # 12-digit Aadhaar and 16-digit VID as printed (optionally grouped in 4s)
 AADHAAR_IN_TEXT = re.compile(r"(?<!\d)(\d{4})[ -]?(\d{4})[ -]?(\d{4})(?![ -]?\d)")
 VID_IN_TEXT = re.compile(r"(?<!\d)\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)")
@@ -106,6 +113,7 @@ def _mask_text(text: str) -> str:
 _STRUCTURED_ID_KEYS = {
     "account_number", "employee_code", "consumer_number", "meter_number", "ifsc_code",
     "mobile_number", "extracted_pan", "employer_tan", "extracted_aadhaar",
+    "udyam_number", "gst_number", "business_registration_number",
 }
 
 
@@ -145,6 +153,60 @@ def _validate_ifsc(value: Any) -> Optional[str]:
         return None
     norm = re.sub(r"\s", "", str(v)).upper()
     return norm if IFSC_FORMAT.match(norm) else None
+
+
+def _normalize_udyam(value: Any) -> Optional[str]:
+    v = _clean(value)
+    if not v:
+        return None
+    s = str(v).strip().upper()
+    m = re.search(r"UDYAM\s*[-–]?\s*([A-Z]{2})\s*[-–]?\s*(\d{2})\s*[-–]?\s*(\d{7})", s, re.I)
+    if m:
+        return f"UDYAM-{m.group(1).upper()}-{m.group(2)}-{m.group(3)}"
+    m_uam = re.search(r"\b([A-Z]{2}\d{2}[A-Z]\d{7})\b", s)
+    if m_uam and ("UAM" in s or "UDYOG" in s or "MSME" in s or len(s) <= 20):
+        return m_uam.group(1).upper()
+    return None
+
+
+def _normalize_gstin(value: Any) -> Optional[str]:
+    v = _clean(value)
+    if not v:
+        return None
+    s = re.sub(r"[\s\-]", "", str(v).strip()).upper()
+    m = GSTIN_IN_TEXT.search(s)
+    if m:
+        return m.group(1).upper()
+    return None
+
+
+def extract_reg_and_emp_identifiers_from_text(*texts: Optional[str]) -> Dict[str, Optional[str]]:
+    """
+    Deterministic regex fallback: scans raw PDF text, OCR summaries, titles, and observations
+    for Udyam Registration Number (UDYAM-XX-00-0000000), GSTIN (15-character format), and
+    Employee ID / Code so they are never missed even if Gemini omits a specific JSON field.
+    """
+    blob = "\n".join(str(t) for t in texts if t)
+    out: Dict[str, Optional[str]] = {
+        "udyam_number": None,
+        "gst_number": None,
+        "employee_code": None,
+    }
+    if not blob:
+        return out
+    m_u = UDYAM_IN_TEXT.search(blob)
+    if m_u:
+        out["udyam_number"] = _normalize_udyam(m_u.group(1))
+    m_g = GSTIN_IN_TEXT.search(blob)
+    if m_g:
+        out["gst_number"] = m_g.group(1).upper()
+    m_e = EMP_CODE_IN_TEXT.search(blob)
+    if m_e:
+        cand = m_e.group(1).strip(" .,-:/")
+        if cand and cand.upper() not in {"NO", "ID", "CODE", "NUMBER", "NAME", "NIL", "NA", "N/A"} and not PAN_FORMAT.match(cand.upper()):
+            out["employee_code"] = cand
+    return out
+
 
 
 def _validate_aadhaar(value: Any) -> Tuple[Optional[str], Optional[str]]:
@@ -471,7 +533,12 @@ STRICT RULES
     for/sanctioned, exactly as printed. Never the applicant's own savings/salary account branch
     or balance from a bank statement - those belong in bank_name/account_number/ifsc_code
     instead and must never be confused with these two fields.
-11. rotation_needed & header_edge: a document photographed sideways or upside-down (common for a
+11. employee_code / udyam_number / gst_number / business_registration_number:
+    - employee_code: extract the Employee ID / Employee No. / Emp Code / Staff ID / Personnel No. / Teacher Code / Sevarth ID / PRAN / GPF / CPF No. whenever printed on an EMPLOYEE_ID_CARD, SALARY_SLIP, FORM_16, or APPLICATION_FORM.
+    - udyam_number: extract the Udyam Registration Number (format UDYAM-XX-00-0000000, e.g. UDYAM-GJ-01-0123456) or Udyog Aadhaar Memorandum (UAM) number whenever printed on an Udyam Registration Certificate, MSME certificate, ITR, Computation, or Application Form. On an Udyam / GST / Shop Act certificate, set holder_name to the Name of Entrepreneur / Proprietor / Applicant (and employer_name to the Enterprise / Trade / Firm Name).
+    - gst_number: extract the 15-character GSTIN (format 22AAAAA0000A1Z5, e.g. 24ABCDE1234F1Z5) whenever printed on a GST Registration Certificate (Form GST REG-06), tax invoice, ITR, Financial Statement, or Application Form.
+    - business_registration_number: extract any Shop & Establishment (Gumasta) registration number, FSSAI license number, Drug License number, Professional Tax (PEC/PRC) number, or Partnership/ROC CIN number if printed.
+12. rotation_needed & header_edge: a document photographed sideways or upside-down (common for a
     card/book photographed on a flat surface) must still be read correctly for every field above -
     rotate the page mentally before extracting. Separately report:
     - "header_edge": "TOP" | "RIGHT" | "BOTTOM" | "LEFT" — which edge of the current image holds the
@@ -498,8 +565,11 @@ Return ONLY a JSON object with exactly these keys:
   "mobile_number": "string or null",
   "document_date": "issue / bill / statement date as printed, or null",
   "document_period": "e.g. 'May-2026', 'FY 2024-25', '01-01-2026 to 17-08-2026', or null",
-  "employer_name": "string or null",
-  "employee_code": "string or null",
+  "employer_name": "string or null (Employer name for salaried, or Enterprise / Firm / Trade name on Udyam / GST / Shop Act certificate)",
+  "employee_code": "string or null (Employee ID / Emp No / Staff Code / Teacher Code / Sevarth ID / PRAN / GPF No from Employee ID Card, Salary Slip, or Form 16)",
+  "udyam_number": "string or null (Udyam Registration Number e.g. 'UDYAM-GJ-01-0012345' or UAM number if printed anywhere on the page)",
+  "gst_number": "string or null (15-character GSTIN e.g. '24ABCDE1234F1Z5' if printed anywhere on the page)",
+  "business_registration_number": "string or null (Shop & Establishment / Gumasta / FSSAI / Drug License / IEC / CIN registration number if printed)",
   "designation": "job title / position as printed, or null",
   "date_of_joining": "DD/MM/YYYY or null",
   "pay_month": "string or null",
@@ -561,7 +631,12 @@ def _parse_model_json(content: str) -> Dict[str, Any]:
     return json.loads(text[start:end + 1])
 
 
-def _normalize_extraction(raw: Dict[str, Any], applicant_name: str, target_address: str) -> Dict[str, Any]:
+def _normalize_extraction(
+    raw: Dict[str, Any],
+    applicant_name: str,
+    target_address: str,
+    raw_page_text: str = "",
+) -> Dict[str, Any]:
     r = {k: _clean(v) for k, v in raw.items()}
     discrepancies: List[str] = []
 
@@ -587,7 +662,44 @@ def _normalize_extraction(raw: Dict[str, Any], applicant_name: str, target_addre
         elif any(k in title_up for k in ("PROFIT AND LOSS", "PROFIT & LOSS", "BALANCE SHEET", "TRADING ACCOUNT", "CAPITAL ACCOUNT")):
             doc_type = "PROFIT_LOSS_BALANCE_SHEET"
 
+    observations = raw.get("observations") or []
+    if not isinstance(observations, list):
+        observations = [str(observations)]
+
+    # Deterministic extraction & normalization of Employee ID, Udyam Registration No., GSTIN, and Business Registration No.
+    regex_ids = extract_reg_and_emp_identifiers_from_text(
+        raw_page_text,
+        r.get("document_title"),
+        r.get("forensic_summary"),
+        r.get("employee_code"),
+        r.get("udyam_number"),
+        r.get("gst_number"),
+        r.get("business_registration_number"),
+        " ".join(str(o) for o in observations if o),
+    )
+    udyam_no = _normalize_udyam(r.get("udyam_number")) or regex_ids.get("udyam_number")
+    gst_no = _normalize_gstin(r.get("gst_number")) or regex_ids.get("gst_number")
+    biz_reg_no = r.get("business_registration_number")
+    if biz_reg_no and (_normalize_udyam(biz_reg_no) == udyam_no or _normalize_gstin(biz_reg_no) == gst_no):
+        biz_reg_no = None
+
+    emp_code = r.get("employee_code") or regex_ids.get("employee_code")
+    if emp_code:
+        # If Gemini put an Udyam or GST number inside employee_code, move it to its dedicated field
+        if _normalize_udyam(emp_code):
+            udyam_no = udyam_no or _normalize_udyam(emp_code)
+            emp_code = None
+        elif _normalize_gstin(emp_code):
+            gst_no = gst_no or _normalize_gstin(emp_code)
+            emp_code = None
+
     pan, pan_err = _validate_pan(r.get("pan_number"))
+    # Every 15-character GSTIN embeds the holder's 10-character PAN in characters 3..12 (0-indexed 2:12).
+    # If a GST certificate page had no separate pan_number field extracted, derive it from the valid GSTIN
+    # so assign_relationships() can link the GST certificate to the matching PAN holder automatically!
+    if not pan and gst_no and len(gst_no) == 15 and PAN_FORMAT.match(gst_no[2:12]):
+        pan = gst_no[2:12]
+        pan_err = None
     tan = _validate_tan(r.get("employer_tan"))
     if pan and tan and pan == tan:
         pan = None
@@ -604,6 +716,9 @@ def _normalize_extraction(raw: Dict[str, Any], applicant_name: str, target_addre
 
     holder = r.get("holder_name")
     name_score = _name_score(holder, applicant_name)
+    # On Udyam / GST / Shop Act certificates, holder_name is sometimes set to the Enterprise / Firm name
+    # while employer_name is also set. If holder doesn't match applicant_name (<85), keep normal check
+    # (assign_relationships will link it via PAN or single-earner office match).
     if holder is None:
         relationship = "UNKNOWN"
     elif name_score is not None and name_score >= 85:
@@ -627,10 +742,6 @@ def _normalize_extraction(raw: Dict[str, Any], applicant_name: str, target_addre
     if gender not in {None, "MALE", "FEMALE", "OTHER"}:
         gender = None
 
-    observations = raw.get("observations") or []
-    if not isinstance(observations, list):
-        observations = [str(observations)]
-
     net_monthly = _to_amount(r.get("net_salary_monthly"))
 
     header_edge = (r.get("header_edge") or "").upper().strip()
@@ -653,7 +764,10 @@ def _normalize_extraction(raw: Dict[str, Any], applicant_name: str, target_addre
         "address_type": address_type,
         "document_period": r.get("document_period"),
         "employer_name": r.get("employer_name"),
-        "employee_code": r.get("employee_code"),
+        "employee_code": emp_code,
+        "udyam_number": udyam_no,
+        "gst_number": gst_no,
+        "business_registration_number": biz_reg_no,
         "designation": r.get("designation"),
         "date_of_joining": _normalize_date(r.get("date_of_joining")),
         "pay_month": r.get("pay_month"),
@@ -723,15 +837,23 @@ def call_openrouter_gemini_page_classifier(
     with open(image_path, "rb") as f:
         b64_img = base64.b64encode(f.read()).decode("utf-8")
 
+    prompt_text = EXTRACTION_PROMPT.format(
+        applicant_name=applicant_name or "unknown",
+        today=date.today().strftime("%d/%m/%Y"),
+    )
+    if raw_page_text and str(raw_page_text).strip():
+        prompt_text += (
+            "\n\nEMBEDDED DIGITAL TEXT LAYER FROM THIS PDF PAGE (use to read exact alphanumeric codes "
+            "like UDYAM-XX-00-0000000, 15-character GSTIN, Employee ID/Code, PAN, Aadhaar, and names):\n"
+            + str(raw_page_text).strip()[:6000]
+        )
+
     payload = {
         "model": model,
         "messages": [{
             "role": "user",
             "content": [
-                {"type": "text", "text": EXTRACTION_PROMPT.format(
-                    applicant_name=applicant_name or "unknown",
-                    today=date.today().strftime("%d/%m/%Y"),
-                )},
+                {"type": "text", "text": prompt_text},
                 {"type": "image_url", "image_url": {"url": f"data:{mime_type or 'image/jpeg'};base64,{b64_img}"}},
             ],
         }],
@@ -758,7 +880,7 @@ def call_openrouter_gemini_page_classifier(
             else:
                 content = resp.json()["choices"][0]["message"]["content"]
                 raw = _parse_model_json(content)
-                result = _normalize_extraction(raw, applicant_name, target_address)
+                result = _normalize_extraction(raw, applicant_name, target_address, raw_page_text=raw_page_text)
                 result["scanned_by"] = f"OpenRouter ({model})"
                 return _deep_mask(result)
         except Exception as e:  # network error, malformed JSON, missing keys
@@ -1104,12 +1226,16 @@ def assign_relationships(items: List[Dict[str, Any]], applicant_name: str = "", 
             it["relationship_to_applicant"] = "DIFFERENT_PERSON"
             continue
         # Income / Assessment continuation pages (Form 16 Part B, Computation schedules, Balance Sheet)
-        # often omit the holder name or print the business/trade name. When holder_name is blank/UNKNOWN
-        # (or when there is no co-applicant AND no conflicting personal PAN or another person's KYC on file),
-        # link them to whichever applicant's ITR bundle is present.
-        if it.get("doc_type") in itr_doc_types:
+        # or Business Registration pages (Udyam / GST / Shop Act certificates that carry the Enterprise/Trade
+        # name as holder_name) often omit the personal holder name or print the business/trade name.
+        # When holder_name is blank/UNKNOWN (or when there is no co-applicant AND no conflicting personal PAN),
+        # link them to whichever applicant's bundle is present.
+        has_biz_reg_id = bool(it.get("udyam_number") or it.get("gst_number") or it.get("business_registration_number"))
+        if it.get("doc_type") in itr_doc_types or has_biz_reg_id:
             has_conflicting_pan = bool(pan_val and self_pans and pan_val not in self_pans)
-            if it.get("relationship_to_applicant") == "UNKNOWN" and has_other_itr and not has_self_itr:
+            if pan_val and pan_val in other_pans:
+                it["relationship_to_applicant"] = "DIFFERENT_PERSON"
+            elif it.get("relationship_to_applicant") == "UNKNOWN" and has_other_itr and not has_self_itr:
                 it["relationship_to_applicant"] = "DIFFERENT_PERSON"
             elif it.get("relationship_to_applicant") == "UNKNOWN" or (not co_on_file and not has_conflicting_pan and not pan_val):
                 it["relationship_to_applicant"] = "SELF"

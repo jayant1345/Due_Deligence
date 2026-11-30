@@ -88,7 +88,7 @@ INSTRUCTIONS:
 1. Identify the document type (e.g. AADHAAR_CARD, PAN_CARD, UTILITY_BILL, SALARY_SLIP, PROPERTY_EXTERIOR, PROPERTY_INTERIOR, ELECTRICITY_METER, OTHER).
 2. Extract the name on the document and calculate a match score (0-100) against the master applicant name.
 3. Extract the address (if present) and calculate a match score (0-100) against the master target address.
-4. Extract unique identifiers (full Aadhaar number, PAN Number, Meter Number, Consumer Number).
+4. Extract unique identifiers (full Aadhaar number, PAN Number, Meter Number, Consumer Number, Employee ID/Code, Udyam Registration Number e.g. UDYAM-GJ-01-0123456, 15-character GSTIN e.g. 24ABCDE1234F1Z5).
 5. Note any signs of photo tampering, font mismatch, or discrepancies.
 
 Return ONLY a valid JSON object with the following keys:
@@ -99,6 +99,9 @@ Return ONLY a valid JSON object with the following keys:
   "is_uidai_masked": false,
   "extracted_pan": "string or null",
   "extracted_meter_no": "string or null",
+  "employee_code": "string or null",
+  "udyam_number": "string or null",
+  "gst_number": "string or null",
   "extracted_address": "string or null",
   "fuzzy_match_scores": {{
     "applicant_name_score": 98.5,

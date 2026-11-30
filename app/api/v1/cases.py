@@ -1919,6 +1919,57 @@ async def _refresh_case_relationships(db: AsyncSession, loan_case: LoanCase) -> 
         if loan_case.applicant_name != reference:
             loan_case.applicant_name = reference
             dirty = True
+
+    # Auto-sync extracted Employee ID / Udyam Registration No. / GSTIN / Business Reg. No. into
+    # loan_case.field_form_data['office_details']['reg_no'] (and 'office_details_co'['reg_no'])
+    # whenever the current value is blank or the default placeholder "Verified at Site".
+    from app.services.pdf_separator import extract_reg_and_emp_identifiers_from_text
+    if pages:
+        app_reg_parts: List[str] = []
+        co_reg_parts: List[str] = []
+        has_co_on_case = bool((loan_case.co_applicant_name or "").strip() or ff_co_rel)
+        for p in pages:
+            if p.get("scan_status") == "FAILED":
+                continue
+            scan_ids = extract_reg_and_emp_identifiers_from_text(
+                p.get("document_title"),
+                p.get("forensic_summary"),
+                p.get("employee_code"),
+                p.get("udyam_number"),
+                p.get("gst_number"),
+                p.get("business_registration_number"),
+            )
+            e_id = p.get("employee_code") or scan_ids.get("employee_code")
+            u_id = p.get("udyam_number") or scan_ids.get("udyam_number")
+            g_id = p.get("gst_number") or scan_ids.get("gst_number")
+            b_id = p.get("business_registration_number")
+            rel = p.get("relationship_to_applicant")
+            target_list = co_reg_parts if (rel == "DIFFERENT_PERSON" and has_co_on_case) else app_reg_parts
+            for cand_id in (e_id, u_id, (f"GSTIN: {g_id}" if (g_id and (e_id or u_id)) else g_id), b_id):
+                if cand_id and str(cand_id).strip() and all(str(cand_id).strip().upper() not in x.upper() for x in target_list):
+                    target_list.append(str(cand_id).strip())
+
+        if app_reg_parts or co_reg_parts:
+            ff_sync = dict(ff_dict_rel) if isinstance(ff_dict_rel, dict) else {}
+            ff_changed = False
+            if app_reg_parts:
+                off_app = dict(ff_sync.get("office_details") or {})
+                cur_reg = str(off_app.get("reg_no") or "").strip()
+                if cur_reg.lower() in ("", "na", "n/a", "none", "null", "verified at site", "-"):
+                    off_app["reg_no"] = " / ".join(app_reg_parts)
+                    ff_sync["office_details"] = off_app
+                    ff_changed = True
+            if co_reg_parts:
+                off_co_s = dict(ff_sync.get("office_details_co") or {})
+                cur_co_reg = str(off_co_s.get("reg_no") or "").strip()
+                if cur_co_reg.lower() in ("", "na", "n/a", "none", "null", "verified at site", "-"):
+                    off_co_s["reg_no"] = " / ".join(co_reg_parts)
+                    ff_sync["office_details_co"] = off_co_s
+                    ff_changed = True
+            if ff_changed:
+                loan_case.field_form_data = json.dumps(ff_sync)
+                dirty = True
+
     return dirty
 
 

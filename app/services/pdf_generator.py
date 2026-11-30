@@ -216,8 +216,14 @@ def generate_certified_cpv_report(
     real_dob = _ocr_first("date_of_birth", {"AADHAAR_CARD", "PAN_CARD", "EMPLOYEE_ID_CARD"}) or _ocr_first("date_of_birth")
     real_gender = _ocr_first("gender", {"AADHAAR_CARD", "PAN_CARD"}) or _ocr_first("gender")
     real_aadhaar_address = _ocr_residential_address()
-    real_emp_code = _ocr_first("employee_code", {"EMPLOYEE_ID_CARD", "SALARY_SLIP"}) or _ocr_first("employee_code")
-    real_emp_code_co = _ocr_first("employee_code", {"EMPLOYEE_ID_CARD", "SALARY_SLIP"}, co_applicant=True) or _ocr_first("employee_code", co_applicant=True)
+    real_emp_code = _ocr_first("employee_code", {"EMPLOYEE_ID_CARD", "SALARY_SLIP", "FORM_16"}) or _ocr_first("employee_code")
+    real_emp_code_co = _ocr_first("employee_code", {"EMPLOYEE_ID_CARD", "SALARY_SLIP", "FORM_16"}, co_applicant=True) or _ocr_first("employee_code", co_applicant=True)
+    real_udyam = _ocr_first("udyam_number")
+    real_udyam_co = _ocr_first("udyam_number", co_applicant=True)
+    real_gst = _ocr_first("gst_number")
+    real_gst_co = _ocr_first("gst_number", co_applicant=True)
+    real_biz_reg = _ocr_first("business_registration_number")
+    real_biz_reg_co = _ocr_first("business_registration_number", co_applicant=True)
 
     from app.services.cpv_report_data import _age as _calc_age_pdf
     from datetime import date as _date_cls_pdf
@@ -609,6 +615,80 @@ def generate_certified_cpv_report(
         raw_co_occ = "Business"
     co_occupation_val = raw_co_occ or NOT_CAPTURED
 
+    from app.services.pdf_separator import extract_reg_and_emp_identifiers_from_text
+
+    def _resolve_reg_or_emp_pdf(
+        is_co_person: bool,
+        emp_code_in: Optional[str],
+        udyam_in: Optional[str],
+        gst_in: Optional[str],
+        biz_reg_in: Optional[str],
+        off_dict: Dict[str, Any],
+        person_pan_in: Optional[str],
+        person_firm_in: Optional[str],
+    ) -> Optional[str]:
+        e_val = emp_code_in
+        u_val = udyam_in
+        g_val = gst_in
+        b_val = biz_reg_in
+        p_pan_clean = str(person_pan_in or "").strip().upper()
+
+        for d in (document_items or []):
+            od = d.get("ocr_data") or {}
+            rel = od.get("relationship_to_applicant")
+            od_pan = str(od.get("extracted_pan") or "").strip().upper()
+            od_firm = str(od.get("employer_name") or od.get("holder_name") or "").strip()
+            matches = False
+            if _belongs_to(rel, is_co_person):
+                matches = True
+            elif p_pan_clean and od_pan and od_pan == p_pan_clean:
+                matches = True
+            elif person_firm_in and od_firm and (_name_score(person_firm_in, od_firm) or 0) >= 75:
+                matches = True
+            elif not is_co_person and rel in (None, "UNKNOWN") and not co_applicant_name:
+                matches = True
+            if not matches:
+                continue
+            scan_ids = extract_reg_and_emp_identifiers_from_text(
+                od.get("document_title"),
+                od.get("forensic_summary"),
+                od.get("employee_code"),
+                od.get("udyam_number"),
+                od.get("gst_number"),
+                od.get("business_registration_number"),
+            )
+            if not e_val and (od.get("employee_code") or scan_ids.get("employee_code")):
+                e_val = od.get("employee_code") or scan_ids.get("employee_code")
+            if not u_val and (od.get("udyam_number") or scan_ids.get("udyam_number")):
+                u_val = od.get("udyam_number") or scan_ids.get("udyam_number")
+            if not g_val and (od.get("gst_number") or scan_ids.get("gst_number")):
+                g_val = od.get("gst_number") or scan_ids.get("gst_number")
+            if not b_val and od.get("business_registration_number"):
+                b_val = od.get("business_registration_number")
+
+        f_reg_raw = str(off_dict.get("reg_no") or "").strip()
+        f_reg_clean = None if f_reg_raw.lower() in ("", "na", "n/a", "none", "null", "verified at site", "-") else f_reg_raw
+
+        parts: List[str] = []
+        if e_val:
+            parts.append(str(e_val).strip())
+        if u_val and str(u_val).strip() not in parts:
+            parts.append(str(u_val).strip())
+        if g_val and str(g_val).strip() not in parts:
+            parts.append(f"GSTIN: {str(g_val).strip()}" if parts else str(g_val).strip())
+        if b_val and str(b_val).strip() not in parts and not u_val and not g_val:
+            parts.append(str(b_val).strip())
+        if f_reg_clean and all(f_reg_clean.upper() not in p.upper() for p in parts):
+            parts.append(f_reg_clean)
+        return " / ".join(parts) if parts else None
+
+    resolved_reg_or_emp = _resolve_reg_or_emp_pdf(
+        False, real_emp_code, real_udyam, real_gst, real_biz_reg, office, real_pan, firm_name
+    )
+    resolved_reg_or_emp_co = _resolve_reg_or_emp_pdf(
+        True, real_emp_code_co, real_udyam_co, real_gst_co, real_biz_reg_co, office_co, real_pan_co, co_firm_name
+    )
+
     # Real Form 16 assessment years, read off the applicant's own scanned Form 16 pages -
     # never a hardcoded guess. One scanned Form 16 can cover multiple years (Part A/Part B
     # pages, or several years filed together); each page is deduplicated by its own A.Y.
@@ -746,7 +826,7 @@ def generate_certified_cpv_report(
 
     work_bullet = ""
     if is_working:
-        _pdf_emp_id = real_emp_code or (office.get("reg_no") if office.get("reg_no") not in (None, "", "NA", "N/A", "Verified at Site") else None)
+        _pdf_emp_id = resolved_reg_or_emp
         _pdf_emp_clause = f" (Employee ID / Reg. No.: <b>{_pdf_emp_id}</b>)" if _pdf_emp_id else ""
         work_bullet = f"""
     <b>Working Details:</b><br/><br/>
@@ -784,10 +864,12 @@ def generate_certified_cpv_report(
     co_work_bullet = ""
     if co_applicant_name:
         if is_co_working:
+            _co_pdf_emp_id = resolved_reg_or_emp_co
+            _co_pdf_emp_clause = f" (Employee ID / Reg. No.: <b>{_co_pdf_emp_id}</b>)" if _co_pdf_emp_id else ""
             co_work_bullet = (
                 "<b>Co-Applicant Working Details:</b><br/><br/>"
                 f"  The co-applicant, <b>{co_applicant_name}</b>, is employed with/ has a business named <b>{co_firm_name or NOT_CAPTURED}</b>, located at, <b>{co_office_addr or NOT_CAPTURED}</b>. A physical verification was conducted on {rep_date}.<br/><br/>"
-                f"  During the verification, the co-applicant is working as a <b>{co_position}</b>.<br/><br/>"
+                f"  During the verification, the co-applicant is working as a <b>{co_position}</b>{_co_pdf_emp_clause}.<br/><br/>"
                 f"  Based on the verification conducted, the employment details of the co-applicant are genuine.<br/><br/>"
             )
         elif co_is_housewife:
@@ -1192,7 +1274,7 @@ def generate_certified_cpv_report(
             [Paragraph("<b>Name board Visibility</b>", table_cell_bold), Paragraph(office.get("nameboard") or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Infrastructure of premises</b>", table_cell_bold), Paragraph(office.get("infrastructure") or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Number of Workers</b>", table_cell_bold), Paragraph(office.get("employees") or NOT_CAPTURED, table_cell_style)],
-            [Paragraph("<b>Reg No. / Emp No.</b>", table_cell_bold), Paragraph(real_emp_code or office.get("reg_no") or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>Reg No. / Emp No.</b>", table_cell_bold), Paragraph(resolved_reg_or_emp or office.get("reg_no") or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Line of Business / Position at Work</b>", table_cell_bold), Paragraph(position or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Assets Visible</b>", table_cell_bold), Paragraph(office.get("assets") or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Reference</b>", table_cell_bold), Paragraph(office_refs_val, table_cell_style)],
@@ -1252,7 +1334,7 @@ def generate_certified_cpv_report(
                 [Paragraph("<b>Name board Visibility</b>", table_cell_bold), Paragraph(office_co.get("nameboard") or NOT_CAPTURED, table_cell_style)],
                 [Paragraph("<b>Infrastructure of premises</b>", table_cell_bold), Paragraph(office_co.get("infrastructure") or NOT_CAPTURED, table_cell_style)],
                 [Paragraph("<b>Number of Workers</b>", table_cell_bold), Paragraph(office_co.get("employees") or NOT_CAPTURED, table_cell_style)],
-                [Paragraph("<b>Reg No. / Emp No.</b>", table_cell_bold), Paragraph(real_emp_code_co or office_co.get("reg_no") or NOT_CAPTURED, table_cell_style)],
+                [Paragraph("<b>Reg No. / Emp No.</b>", table_cell_bold), Paragraph(resolved_reg_or_emp_co or office_co.get("reg_no") or NOT_CAPTURED, table_cell_style)],
                 [Paragraph("<b>Line of Business / Position at Work</b>", table_cell_bold), Paragraph(co_position or NOT_CAPTURED, table_cell_style)],
                 [Paragraph("<b>Assets Visible</b>", table_cell_bold), Paragraph(office_co.get("assets") or NOT_CAPTURED, table_cell_style)],
                 [Paragraph("<b>Reference</b>", table_cell_bold), Paragraph(co_office_refs_val, table_cell_style)],

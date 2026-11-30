@@ -109,6 +109,7 @@ Return ONLY a JSON object with exactly these keys:
   "who_met_office_name": "string or null - name only as written in the Google Form",
   "who_met_office_contact": "string or null",
   "who_met_office_relation": "string or null - ONLY if explicitly written in the Google Form; otherwise null",
+  "office_reg_or_emp_no": "string or null - any Employee ID, Emp Code, Udyam Registration Number (e.g. UDYAM-GJ-01-0123456), GSTIN (15-character GST number), or Shop & Establishment registration number if written anywhere in the form; otherwise null",
   "loan_type": "Home | Car | Education | Personal | string (if Other) | null",
   "loan_amount": "string or null",
   "previous_loan_bank": "string or null",
@@ -1250,7 +1251,7 @@ def build_field_form_payload(extracted: Dict[str, Any], case_applicant_name: Opt
         "reference_1": office_reference_1 or None,
         "reference_2": office_reference_2 or None,
         "who_meet": office_who_meet,
-        "reg_no": None,
+        "reg_no": _clean_val(e.get("office_reg_or_emp_no")),
         "assessment": "POSITIVE",
         "verification_status": "Not Applicable (Home Maker)" if (_clean_val(e.get("occupation")) == "House Wife") else "Office Verification Conducted",
     }
