@@ -820,6 +820,41 @@ def _normalize_extraction(
     return result
 
 
+def _read_image_b64_for_llm(
+    image_path: str,
+    max_bytes: int = 8_000_000,
+    max_dim: int = 3000,
+) -> Tuple[str, str]:
+    """Read an image as base64 for OpenRouter Vision, downscaling in-memory only if >max_bytes so HTTP 413 never happens."""
+    mime_type, _ = mimetypes.guess_type(image_path)
+    mime_type = mime_type or "image/jpeg"
+    try:
+        file_size = os.path.getsize(image_path)
+    except OSError:
+        file_size = 0
+
+    if file_size <= max_bytes:
+        with open(image_path, "rb") as f:
+            return mime_type, base64.b64encode(f.read()).decode("utf-8")
+
+    # Oversized image (>8MB) — resize cleanly in memory to stay well under OpenRouter's 30MB cap
+    import io
+    with Image.open(image_path) as im:
+        im = im.convert("RGB")
+        if max(im.size) > max_dim:
+            im.thumbnail((max_dim, max_dim), Image.LANCZOS)
+        buf = io.BytesIO()
+        quality = 88
+        while quality >= 60:
+            buf.seek(0)
+            buf.truncate(0)
+            im.save(buf, format="JPEG", quality=quality, optimize=True)
+            if buf.tell() <= max_bytes:
+                break
+            quality -= 10
+        return "image/jpeg", base64.b64encode(buf.getvalue()).decode("utf-8")
+
+
 def call_openrouter_gemini_page_classifier(
     image_path: str,
     raw_page_text: str,
@@ -834,9 +869,7 @@ def call_openrouter_gemini_page_classifier(
     if not api_key:
         return _scan_failed_result("OPENROUTER_API_KEY is not configured on the server")
 
-    mime_type, _ = mimetypes.guess_type(image_path)
-    with open(image_path, "rb") as f:
-        b64_img = base64.b64encode(f.read()).decode("utf-8")
+    mime_type, b64_img = _read_image_b64_for_llm(image_path)
 
     prompt_text = EXTRACTION_PROMPT.format(
         applicant_name=applicant_name or "unknown",
@@ -1535,9 +1568,7 @@ def detect_document_rotation_with_llm(image_path: str) -> int:
     base_url = settings.OPENROUTER_BASE_URL or "https://openrouter.ai/api/v1"
     if not api_key or not os.path.exists(image_path):
         return 0
-    mime_type, _ = mimetypes.guess_type(image_path)
-    with open(image_path, "rb") as f:
-        b64_img = base64.b64encode(f.read()).decode("utf-8")
+    mime_type, b64_img = _read_image_b64_for_llm(image_path)
     prompt = (
         "Inspect this scanned document/card image. Which edge of the image currently contains the TOP "
         "header/banner of the document (e.g. 'Government of India / ભારત સરકાર' header, top of the person's "
@@ -1687,9 +1718,15 @@ def burst_and_separate_pdf_with_llm(
             img_name = f"{batch_id}_page_{page_idx}.jpg"
             storage_img_path = os.path.join(storage_dir, img_name)
             static_img_path = os.path.join(static_dir, img_name)
-            pix = page.get_pixmap(dpi=300)
-            pix.save(storage_img_path, jpg_quality=95)
-            pix.save(static_img_path, jpg_quality=95)
+            # Target 300 DPI for normal A4/Letter pages (~2480x3508 px), but cap the longest edge
+            # at 3600 px so scanner/mobile PDFs with giant point dimensions (e.g. 2958x3812 pt ->
+            # 12325x15883 px) never produce >30MB JPEGs that trigger OpenRouter HTTP 413.
+            base_scale = 300.0 / 72.0
+            max_pt = max(float(page.rect.width or 1.0), float(page.rect.height or 1.0))
+            render_scale = min(base_scale, 3600.0 / max_pt) if max_pt > 0 else base_scale
+            pix = page.get_pixmap(matrix=fitz.Matrix(render_scale, render_scale))
+            pix.save(storage_img_path, jpg_quality=92)
+            pix.save(static_img_path, jpg_quality=92)
             entry = (page_idx, page.get_text(), storage_img_path, static_img_path, f"/storage/separated_docs/{case_id}/{img_name}")
             futures.append(pool.submit(_scan, entry))
         doc.close()

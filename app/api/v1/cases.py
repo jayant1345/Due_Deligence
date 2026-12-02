@@ -1991,6 +1991,32 @@ async def _persist_ai_ingested_documents(
             if isinstance(existing_doc.ocr_data, dict) and existing_doc.ocr_data.get("source") == "pdf_ingest":
                 await db.delete(existing_doc)
         await db.flush()
+    else:
+        # Additive mode: never wipe OTHER PDFs in the case, but DO clean up:
+        # 1) Previous stale NOT_SCANNED / scan_status=="FAILED" placeholder rows (when new scan has valid pages)
+        # 2) Duplicate previous rows from the EXACT SAME re-uploaded source_pdf filename
+        has_any_success = any(item.get("scan_status") != "FAILED" for item in results)
+        incoming_pdfs = {
+            str(item.get("source_pdf") or "").strip().lower()
+            for item in results
+            if str(item.get("source_pdf") or "").strip()
+        }
+        if has_any_success or incoming_pdfs:
+            existing_res = await db.execute(select(CaseDocument).where(CaseDocument.case_id == loan_case.id))
+            deleted_any = False
+            for existing_doc in existing_res.scalars().all():
+                if not (isinstance(existing_doc.ocr_data, dict) and existing_doc.ocr_data.get("source") == "pdf_ingest"):
+                    continue
+                ex_failed = (
+                    existing_doc.ocr_data.get("scan_status") == "FAILED"
+                    or str(existing_doc.ocr_data.get("doc_type") or "").upper() == "NOT_SCANNED"
+                )
+                ex_pdf = str(existing_doc.ocr_data.get("source_pdf") or "").strip().lower()
+                if (has_any_success and ex_failed) or (incoming_pdfs and ex_pdf and ex_pdf in incoming_pdfs):
+                    await db.delete(existing_doc)
+                    deleted_any = True
+            if deleted_any:
+                await db.flush()
 
     for item in results:
         doc_type = map_llm_doc_type_to_document_type(item.get("doc_type"))
