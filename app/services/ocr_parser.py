@@ -122,38 +122,42 @@ Return ONLY a valid JSON object with the following keys:
             "Content-Type": "application/json",
         }
 
-        payload = {
-            "model": settings.OPENROUTER_MODEL,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt},
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": data_uri}
-                        }
-                    ]
-                }
-            ],
-            "response_format": {"type": "json_object"},
-            "temperature": 0.1,
-            "max_tokens": 1000,
-        }
+        for model in settings.get_openrouter_models(settings.OPENROUTER_MODEL):
+            payload = {
+                "model": model,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {
+                                "type": "image_url",
+                                "image_url": {"url": data_uri}
+                            }
+                        ]
+                    }
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0.1,
+                "max_tokens": 1000,
+            }
 
-        with httpx.Client(timeout=30.0) as client:
-            response = client.post(
-                f"{settings.OPENROUTER_BASE_URL}/chat/completions",
-                headers=headers,
-                json=payload,
-            )
+            with httpx.Client(timeout=30.0) as client:
+                response = client.post(
+                    f"{settings.OPENROUTER_BASE_URL}/chat/completions",
+                    headers=headers,
+                    json=payload,
+                )
 
-        if response.status_code == 200:
-            result = response.json()
-            content = result["choices"][0]["message"]["content"]
-            parsed_json = json.loads(content)
-            parsed_json["scanned_by"] = f"OpenRouter ({settings.OPENROUTER_MODEL})"
-            return parsed_json
+            if response.status_code == 200:
+                result = response.json()
+                content = result["choices"][0]["message"]["content"]
+                parsed_json = json.loads(content)
+                parsed_json["scanned_by"] = f"OpenRouter ({model})"
+                return parsed_json
+            if response.status_code in (404, 410):
+                continue
+            break
 
     except Exception:
         # Fall back to local parsing if OpenRouter call fails or network times out

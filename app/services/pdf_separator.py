@@ -826,9 +826,9 @@ def call_openrouter_gemini_page_classifier(
     applicant_name: str = "",
     target_address: str = "",
 ) -> Dict[str, Any]:
-    """Classify and extract one page with Gemini (Pro by default). Never guesses on failure."""
+    """Classify and extract one page with Gemini Vision (auto-falls back on retired 404 models). Never guesses on failure."""
     api_key = settings.OPENROUTER_API_KEY
-    model = settings.OPENROUTER_EXTRACTION_MODEL or "google/gemini-2.5-flash"
+    candidate_models = settings.get_openrouter_models(settings.OPENROUTER_EXTRACTION_MODEL)
     base_url = settings.OPENROUTER_BASE_URL or "https://openrouter.ai/api/v1"
 
     if not api_key:
@@ -849,21 +849,6 @@ def call_openrouter_gemini_page_classifier(
             + str(raw_page_text).strip()[:6000]
         )
 
-    payload = {
-        "model": model,
-        "messages": [{
-            "role": "user",
-            "content": [
-                {"type": "text", "text": prompt_text},
-                {"type": "image_url", "image_url": {"url": f"data:{mime_type or 'image/jpeg'};base64,{b64_img}"}},
-            ],
-        }],
-        "response_format": {"type": "json_object"},
-        "temperature": 0,
-        # Gemini 2.5 Pro spends tokens on internal reasoning before answering; a small cap
-        # truncates the JSON mid-object.
-        "max_tokens": 16000,
-    }
     headers = {
         "Authorization": f"Bearer {api_key}",
         "HTTP-Referer": "https://duedeligence-production.up.railway.app",
@@ -872,22 +857,51 @@ def call_openrouter_gemini_page_classifier(
     }
 
     last_error = "unknown error"
-    for attempt in range(1, MAX_ATTEMPTS + 1):
-        try:
-            with httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as client:
-                resp = client.post(f"{base_url}/chat/completions", headers=headers, json=payload)
-            if resp.status_code != 200:
-                last_error = f"OpenRouter HTTP {resp.status_code}: {resp.text[:200]}"
-            else:
-                content = resp.json()["choices"][0]["message"]["content"]
-                raw = _parse_model_json(content)
-                result = _normalize_extraction(raw, applicant_name, target_address, raw_page_text=raw_page_text)
-                result["scanned_by"] = f"OpenRouter ({model})"
-                return _deep_mask(result)
-        except Exception as e:  # network error, malformed JSON, missing keys
-            last_error = f"{type(e).__name__}: {e}"
-        logger.warning("Gemini page scan attempt %d failed for %s: %s", attempt, image_path, last_error)
-        time.sleep(2 * attempt)
+    for model in candidate_models:
+        payload = {
+            "model": model,
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt_text},
+                    {"type": "image_url", "image_url": {"url": f"data:{mime_type or 'image/jpeg'};base64,{b64_img}"}},
+                ],
+            }],
+            "response_format": {"type": "json_object"},
+            "temperature": 0,
+            # Gemini reasoning models spend tokens before answering; a small cap truncates JSON mid-object.
+            "max_tokens": 16000,
+        }
+        model_unavailable = False
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                with httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as client:
+                    resp = client.post(f"{base_url}/chat/completions", headers=headers, json=payload)
+                if resp.status_code != 200:
+                    last_error = f"OpenRouter HTTP {resp.status_code} ({model}): {resp.text[:200]}"
+                    if resp.status_code in (404, 410) or (
+                        resp.status_code == 400
+                        and any(
+                            k in resp.text.lower()
+                            for k in ("no longer available", "not a valid model", "no endpoints found")
+                        )
+                    ):
+                        logger.warning("OpenRouter model %s unavailable (%d) — switching to fallback model.", model, resp.status_code)
+                        model_unavailable = True
+                        break
+                else:
+                    content = resp.json()["choices"][0]["message"]["content"]
+                    raw = _parse_model_json(content)
+                    result = _normalize_extraction(raw, applicant_name, target_address, raw_page_text=raw_page_text)
+                    result["scanned_by"] = f"OpenRouter ({model})"
+                    return _deep_mask(result)
+            except Exception as e:  # network error, malformed JSON, missing keys
+                last_error = f"{type(e).__name__}: {e}"
+            logger.warning("Gemini page scan attempt %d failed for %s: %s", attempt, image_path, last_error)
+            time.sleep(2 * attempt)
+        if not model_unavailable:
+            # Transient error already retried on primary live model — still try next fallback model once
+            continue
 
     return _scan_failed_result(last_error)
 
@@ -1517,7 +1531,7 @@ def _reattribute_form16_signatory_pages(results: List[Dict[str, Any]]) -> None:
 def detect_document_rotation_with_llm(image_path: str) -> int:
     """Ask Gemini Vision solely for the document's upright orientation and return clockwise degrees (0, 90, 180, 270)."""
     api_key = settings.OPENROUTER_API_KEY
-    model = settings.OPENROUTER_EXTRACTION_MODEL or "google/gemini-2.5-flash"
+    candidate_models = settings.get_openrouter_models(settings.OPENROUTER_EXTRACTION_MODEL)
     base_url = settings.OPENROUTER_BASE_URL or "https://openrouter.ai/api/v1"
     if not api_key or not os.path.exists(image_path):
         return 0
@@ -1534,38 +1548,42 @@ def detect_document_rotation_with_llm(image_path: str) -> int:
         "- 'BOTTOM': the document is upside-down (needs 180° rotation).\n"
         "Return ONLY JSON: {\"header_edge\": \"TOP | RIGHT | BOTTOM | LEFT\", \"rotation_needed\": 0 | 90 | 180 | 270}"
     )
-    payload = {
-        "model": model,
-        "messages": [{
-            "role": "user",
-            "content": [
-                {"type": "text", "text": prompt},
-                {"type": "image_url", "image_url": {"url": f"data:{mime_type or 'image/jpeg'};base64,{b64_img}"}},
-            ],
-        }],
-        "response_format": {"type": "json_object"},
-        "temperature": 0,
-        "max_tokens": 1000,
-    }
     headers = {
         "Authorization": f"Bearer {api_key}",
         "HTTP-Referer": "https://duedeligence-production.up.railway.app",
         "X-Title": settings.PROJECT_NAME,
         "Content-Type": "application/json",
     }
-    try:
-        with httpx.Client(timeout=45.0) as client:
-            resp = client.post(f"{base_url}/chat/completions", headers=headers, json=payload)
-        if resp.status_code == 200:
-            raw = _parse_model_json(resp.json()["choices"][0]["message"]["content"])
-            edge = str(raw.get("header_edge") or "").upper().strip()
-            edge_map = {"TOP": 0, "LEFT": 90, "BOTTOM": 180, "RIGHT": 270}
-            if edge in edge_map:
-                return edge_map[edge]
-            deg = int(str(raw.get("rotation_needed") or 0).strip()) % 360
-            return deg if deg in (90, 180, 270) else 0
-    except Exception as e:
-        logger.warning("Auto-rotate detection failed for %s: %s", image_path, e)
+    for model in candidate_models:
+        payload = {
+            "model": model,
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:{mime_type or 'image/jpeg'};base64,{b64_img}"}},
+                ],
+            }],
+            "response_format": {"type": "json_object"},
+            "temperature": 0,
+            "max_tokens": 1000,
+        }
+        try:
+            with httpx.Client(timeout=45.0) as client:
+                resp = client.post(f"{base_url}/chat/completions", headers=headers, json=payload)
+            if resp.status_code == 200:
+                raw = _parse_model_json(resp.json()["choices"][0]["message"]["content"])
+                edge = str(raw.get("header_edge") or "").upper().strip()
+                edge_map = {"TOP": 0, "LEFT": 90, "BOTTOM": 180, "RIGHT": 270}
+                if edge in edge_map:
+                    return edge_map[edge]
+                deg = int(str(raw.get("rotation_needed") or 0).strip()) % 360
+                return deg if deg in (90, 180, 270) else 0
+            if resp.status_code in (404, 410):
+                continue
+        except Exception as e:
+            logger.warning("Auto-rotate detection failed for %s (%s): %s", image_path, model, e)
+        break
     return 0
 
 

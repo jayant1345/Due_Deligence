@@ -74,10 +74,32 @@ class Settings(BaseSettings):
 
     # OpenRouter Gemini Vision for High-Accuracy, Cost-Effective Scanning
     OPENROUTER_API_KEY: str = os.getenv("OPENROUTER_API_KEY", "")
-    OPENROUTER_MODEL: str = os.getenv("OPENROUTER_MODEL", "google/gemini-2.5-flash")
+    OPENROUTER_MODEL: str = os.getenv("OPENROUTER_MODEL", "google/gemini-3.5-flash-lite")
     OPENROUTER_BASE_URL: str = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
     # Native high-speed, cost-effective multimodal vision extraction
-    OPENROUTER_EXTRACTION_MODEL: str = os.getenv("OPENROUTER_EXTRACTION_MODEL", "google/gemini-2.5-flash")
+    OPENROUTER_EXTRACTION_MODEL: str = os.getenv("OPENROUTER_EXTRACTION_MODEL", "google/gemini-3.5-flash-lite")
+    # Ordered live fallback vision models if OpenRouter retires or drops a model (HTTP 404)
+    OPENROUTER_FALLBACK_MODELS: List[str] = [
+        "google/gemini-3.5-flash-lite",
+        "google/gemini-3.7-flash",
+        "google/gemini-3-flash-preview",
+        "google/gemini-2.5-flash-lite",
+    ]
+    RETIRED_OPENROUTER_MODELS: set = {
+        "google/gemini-2.5-flash",
+        "google/gemini-2.0-flash-001",
+    }
+
+    def get_openrouter_models(self, primary: str = "") -> List[str]:
+        """Return deduplicated ordered OpenRouter vision models, skipping retired 404 IDs."""
+        candidates: List[str] = []
+        p = (primary or "").strip()
+        if p and p not in self.RETIRED_OPENROUTER_MODELS:
+            candidates.append(p)
+        for m in self.OPENROUTER_FALLBACK_MODELS:
+            if m and m not in candidates and m not in self.RETIRED_OPENROUTER_MODELS:
+                candidates.append(m)
+        return candidates or ["google/gemini-3.5-flash-lite"]
 
     # CPV Geofencing Rules
     GEOFENCE_MAX_DISTANCE_METERS: float = 150.0  # Safe harbor limit

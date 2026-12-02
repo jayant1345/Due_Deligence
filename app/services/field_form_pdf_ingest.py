@@ -121,7 +121,7 @@ Return ONLY a JSON object with exactly these keys:
 
 def _call_gemini_extraction(image_paths: List[str], applicant_name: str, page_texts: Optional[List[str]] = None) -> Dict[str, Any]:
     api_key = settings.OPENROUTER_API_KEY
-    model = settings.OPENROUTER_EXTRACTION_MODEL or "google/gemini-2.5-flash"
+    candidate_models = settings.get_openrouter_models(settings.OPENROUTER_EXTRACTION_MODEL)
     base_url = settings.OPENROUTER_BASE_URL or "https://openrouter.ai/api/v1"
     if not api_key:
         raise RuntimeError("OPENROUTER_API_KEY is not configured on the server")
@@ -155,13 +155,6 @@ def _call_gemini_extraction(image_paths: List[str], applicant_name: str, page_te
             b64_img = base64.b64encode(f.read()).decode("utf-8")
         content.append({"type": "image_url", "image_url": {"url": f"data:{mime_type or 'image/jpeg'};base64,{b64_img}"}})
 
-    payload = {
-        "model": model,
-        "messages": [{"role": "user", "content": content}],
-        "response_format": {"type": "json_object"},
-        "temperature": 0,
-        "max_tokens": 16000,
-    }
     headers = {
         "Authorization": f"Bearer {api_key}",
         "HTTP-Referer": "https://duedeligence-production.up.railway.app",
@@ -170,18 +163,28 @@ def _call_gemini_extraction(image_paths: List[str], applicant_name: str, page_te
     }
 
     last_error = "unknown error"
-    for attempt in range(1, MAX_ATTEMPTS + 1):
-        try:
-            with httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as client:
-                resp = client.post(f"{base_url}/chat/completions", headers=headers, json=payload)
-            if resp.status_code != 200:
-                last_error = f"OpenRouter HTTP {resp.status_code}: {resp.text[:200]}"
-            else:
-                raw_content = resp.json()["choices"][0]["message"]["content"]
-                return _parse_model_json(raw_content)
-        except Exception as e:
-            last_error = f"{type(e).__name__}: {e}"
-        logger.warning("Field-form PDF extraction attempt %d failed: %s", attempt, last_error)
+    for model in candidate_models:
+        payload = {
+            "model": model,
+            "messages": [{"role": "user", "content": content}],
+            "response_format": {"type": "json_object"},
+            "temperature": 0,
+            "max_tokens": 16000,
+        }
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                with httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as client:
+                    resp = client.post(f"{base_url}/chat/completions", headers=headers, json=payload)
+                if resp.status_code != 200:
+                    last_error = f"OpenRouter HTTP {resp.status_code} ({model}): {resp.text[:200]}"
+                    if resp.status_code in (404, 410):
+                        break
+                else:
+                    raw_content = resp.json()["choices"][0]["message"]["content"]
+                    return _parse_model_json(raw_content)
+            except Exception as e:
+                last_error = f"{type(e).__name__}: {e}"
+            logger.warning("Field-form PDF extraction attempt %d failed (%s): %s", attempt, model, last_error)
     raise RuntimeError(f"Gemini extraction failed: {last_error}")
 
 
