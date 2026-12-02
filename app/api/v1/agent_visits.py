@@ -183,12 +183,27 @@ async def submit_field_visit_form(
                 if existing_ff["restore"].get(ca_k) and not merged_ff["restore"].get(ca_k):
                     merged_ff["restore"][ca_k] = existing_ff["restore"][ca_k]
 
-    # Preserve any previously saved previous_loan (e.g. from backlog Google Form PDF) when PWA sends empty Module 4
+    # Preserve any previously saved previous_loan (e.g. from backlog Google Form PDF or CA Dashboard Edit Case) when PWA sends empty Module 4
     ex_prev_loan = existing_ff.get("previous_loan")
     in_prev_loan = incoming_ff.get("previous_loan")
     if isinstance(ex_prev_loan, dict) and any(str(v or "").strip() for v in ex_prev_loan.values()):
         if not isinstance(in_prev_loan, dict) or not any(str(v or "").strip() for v in in_prev_loan.values()):
             merged_ff["previous_loan"] = ex_prev_loan
+
+    # Preserve AI-extracted / CA-office Reg. No. / Emp. ID (UDYAM, GSTIN, Employee ID) inside
+    # office_details and office_details_co when the Mobile PWA submits blank reg_no.
+    for off_key in ("office_details", "office_details_co"):
+        ex_off = existing_ff.get(off_key)
+        in_off = merged_ff.get(off_key)
+        if isinstance(ex_off, dict):
+            ex_reg = str(ex_off.get("reg_no") or "").strip()
+            if ex_reg and ex_reg.lower() not in ("na", "n/a", "none", "null", "-"):
+                if isinstance(in_off, dict):
+                    if not str(in_off.get("reg_no") or "").strip():
+                        merged_ff[off_key] = dict(in_off)
+                        merged_ff[off_key]["reg_no"] = ex_reg
+                elif in_off is None:
+                    merged_ff[off_key] = {"reg_no": ex_reg}
 
     # Sync Co-Applicant personal particulars from office_details_co into top-level co_applicant_* keys
     off_co = merged_ff.get("office_details_co")
