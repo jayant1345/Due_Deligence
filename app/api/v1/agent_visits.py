@@ -183,6 +183,13 @@ async def submit_field_visit_form(
                 if existing_ff["restore"].get(ca_k) and not merged_ff["restore"].get(ca_k):
                     merged_ff["restore"][ca_k] = existing_ff["restore"][ca_k]
 
+    # Preserve any previously saved previous_loan (e.g. from backlog Google Form PDF) when PWA sends empty Module 4
+    ex_prev_loan = existing_ff.get("previous_loan")
+    in_prev_loan = incoming_ff.get("previous_loan")
+    if isinstance(ex_prev_loan, dict) and any(str(v or "").strip() for v in ex_prev_loan.values()):
+        if not isinstance(in_prev_loan, dict) or not any(str(v or "").strip() for v in in_prev_loan.values()):
+            merged_ff["previous_loan"] = ex_prev_loan
+
     # Sync Co-Applicant personal particulars from office_details_co into top-level co_applicant_* keys
     off_co = merged_ff.get("office_details_co")
     if isinstance(off_co, dict):
@@ -267,7 +274,13 @@ async def submit_field_visit_form(
         case_id=loan_case.id,
         user_id=acting_user.id,
         action="FIELD_FORM_SUBMITTED",
-        extra_metadata={"agent_name": acting_user.full_name},
+        extra_metadata={
+            "agent_name": acting_user.full_name,
+            "person_met": str(merged_ff.get("person_met") or "").strip()[:80] or None,
+            "period_of_stay": str(merged_ff.get("period_of_stay") or "").strip()[:40] or None,
+            "ownership": str(merged_ff.get("ownership") or "").strip()[:40] or None,
+            "firm_name": str((merged_ff.get("office_details") or {}).get("firm_name") or "").strip()[:80] or None,
+        },
     )
     db.add(audit)
     await db.commit()
@@ -575,11 +588,15 @@ async def zero_lag_upload_document(
         user_id=acting_user.id,
         action="DOCUMENT_UPLOADED",
         extra_metadata={
+            "agent_name": acting_user.full_name,
+            "doc_type": doc_type_str,
+            "folder": norm_folder,
+            "slot_number": slot_number,
             "filename": file.filename,
             "lat": latitude,
             "lon": longitude,
             "geofence_valid": is_geofence_valid,
-            "distance_m": dist_m,
+            "distance_m": round(dist_m, 1) if isinstance(dist_m, (int, float)) else dist_m,
         },
     )
     db.add(audit)

@@ -2559,6 +2559,168 @@
     }
   }
 
+  // ==========================================
+  // OPTIONAL PREVIOUS LOAN DETAILS IN DASHBOARD EDIT CASE MODAL (CA OFFICE ONLY)
+  // ==========================================
+  function populateEditCasePrevLoanFields(caseId) {
+    const cId =
+      caseId ||
+      (document.getElementById("ecCaseId") ? document.getElementById("ecCaseId").value : "") ||
+      (typeof activeCaseId !== "undefined" ? activeCaseId : "");
+    const c =
+      cId && typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[cId] : null;
+    let ffObj = {};
+    try {
+      ffObj =
+        c && typeof c.field_form_data === "string"
+          ? JSON.parse(c.field_form_data || "{}")
+          : (c && c.field_form_data) || {};
+    } catch (_) {
+      ffObj = {};
+    }
+    const pl =
+      ffObj && typeof ffObj.previous_loan === "object" && ffObj.previous_loan
+        ? ffObj.previous_loan
+        : {};
+
+    const typeEl = document.getElementById("ecPrevLoanType");
+    const amtEl = document.getElementById("ecPrevLoanAmount");
+    const bankEl = document.getElementById("ecPrevLoanBank");
+    const dateEl = document.getElementById("ecPrevLoanDate");
+
+    if (typeEl) {
+      Array.from(typeEl.querySelectorAll('option[data-custom-prev-loan="1"]')).forEach((o) =>
+        o.remove()
+      );
+      const lt = String(pl.loan_type || "").trim();
+      if (!lt) {
+        typeEl.value = "";
+      } else {
+        const ltLow = lt.toLowerCase();
+        const matched = Array.from(typeEl.options).find(
+          (o) =>
+            o.value.trim().toLowerCase() === ltLow ||
+            o.textContent.trim().toLowerCase() === ltLow
+        );
+        if (matched) {
+          typeEl.value = matched.value;
+        } else {
+          const customOpt = document.createElement("option");
+          customOpt.value = lt;
+          customOpt.textContent = lt;
+          customOpt.setAttribute("data-custom-prev-loan", "1");
+          typeEl.appendChild(customOpt);
+          typeEl.value = lt;
+        }
+      }
+    }
+    if (amtEl) amtEl.value = String(pl.amount || "").trim();
+    if (bankEl) bankEl.value = String(pl.bank || "").trim();
+    if (dateEl) dateEl.value = String(pl.date || "").trim();
+  }
+
+  function installEditCasePrevLoanHooks() {
+    if (
+      typeof window.openEditCaseModal === "function" &&
+      !window.openEditCaseModal._prevLoanEnhanced
+    ) {
+      const origOpenEditCaseModal = window.openEditCaseModal;
+      const wrappedOpenEditCaseModal = async function (caseId) {
+        const result = await origOpenEditCaseModal.apply(this, arguments);
+        try {
+          populateEditCasePrevLoanFields(caseId);
+        } catch (err) {
+          console.warn("populateEditCasePrevLoanFields error:", err);
+        }
+        return result;
+      };
+      wrappedOpenEditCaseModal._prevLoanEnhanced = true;
+      window.openEditCaseModal = wrappedOpenEditCaseModal;
+    }
+
+    if (
+      typeof window.handleSaveCaseEdit === "function" &&
+      !window.handleSaveCaseEdit._prevLoanEnhanced
+    ) {
+      const origHandleSaveCaseEdit = window.handleSaveCaseEdit;
+      const wrappedHandleSaveCaseEdit = async function (e) {
+        if (e) e.preventDefault();
+        try {
+          const typeEl = document.getElementById("ecPrevLoanType");
+          const amtEl = document.getElementById("ecPrevLoanAmount");
+          const bankEl = document.getElementById("ecPrevLoanBank");
+          const dateEl = document.getElementById("ecPrevLoanDate");
+          const cId = document.getElementById("ecCaseId")
+            ? document.getElementById("ecCaseId").value
+            : "";
+          const c =
+            cId && typeof caseRegistry !== "undefined" && caseRegistry
+              ? caseRegistry[cId]
+              : null;
+
+          if (c && (typeEl || amtEl || bankEl || dateEl)) {
+            const nextPl = {
+              loan_type: typeEl ? typeEl.value.trim() : "",
+              amount: amtEl ? amtEl.value.trim() : "",
+              bank: bankEl ? bankEl.value.trim() : "",
+              date: dateEl ? dateEl.value.trim() : "",
+            };
+            let ffObj = {};
+            try {
+              ffObj =
+                typeof c.field_form_data === "string"
+                  ? JSON.parse(c.field_form_data || "{}")
+                  : c.field_form_data || {};
+            } catch (_) {
+              ffObj = {};
+            }
+            const prevPl =
+              ffObj && typeof ffObj.previous_loan === "object" && ffObj.previous_loan
+                ? ffObj.previous_loan
+                : {};
+            const hasChanged =
+              nextPl.loan_type !== String(prevPl.loan_type || "").trim() ||
+              nextPl.amount !== String(prevPl.amount || "").trim() ||
+              nextPl.bank !== String(prevPl.bank || "").trim() ||
+              nextPl.date !== String(prevPl.date || "").trim();
+
+            if (hasChanged) {
+              const serverId =
+                (typeof window.gfServerId === "function" ? window.gfServerId(c) : null) ||
+                c.db_id ||
+                c.id ||
+                cId;
+              const hdrs =
+                typeof window.authHeaders === "function"
+                  ? window.authHeaders({ "Content-Type": "application/json" })
+                  : { "Content-Type": "application/json" };
+              const rfRes = await fetch(
+                `/api/v1/cases/${encodeURIComponent(serverId)}/report-fields`,
+                {
+                  method: "PATCH",
+                  headers: hdrs,
+                  body: JSON.stringify({ previous_loan: nextPl }),
+                }
+              );
+              if (rfRes.ok) {
+                const rfData = await rfRes.json().catch(() => ({}));
+                if (rfData && rfData.field_form) {
+                  c.field_form_data = JSON.stringify(rfData.field_form);
+                }
+              }
+            }
+          }
+        } catch (err) {
+          console.warn("Saving optional previous_loan in Edit Case failed:", err);
+        }
+        return await origHandleSaveCaseEdit.apply(this, arguments);
+      };
+      wrappedHandleSaveCaseEdit._prevLoanEnhanced = true;
+      window.handleSaveCaseEdit = wrappedHandleSaveCaseEdit;
+    }
+  }
+  installEditCasePrevLoanHooks();
+
   window.rotateAttendanceSelfie = rotateAttendanceSelfie;
   window.rotateSitePhotoSlot = rotateSitePhotoSlot;
   window.saveSelfieRotationToCase = saveSelfieRotationToCase;
@@ -2577,6 +2739,7 @@
 
   setTimeout(() => {
     enforceTwoEmpanelledBanks();
+    installEditCasePrevLoanHooks();
     const bannerDateInp = document.getElementById("mgmtDailyReportDateInput");
     if (bannerDateInp && !bannerDateInp.value) {
       try {

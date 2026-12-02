@@ -2521,7 +2521,7 @@
   </div>
 
   <script src="/static/ca-portal.js?v=42"></script>
-  <script src="/static/active-sessions.js?v=16"></script>
+  <script src="/static/active-sessions.js?v=17"></script>
 
   <!-- HIGH RESOLUTION DOCUMENT INSPECTION LIGHTBOX MODAL WITH ZOOM & 3D FLIP -->
   <div id="docZoomModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
@@ -3797,6 +3797,57 @@
             <div>
               <label class="block font-mono text-[9px] font-bold text-indigo-900 uppercase mb-1">3. File Allotted By (Bank Person / Branch)</label>
               <input id="ecFileAllottedBy" type="text" placeholder="Bank Person or Branch Name" class="w-full text-xs font-semibold bg-white border border-indigo-200 rounded-lg p-1.5 focus:ring-primary-container"/>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded-lg bg-purple-50 border border-purple-300 space-y-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="font-mono text-[10px] font-bold text-purple-800 uppercase">🏦 Previous Loan Details (Optional — CA Office)</span>
+            <span class="font-mono text-[9px] text-purple-800">Optional • Leave blank if no previous loan</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-mono text-[9px] font-bold text-purple-800 uppercase mb-1">Loan Type (Optional)</label>
+              <select id="ecPrevLoanType" class="w-full text-xs font-semibold bg-white border border-purple-300 rounded-lg p-1.5 focus:ring-primary-container">
+                <option value="">-- Optional / None --</option>
+                <option value="NA">NA (No Previous Loan)</option>
+                <option value="Home">Home Loan</option>
+                <option value="Car">Car Loan</option>
+                <option value="Education">Education Loan</option>
+                <option value="Personal">Personal Loan</option>
+                <option value="Business">Business Loan</option>
+                <option value="Other">Other Loan</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-mono text-[9px] font-bold text-purple-800 uppercase mb-1">Amount of Loan (Optional)</label>
+              <input id="ecPrevLoanAmount" type="text" autocomplete="off" placeholder="e.g. 20 Lacs" class="w-full text-xs font-semibold bg-white border border-purple-300 rounded-lg p-1.5 focus:ring-primary-container"/>
+            </div>
+            <div>
+              <label class="block font-mono text-[9px] font-bold text-purple-800 uppercase mb-1">Bank of Previous Loan (Optional)</label>
+              <input id="ecPrevLoanBank" type="text" list="ecPrevLoanBankList" autocomplete="off" placeholder="e.g. State Bank of India" class="w-full text-xs font-semibold bg-white border border-purple-300 rounded-lg p-1.5 focus:ring-primary-container"/>
+              <datalist id="ecPrevLoanBankList">
+                <option value="State Bank of India"></option>
+                <option value="HDFC Bank"></option>
+                <option value="ICICI Bank"></option>
+                <option value="Bank of Baroda"></option>
+                <option value="Union Bank of India"></option>
+                <option value="Axis Bank"></option>
+                <option value="Kotak Mahindra Bank"></option>
+                <option value="Punjab National Bank"></option>
+                <option value="Canara Bank"></option>
+                <option value="IDFC First Bank"></option>
+                <option value="Yes Bank"></option>
+                <option value="IndusInd Bank"></option>
+                <option value="Federal Bank"></option>
+                <option value="Bajaj Finserv"></option>
+                <option value="NA"></option>
+              </datalist>
+            </div>
+            <div>
+              <label class="block font-mono text-[9px] font-bold text-purple-800 uppercase mb-1">Authorized Dealership Date (Optional)</label>
+              <input id="ecPrevLoanDate" type="text" autocomplete="off" placeholder="DD/MM/YYYY" class="w-full text-xs font-semibold bg-white border border-purple-300 rounded-lg p-1.5 focus:ring-primary-container"/>
             </div>
           </div>
         </div>

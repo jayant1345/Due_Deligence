@@ -1330,59 +1330,10 @@
         <div id="extraCoApplicantsPwaList" class="space-y-3"></div>
       </div>
 
-      <!-- MODULE 4: Previous Loan Details (અગાઉની લોનની વિગત - PAGE 14 & 15) -->
-      <div class="p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/80 space-y-3">
-        <div class="flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <span class="material-symbols-outlined text-purple-700 text-[18px]">account_balance</span>
-            <span class="font-headline font-bold text-xs text-on-surface">4. Previous Loan Details (અગાઉની લોન વિગત)</span>
-          </div>
-          <span class="font-mono text-[9px] bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded uppercase font-bold">Pages 14-15</span>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
-          <div>
-            <label class="font-mono text-[10px] text-outline block mb-1">Loan Type (કઈ લોન છે?)*</label>
-            <select id="formLoanType" onchange="handlePrevLoanNaToggle(this.value === 'NA')" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface">
-              <option value="NA">No Existing Loan (NA)</option>
-              <option value="Home" selected>Home Loan (હાઉસિંગ લોન)</option>
-              <option value="Car">Car Loan</option>
-              <option value="Education">Education Loan</option>
-              <option value="Personal">Personal Loan</option>
-            </select>
-          </div>
-          <div>
-            <label class="font-mono text-[10px] text-outline block mb-1">Amount of Loan (રકમ)*</label>
-            <input id="formLoanAmount" value="" placeholder="e.g. 20 lacs" class="w-full text-xs font-mono font-bold rounded-lg border border-outline-variant bg-white p-2 text-primary-container"/>
-          </div>
-          <div>
-            <label class="font-mono text-[10px] text-outline block mb-1">Bank of Previous Loan (બેંક)*</label>
-            <select id="formPrevBank" onchange="handlePrevBankSelectChange(this.value)" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface">
-              <option value="NA">No Existing Loan (NA)</option>
-              <option value="State Bank of India">State Bank of India</option>
-              <option value="HDFC Bank">HDFC Bank</option>
-              <option value="ICICI Bank">ICICI Bank</option>
-              <option value="Axis Bank">Axis Bank</option>
-              <option value="Bank of Baroda">Bank of Baroda</option>
-              <option value="Punjab National Bank">Punjab National Bank</option>
-              <option value="Union Bank of India">Union Bank of India</option>
-              <option value="Canara Bank">Canara Bank</option>
-              <option value="IDBI Bank">IDBI Bank</option>
-              <option value="Kotak Mahindra Bank">Kotak Mahindra Bank</option>
-              <option value="Yes Bank">Yes Bank</option>
-              <option value="IDFC First Bank">IDFC First Bank</option>
-              <option value="Bank of India">Bank of India</option>
-              <option value="Central Bank of India">Central Bank of India</option>
-              <option value="Other">Other (type below)</option>
-            </select>
-            <input id="formPrevBankOther" value="" placeholder="Type bank name" class="hidden mt-1.5 w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
-          </div>
-          <div>
-            <label class="font-mono text-[10px] text-outline block mb-1">Authorized Dealership Date*</label>
-            <input id="formDealershipDate" value="" placeholder="DD/MM/YYYY" class="w-full text-xs font-mono font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
-          </div>
-        </div>
-      </div>
+      <!-- MODULE 4 (Previous Loan Details) removed from the field agent's Mobile PWA form
+           per CA Office requirement. All underlying formLoanType/formLoanAmount/formPrevBank/
+           formPrevBankOther/formDealershipDate references in agent-pwa.js are null-guarded so
+           removing this block has zero impact on saving, restoring, or dashboard/report logic. -->
 
       <!-- MODULE 5 (Income Tax & Bank Verification) removed from the field agent's form - the CA
            office fills ITR Acknowledgement No./Date and Bank Account Status themselves from the
