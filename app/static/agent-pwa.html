@@ -775,22 +775,26 @@
         </div>
 
         <!-- Property Observations (Nature / Appearance / Locality / Surroundings / Evidence) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-          <div>
-            <label class="font-mono text-[10px] text-outline block mb-1">Nature of Building (મકાનનો પ્રકાર)</label>
-            <input id="formBuildingNature" value="" placeholder="e.g. Fully Residential, Commercial-cum-Residential" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="sm:col-span-2 space-y-1.5">
+            <label class="font-mono text-[10px] text-outline block font-bold">Nature of Building (મકાનનો પ્રકાર)</label>
+            <div id="pwaChipsBuildingNature" class="flex flex-wrap gap-1.5"></div>
+            <input id="formBuildingNature" value="" placeholder="Type custom building nature..." class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
           </div>
-          <div>
-            <label class="font-mono text-[10px] text-outline block mb-1">General Appearance of Property (મકાનનો દેખાવ)</label>
-            <input id="formGeneralAppearance" value="" placeholder="e.g. Good, Average, Poor" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+          <div class="sm:col-span-2 space-y-1.5">
+            <label class="font-mono text-[10px] text-outline block font-bold">General Appearance of Property (મકાનનો દેખાવ)</label>
+            <div id="pwaChipsGeneralAppearance" class="flex flex-wrap gap-1.5"></div>
+            <input id="formGeneralAppearance" value="" placeholder="Type custom appearance..." class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
           </div>
-          <div>
-            <label class="font-mono text-[10px] text-outline block mb-1">Locality (વિસ્તાર)</label>
-            <input id="formLocality" value="" placeholder="e.g. Middle Class, Posh, Developing" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+          <div class="sm:col-span-2 space-y-1.5">
+            <label class="font-mono text-[10px] text-outline block font-bold">Locality (વિસ્તાર)</label>
+            <div id="pwaChipsLocality" class="flex flex-wrap gap-1.5"></div>
+            <input id="formLocality" value="" placeholder="Type custom locality..." class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
           </div>
-          <div>
-            <label class="font-mono text-[10px] text-outline block mb-1">Surroundings (આસપાસનો વિસ્તાર)</label>
-            <input id="formSurroundings" value="" placeholder="e.g. Developed, Under Development" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+          <div class="sm:col-span-2 space-y-1.5">
+            <label class="font-mono text-[10px] text-outline block font-bold">Surroundings (આસપાસનો વિસ્તાર)</label>
+            <div id="pwaChipsSurroundings" class="flex flex-wrap gap-1.5"></div>
+            <input id="formSurroundings" value="" placeholder="Type custom surroundings..." class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
           </div>
           <div class="sm:col-span-2">
             <label class="font-mono text-[10px] text-outline block mb-1">Evidence Supporting Proof of Residence Obtained & Enclosed (પુરાવો મળ્યો?)</label>
@@ -2365,6 +2369,7 @@
 
   <!-- Interactive JavaScript Engine -->
   <script src="/static/agent-pwa.js?v=20"></script>
+  <script src="/static/pwa-quick-chips.js?v=1"></script>
 
   <!-- FIELD AGENT AUTHENTICATION MODAL -->
   <div id="agentLoginModal" class="hidden fixed inset-0 z-50 bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-4">
