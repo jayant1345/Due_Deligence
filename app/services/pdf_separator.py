@@ -1,4 +1,5 @@
 import base64
+import gc
 import json
 import logging
 import mimetypes
@@ -1666,9 +1667,7 @@ def burst_and_separate_pdf_with_llm(
         raise RuntimeError("PyMuPDF (fitz) is not installed.")
 
     storage_dir = os.path.join("storage_uploads", "separated_docs", str(case_id))
-    static_dir = os.path.join("app", "static", "extracted_pages", str(case_id))
     os.makedirs(storage_dir, exist_ok=True)
-    os.makedirs(static_dir, exist_ok=True)
 
     doc = fitz.open(pdf_path)
     if doc.needs_pass:
@@ -1687,29 +1686,24 @@ def burst_and_separate_pdf_with_llm(
     source_pdf_name = os.path.basename(pdf_path)
 
     def _scan(entry):
-        page_idx, raw_text, storage_img_path, static_img_path, web_url = entry
+        page_idx, raw_text, storage_img_path, web_url = entry
         analysis = call_openrouter_gemini_page_classifier(
             image_path=storage_img_path,
             raw_page_text=raw_text,
             applicant_name=applicant_name,
             target_address=target_address,
         )
-        _apply_rotation_if_needed(analysis.get("rotation_needed"), storage_img_path, static_img_path)
-        item = _finalize_page_item(analysis, page_idx, total_pages, web_url, [storage_img_path, static_img_path])
+        _apply_rotation_if_needed(analysis.get("rotation_needed"), storage_img_path)
+        item = _finalize_page_item(analysis, page_idx, total_pages, web_url, [storage_img_path])
         item["source_pdf"] = source_pdf_name
         item["ingest_batch_id"] = batch_id
         item["pdf_page_number"] = page_idx
         return item
 
-    # Rasterizing a page (PyMuPDF render + 2 JPEG writes) is a fraction of the time a Gemini
-    # vision call takes - but it used to run for ALL pages first, sequentially, before a single
-    # AI scan even started, so that time was pure dead weight added on top of the scan time
-    # instead of overlapping with it. PyMuPDF page rendering itself isn't safe to parallelize
-    # across threads on one shared Document handle, so rasterization here stays sequential (as
-    # before, no behavior change / no new risk there) - but each page's scan is now submitted to
-    # the thread pool the moment that page is ready, instead of waiting for every page to finish
-    # rasterizing first. In effect the scan queue starts draining almost immediately and keeps
-    # pace with rasterization, so the two phases run concurrently instead of back-to-back.
+    # Rasterizing a page (PyMuPDF render + JPEG write) is a fraction of the time a Gemini
+    # vision call takes - each page's scan is submitted to the thread pool the moment that page
+    # is ready, and pixmaps + MuPDF's internal C store cache are freed promptly so worker RAM
+    # stays lean instead of ballooning to >1 GB between scans.
     with ThreadPoolExecutor(max_workers=PAGE_SCAN_WORKERS) as pool:
         futures = []
         for page_num in range(total_pages):
@@ -1717,7 +1711,6 @@ def burst_and_separate_pdf_with_llm(
             page_idx = page_num + 1
             img_name = f"{batch_id}_page_{page_idx}.jpg"
             storage_img_path = os.path.join(storage_dir, img_name)
-            static_img_path = os.path.join(static_dir, img_name)
             # Target 300 DPI for normal A4/Letter pages (~2480x3508 px), but cap the longest edge
             # at 3600 px so scanner/mobile PDFs with giant point dimensions (e.g. 2958x3812 pt ->
             # 12325x15883 px) never produce >30MB JPEGs that trigger OpenRouter HTTP 413.
@@ -1725,21 +1718,33 @@ def burst_and_separate_pdf_with_llm(
             max_pt = max(float(page.rect.width or 1.0), float(page.rect.height or 1.0))
             render_scale = min(base_scale, 3600.0 / max_pt) if max_pt > 0 else base_scale
             pix = page.get_pixmap(matrix=fitz.Matrix(render_scale, render_scale))
-            pix.save(storage_img_path, jpg_quality=92)
-            pix.save(static_img_path, jpg_quality=92)
-            entry = (page_idx, page.get_text(), storage_img_path, static_img_path, f"/storage/separated_docs/{case_id}/{img_name}")
+            pix.save(storage_img_path, jpg_quality=86)
+            del pix
+            page_text = page.get_text()
+            if page_idx % 10 == 0:
+                try:
+                    if hasattr(fitz, "TOOLS") and hasattr(fitz.TOOLS, "store_shrink"):
+                        fitz.TOOLS.store_shrink(100)
+                except Exception:
+                    pass
+            entry = (page_idx, page_text, storage_img_path, f"/storage/separated_docs/{case_id}/{img_name}")
             futures.append(pool.submit(_scan, entry))
         doc.close()
+        try:
+            if hasattr(fitz, "TOOLS") and hasattr(fitz.TOOLS, "store_shrink"):
+                fitz.TOOLS.store_shrink(100)
+        except Exception:
+            pass
         separated_results = [f.result() for f in futures]
 
     _reattribute_form16_signatory_pages(separated_results)
 
-    # Persist manifest to both persistent volume and static directory
-    for dest_dir in [storage_dir, static_dir]:
-        try:
-            with open(os.path.join(dest_dir, "manifest.json"), "w", encoding="utf-8") as mf:
-                json.dump(separated_results, mf, indent=2, ensure_ascii=False)
-        except Exception:
-            pass
+    # Persist manifest to persistent volume
+    try:
+        with open(os.path.join(storage_dir, "manifest.json"), "w", encoding="utf-8") as mf:
+            json.dump(separated_results, mf, indent=2, ensure_ascii=False)
+    except Exception:
+        pass
 
+    gc.collect()
     return separated_results

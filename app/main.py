@@ -4,6 +4,7 @@ import uuid
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select, text
@@ -347,13 +348,22 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Compress JSON API polling, HTML, CSS & JS responses (~80-85% lower egress & faster portal load)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # Versioned static JS bundles (?v=N query string, bumped by hand whenever the file actually
 # changes - see ca-portal.js/agent-pwa.js/geofence-map.js references) are safe to cache
 # aggressively: a stale cached copy can only ever be served under its OLD version number, never
 # silently served as if it were a newer deploy. The HTML files themselves are deliberately left
 # off this list, so a deploy is always picked up on next load with no version bump needed there.
-CACHEABLE_STATIC_FILES = {"/static/ca-portal.js", "/static/agent-pwa.js", "/static/geofence-map.js", "/static/tailwind-built.css"}
+CACHEABLE_STATIC_FILES = {
+    "/static/ca-portal.js",
+    "/static/agent-pwa.js",
+    "/static/geofence-map.js",
+    "/static/active-sessions.js",
+    "/static/pwa-quick-chips.js",
+    "/static/tailwind-built.css",
+}
 
 
 @app.middleware("http")
@@ -364,10 +374,18 @@ async def add_static_cache_headers(request: Request, call_next):
     except Exception:
         pass
     response = await call_next(request)
-    if request.url.path in ("/static/ca-portal.js", "/static/agent-pwa.js", "/static/geofence-map.js"):
+    path = request.url.path
+    if path in ("/static/ca-portal.js", "/static/agent-pwa.js", "/static/geofence-map.js"):
         response.headers["Cache-Control"] = "no-cache"
-    elif request.url.path in CACHEABLE_STATIC_FILES and "v" in request.query_params:
+    elif path in CACHEABLE_STATIC_FILES and "v" in request.query_params:
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif response.status_code == 200 and "Cache-Control" not in response.headers:
+        if path.startswith("/storage/separated_docs/") or path.startswith("/static/extracted_pages/") or path == "/api/v1/cases/thumb":
+            response.headers["Cache-Control"] = "public, max-age=86400"
+        elif path.startswith("/storage/"):
+            response.headers["Cache-Control"] = (
+                "public, max-age=86400" if "v" in request.query_params else "public, max-age=300"
+            )
     return response
 
 
