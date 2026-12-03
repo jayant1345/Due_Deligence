@@ -313,6 +313,75 @@ def _fill_photo_section(doc, title: str, photos: List[str], next_titles: List[st
         _page_break_run(first)
 
 
+def _insert_extra_photo_page(doc, before_el, title: str, photos: List[str], trailing_page_break: bool = False) -> bool:
+    """
+    Insert a dedicated 2x2 Visit Photographs page (e.g. Co-Applicant Business / Employer Premises
+    or separate Co-Applicant Residence) immediately before `before_el` (the FINAL CERTIFICATE <w:tbl>
+    or <w:p>), using native OOXML paragraphs (zero duplicate VML shape IDs) so Word opens cleanly.
+    """
+    valid_photos = [p for p in (photos or []) if p and os.path.exists(p)]
+    if not valid_photos or before_el is None:
+        return False
+
+    from docx.shared import RGBColor
+
+    hdr_p = doc.add_paragraph()
+    hdr_p.alignment = 1  # center
+    hdr_p.paragraph_format.page_break_before = True
+    hdr_p.paragraph_format.left_indent = Inches(0)
+    hdr_p.paragraph_format.right_indent = Inches(0)
+    hdr_p.paragraph_format.first_line_indent = Inches(0)
+    hdr_p.paragraph_format.space_before = Pt(2)
+    hdr_p.paragraph_format.space_after = Pt(10)
+    run_h = hdr_p.add_run(title)
+    run_h.bold = True
+    run_h.font.name = "Calibri"
+    run_h.font.size = Pt(13)
+    run_h.font.color.rgb = RGBColor(0x1B, 0x36, 0x5D)
+    # Clean bottom divider line under the title
+    pPr = hdr_p._p.get_or_add_pPr()
+    pBdr = OxmlElement("w:pBdr")
+    bottom = OxmlElement("w:bottom")
+    bottom.set(qn("w:val"), "single")
+    bottom.set(qn("w:sz"), "8")
+    bottom.set(qn("w:space"), "4")
+    bottom.set(qn("w:color"), "1B365D")
+    pBdr.append(bottom)
+    pPr.append(pBdr)
+
+    grid_p = doc.add_paragraph()
+    grid_p.alignment = 1  # center
+    grid_p.paragraph_format.left_indent = Inches(0)
+    grid_p.paragraph_format.right_indent = Inches(0)
+    grid_p.paragraph_format.first_line_indent = Inches(0)
+    grid_p.paragraph_format.space_before = Inches(0.08)
+    grid_p.paragraph_format.space_after = Inches(0)
+
+    n = len(valid_photos)
+    cols = 2 if n >= 2 else 1
+    rows = max(1, (n + cols - 1) // cols)
+    box_w = 2.95 if cols == 2 else 5.6
+    box_h = 2.35 if rows >= 2 else 3.40
+
+    for k, path in enumerate(valid_photos):
+        if k and cols == 1:
+            grid_p.add_run().add_break()
+        elif k and k % cols == 0:
+            grid_p.add_run().add_break()
+        elif k:
+            sep = grid_p.add_run("  ")
+            sep.font.size = Pt(9)
+        grid_p.add_run().add_picture(path, width=Inches(box_w), height=Inches(box_h))
+
+    if trailing_page_break:
+        _page_break_run(grid_p)
+
+    # Relocate both newly built paragraphs right before the FINAL CERTIFICATE anchor element
+    before_el.addprevious(hdr_p._p)
+    before_el.addprevious(grid_p._p)
+    return True
+
+
 # ---------------------------------------------------------------------------
 # Section fillers
 # ---------------------------------------------------------------------------
@@ -649,7 +718,11 @@ def build_cpv_report(data: Dict[str, Any], output_path: str) -> Dict[str, Any]:
     _set_cell(_ucells(T[0], row)[-1], verifiers[0])
     _set_cell(_ucells(T[0], row + 1)[-1], verifiers[1])
     _set_cell_or_na(_ucells(T[0], row + 2)[-1], data.get("file_allotted_by"))
-    _set_numpages_field(_ucells(T[1], 6)[-1], "13" if co else "11")
+    photos = data.get("photos") or {}
+    co_office_valid = [p for p in (photos.get("co_office") or []) if p and os.path.exists(p)]
+    co_res_valid = [p for p in (photos.get("co_residence") or []) if p and os.path.exists(p)]
+    expected_pages = (13 if co else 11) + (1 if co_office_valid else 0) + (1 if co_res_valid else 0)
+    _set_numpages_field(_ucells(T[1], 6)[-1], str(expected_pages))
     _set_cell(_ucells(T[2], 1)[-1], data.get("overall_status"))
 
     # Summary narrative (Dynamic write-up of residential, working, ITR, KYC)
@@ -743,9 +816,16 @@ def build_cpv_report(data: Dict[str, Any], output_path: str) -> Dict[str, Any]:
 
     # Photo pages
     photos = data.get("photos") or {}
+    has_extra_photo_pages = bool(co_office_valid or co_res_valid)
     titles = list(PHOTO_SECTIONS.values())
     for i, (key, title) in enumerate(PHOTO_SECTIONS.items()):
-        _fill_photo_section(doc, title, photos.get(key) or [], titles[i + 1:] + ["FINAL CERTIFICATE"], i == len(titles) - 1)
+        _fill_photo_section(
+            doc,
+            title,
+            photos.get(key) or [],
+            titles[i + 1:] + ["FINAL CERTIFICATE"],
+            (i == len(titles) - 1) and not has_extra_photo_pages,
+        )
 
     # Section page starts, per the template's page plan
     starts = ["__________Annexure ‘A’", "__________Annexure ‘B’", "__________Annexure ‘C’"]
@@ -767,6 +847,27 @@ def build_cpv_report(data: Dict[str, Any], output_path: str) -> Dict[str, Any]:
     cert_p = next((x for x in doc.paragraphs if "FINAL CERTIFICATE" in _deep_text(x)), None)
     if cert_p is not None:
         _start_new_page(cert_p)
+    cert_tbl = next(
+        (t for t in doc.tables if "FINAL CERTIFICATE" in "".join(x.text or "" for x in t._tbl.iter(qn("w:t")))),
+        None,
+    )
+    cert_anchor_el = cert_p._p if cert_p is not None else (cert_tbl._tbl if cert_tbl is not None else None)
+    if cert_anchor_el is not None and has_extra_photo_pages:
+        extra_sections = []
+        if co_res_valid:
+            extra_sections.append(("Co-Applicant Residence premises Visit photographs", co_res_valid))
+        if co_office_valid:
+            extra_sections.append(("Co-Applicant Business / Employer Premises visit", co_office_valid))
+        for idx_ex, (ex_title, ex_photos) in enumerate(extra_sections):
+            is_last_extra = (idx_ex == len(extra_sections) - 1)
+            # Add trailing page break only when anchoring before a <w:tbl> (since tables lack page_break_before)
+            _insert_extra_photo_page(
+                doc,
+                cert_anchor_el,
+                ex_title,
+                ex_photos,
+                trailing_page_break=(is_last_extra and cert_p is None),
+            )
 
     # Final certificate - the template has no [[UDIN]]/[[CERT_DATE]] tokens at all (just the
     # bare "UDIN:" label and a static placeholder "Date: 00/00/2026"), so those _replace_token

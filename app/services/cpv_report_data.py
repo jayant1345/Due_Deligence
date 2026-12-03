@@ -30,7 +30,12 @@ SITE_PHOTO_TYPES = {
 }
 OFFICE_PHOTO_TYPES = {
     DocumentType.OFFICE_FACADE, DocumentType.OFFICE_NAMEBOARD, DocumentType.OFFICE_INTERIOR,
-    DocumentType.OFFICE_SELFIE, DocumentType.WORK_OFFICE,
+    DocumentType.OFFICE_SELFIE, DocumentType.WORK_FACADE, DocumentType.WORK_OFFICE,
+    DocumentType.WORK_DESK, DocumentType.WORK_APPROACH,
+}
+CO_OFFICE_PHOTO_TYPES = {
+    DocumentType.CO_OFFICE_FACADE, DocumentType.CO_OFFICE_NAMEBOARD,
+    DocumentType.CO_OFFICE_INTERIOR, DocumentType.CO_OFFICE_SELFIE,
 }
 CO_APPLICANT_DOC_TYPES = {"FORM_16", "PAN_CARD", "AADHAAR_CARD", "SALARY_SLIP", "BANK_STATEMENT", "EMPLOYEE_ID_CARD"}
 
@@ -40,9 +45,24 @@ def _resolve_slot_photos(docs: List[CaseDocument], max_slots: int = 4) -> List[C
     One photo per mandatory slot (1-4), newest upload wins if a slot was retaken - mirrors the
     PDF generator's own slot resolution (_apply_report_selection) so the DOCX report shows the
     same, deduplicated 4-photo set instead of every retake/extra photo ever uploaded for this
-    folder. A doc with no slot_number at all (older case, tagged before this field existed)
-    fills any slots still empty, up to max_slots total - never silently prints every match.
+    folder. Honors explicit CA per-photo include_in_report flags when present.
     """
+    def _inc_flag(d: CaseDocument):
+        od = d.ocr_data if isinstance(d.ocr_data, dict) else {}
+        val = od.get("include_in_report")
+        return val if isinstance(val, bool) else None
+
+    if any(_inc_flag(d) is not None for d in docs):
+        selected = [d for d in docs if _inc_flag(d) is True]
+        def _sel_key(d: CaseDocument):
+            od = d.ocr_data if isinstance(d.ocr_data, dict) else {}
+            try:
+                return int(od.get("slot_number") or 99)
+            except (TypeError, ValueError):
+                return 99
+        selected.sort(key=_sel_key)
+        return selected[:max_slots]
+
     slot_map: Dict[int, CaseDocument] = {}
     unslotted: List[CaseDocument] = []
     for d in sorted(docs, key=lambda x: x.created_at):
@@ -1278,16 +1298,36 @@ async def assemble_cpv_report_data(
     _eff_off_addr = (applicant.get("office") or {}).get("address") or getattr(loan_case, "office_address", None)
     _eff_co_off_addr = (co.get("office") or {}).get("address") if co else None
 
-    site_docs = (await db.execute(
+    def _doc_folder(doc_obj: CaseDocument) -> str:
+        od = doc_obj.ocr_data if isinstance(doc_obj.ocr_data, dict) else {}
+        return str(od.get("folder") or "").strip().lower()
+
+    all_site_docs = (await db.execute(
         select(CaseDocument).where(CaseDocument.case_id == loan_case.id, CaseDocument.doc_type.in_(SITE_PHOTO_TYPES))
         .order_by(CaseDocument.created_at)
     )).scalars().all()
+    site_docs = [
+        d for d in all_site_docs
+        if _doc_folder(d) not in ("co_residence", "residence_co", "work", "co_work", "work_co", "home_3", "home_4", "home_5")
+    ]
+    co_residence_site_docs = [
+        d for d in all_site_docs
+        if _doc_folder(d) in ("co_residence", "residence_co")
+    ]
     residence_photos = []
     for d in _resolve_slot_photos(site_docs):
         restamp_document_clean_watermark(d, loan_case, office_address=_eff_off_addr, co_office_address=_eff_co_off_addr)
         resolved = _resolve_local_image_path(d.watermarked_url or d.storage_url)
         if resolved and resolved not in residence_photos:
             residence_photos.append(resolved)
+
+    co_residence_photos = []
+    if co and co_residence_site_docs:
+        for d in _resolve_slot_photos(co_residence_site_docs):
+            restamp_document_clean_watermark(d, loan_case, office_address=_eff_off_addr, co_office_address=_eff_co_off_addr)
+            resolved = _resolve_local_image_path(d.watermarked_url or d.storage_url)
+            if resolved and resolved not in co_residence_photos:
+                co_residence_photos.append(resolved)
 
     # NEVER fall back to another case's extracted-photos folder here - a bank-certified report
     # must show only this applicant's own evidence or honestly show none, never a different
@@ -1300,24 +1340,37 @@ async def assemble_cpv_report_data(
             if f.startswith("page_9_img_") and f.endswith((".jpeg", ".jpg", ".png")) and os.path.getsize(os.path.join(case_extracted_photos, f)) > 10000
         ]
 
-    # Was only ever looking for a literal "page_10_img_*" file in one specific case's old
-    # PDF-burst output folder - a leftover from one original demo case's own file layout, not a
-    # real lookup for THIS case's actual office evidence. Every real case's office photos are
-    # CaseDocument rows (OFFICE_FACADE/OFFICE_NAMEBOARD/OFFICE_INTERIOR/OFFICE_SELFIE/WORK_OFFICE,
-    # same as the field PWA's Office Evidence folder uploads), exactly like residence_photos
-    # above already queries for the residence equivalent - this silently printed zero office
-    # photos in the DOCX for every single real case, even when they were right there in the DB
-    # and the PDF report (a separate code path) showed them correctly.
-    office_site_docs = (await db.execute(
-        select(CaseDocument).where(CaseDocument.case_id == loan_case.id, CaseDocument.doc_type.in_(OFFICE_PHOTO_TYPES))
-        .order_by(CaseDocument.created_at)
+    # Collect both Primary Applicant Office photos and Co-Applicant Office photos cleanly so
+    # dual-applicant DOCX reports include all 12 site photos (4 Home + 4 Applicant Office + 4 Co-Applicant Office)
+    # matching the PDF report 1-for-1.
+    all_office_docs = (await db.execute(
+        select(CaseDocument).where(
+            CaseDocument.case_id == loan_case.id,
+            CaseDocument.doc_type.in_(OFFICE_PHOTO_TYPES | CO_OFFICE_PHOTO_TYPES),
+        ).order_by(CaseDocument.created_at)
     )).scalars().all()
+    office_site_docs = [
+        d for d in all_office_docs
+        if d.doc_type not in CO_OFFICE_PHOTO_TYPES and _doc_folder(d) not in ("co_work", "work_co")
+    ]
+    co_office_site_docs = [
+        d for d in all_office_docs
+        if d.doc_type in CO_OFFICE_PHOTO_TYPES or _doc_folder(d) in ("co_work", "work_co")
+    ]
     office_photos = []
     for d in _resolve_slot_photos(office_site_docs):
         restamp_document_clean_watermark(d, loan_case, office_address=_eff_off_addr, co_office_address=_eff_co_off_addr)
         resolved = _resolve_local_image_path(d.watermarked_url or d.storage_url)
         if resolved and resolved not in office_photos:
             office_photos.append(resolved)
+
+    co_office_photos = []
+    if co and co_office_site_docs:
+        for d in _resolve_slot_photos(co_office_site_docs):
+            restamp_document_clean_watermark(d, loan_case, office_address=_eff_off_addr, co_office_address=_eff_co_off_addr)
+            resolved = _resolve_local_image_path(d.watermarked_url or d.storage_url)
+            if resolved and resolved not in co_office_photos:
+                co_office_photos.append(resolved)
 
     # Always prefer an explicitly uploaded PAN_VERIFICATION_REPORT row if present on the case
     pan_verif_rows = (await db.execute(
@@ -1472,7 +1525,13 @@ async def assemble_cpv_report_data(
         "family": family,
         "residence": residence,
         "narrative": {"res": res, "work": work, "itr": itr_lines, "kyc": kyc},
-        "photos": {"pan": pan_photos, "residence": residence_photos, "office": office_photos},
+        "photos": {
+            "pan": pan_photos,
+            "residence": residence_photos,
+            "co_residence": co_residence_photos,
+            "office": office_photos,
+            "co_office": co_office_photos,
+        },
         "udin": udin,
         "place": "Ahmedabad",
         "signature_path": sig_path,
