@@ -248,6 +248,33 @@
     }
 
     if (
+      typeof window.openPwaLiveCamera === "function" &&
+      !window.openPwaLiveCamera._directGalleryWrapped
+    ) {
+      const origOpenLive = window.openPwaLiveCamera;
+      const wrappedOpenLive = async function (mode, facing, titleText) {
+        if (window._pwaDirectGalleryMode) {
+          window._pwaDirectGalleryMode = false;
+          const sInp = document.getElementById("selfieInput");
+          const cInp = document.getElementById("cameraInput");
+          const targetInp = mode === "selfie" ? sInp : cInp;
+          if (targetInp) {
+            targetInp.removeAttribute("capture");
+            targetInp.click();
+            setTimeout(() => {
+              if (sInp) sInp.setAttribute("capture", "user");
+              if (cInp) cInp.setAttribute("capture", "environment");
+            }, 1500);
+          }
+          return;
+        }
+        return await origOpenLive.apply(this, arguments);
+      };
+      wrappedOpenLive._directGalleryWrapped = true;
+      window.openPwaLiveCamera = wrappedOpenLive;
+    }
+
+    if (
       typeof window.fallbackToNativeCameraInput === "function" &&
       !window.fallbackToNativeCameraInput._nativeCameraWrapped
     ) {
@@ -276,15 +303,121 @@
     }
   }
 
+  // Inject compact optional "Gallery" buttons directly beside Selfie & Photo Slot Capture buttons
+  // so field agents can optionally upload missed photos from Gallery anytime (even if browser
+  // camera permission is blocked), reusing 100% of agent-pwa.js's existing slot/watermark pipeline.
+  function injectOuterGalleryButtons() {
+    const makeGalleryBtn = (primaryBtn, compact) => {
+      const gBtn = document.createElement("button");
+      gBtn.type = "button";
+      gBtn.setAttribute("data-pwa-outer-gallery", "1");
+      gBtn.title = "Optional: Upload photo from Phone Gallery";
+      gBtn.className = compact
+        ? "cursor-pointer shrink-0 px-2.5 py-2 rounded-lg bg-white border border-outline-variant hover:bg-surface-container-low text-on-surface font-headline text-xs font-bold shadow-2xs flex items-center justify-center gap-1 active:scale-95 transition-all"
+        : "cursor-pointer px-2.5 py-2 rounded-lg bg-white border border-outline-variant hover:bg-surface-container-low text-on-surface font-headline text-xs font-bold shadow-2xs flex items-center justify-center gap-1 active:scale-95 transition-all";
+      gBtn.innerHTML =
+        '<span class="material-symbols-outlined text-[16px] text-primary-container">photo_library</span>' +
+        "<span>Gallery</span>";
+      gBtn.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        window._pwaDirectGalleryMode = true;
+        try {
+          primaryBtn.click();
+        } finally {
+          window._pwaDirectGalleryMode = false;
+        }
+      });
+      return gBtn;
+    };
+
+    // 1. Selfie Card: append right beside "Capture Own Selfie" & "Rotate 90°"
+    const selfieBtn = document.querySelector('button[onclick*="openPwaSelfieCamera("]');
+    if (selfieBtn && selfieBtn.parentElement && !selfieBtn.parentElement.querySelector('[data-pwa-outer-gallery="1"]')) {
+      const rotateBtn = selfieBtn.parentElement.querySelector('button[onclick*="rotatePwaSelfie90"]');
+      const gBtn = makeGalleryBtn(selfieBtn, false);
+      if (rotateBtn && rotateBtn.nextSibling) {
+        selfieBtn.parentElement.insertBefore(gBtn, rotateBtn.nextSibling);
+      } else {
+        selfieBtn.parentElement.appendChild(gBtn);
+      }
+    }
+
+    // 2. All Photo Slot Capture & Additional Photo buttons across Residence / Office / Co-Applicant / Extra Applicants
+    const slotButtons = document.querySelectorAll(
+      'button[onclick^="triggerSlotCapture("], button[onclick^="triggerExtraPhotoCapture("]'
+    );
+    slotButtons.forEach((btn) => {
+      const parent = btn.parentElement;
+      if (!parent) return;
+      // Skip the top 3-column Quick Site Actions grid ("Take Geotagged Photo") to keep grid balanced
+      if (parent.tagName === "SECTION" && parent.className.includes("grid-cols-1")) return;
+      if (parent.getAttribute("data-pwa-btn-row") === "1") return;
+      if (parent.querySelector('[data-pwa-outer-gallery="1"]')) return;
+
+      const wrap = document.createElement("div");
+      wrap.setAttribute("data-pwa-btn-row", "1");
+      wrap.className = "flex items-center gap-1.5 w-full sm:w-auto shrink-0";
+      parent.insertBefore(wrap, btn);
+      btn.classList.remove("w-full", "sm:w-auto");
+      btn.classList.add("flex-1", "sm:flex-initial");
+      wrap.appendChild(btn);
+      wrap.appendChild(makeGalleryBtn(btn, true));
+    });
+  }
+
+  // Show a non-intrusive helper banner ONLY when Chrome camera permission is explicitly "denied"
+  function checkAndShowCameraPermissionBanner() {
+    if (!navigator.permissions || typeof navigator.permissions.query !== "function") return;
+    navigator.permissions
+      .query({ name: "camera" })
+      .then((perm) => {
+        const updateBanner = () => {
+          const existing = document.getElementById("pwaCamPermDeniedBanner");
+          if (perm.state !== "denied") {
+            if (existing) existing.remove();
+            return;
+          }
+          if (existing) return;
+          const anchor = document.getElementById("uploadAlert");
+          if (!anchor || !anchor.parentElement) return;
+          const banner = document.createElement("div");
+          banner.id = "pwaCamPermDeniedBanner";
+          banner.className =
+            "p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-start gap-2 shadow-2xs";
+          banner.innerHTML =
+            '<span class="material-symbols-outlined text-[18px] text-amber-700 shrink-0 mt-0.5">videocam_off</span>' +
+            '<div class="space-y-0.5">' +
+            '<p class="font-headline font-bold text-xs">Browser Camera Permission is Blocked on This Phone</p>' +
+            '<p class="text-[11px] leading-snug">To use the In-App Live Camera: tap the <b>Settings / Lock icon</b> left of the Chrome address bar → <b>Permissions → Camera → Allow</b>, then reload. Meanwhile, you can use the Phone Camera or the optional <b>Gallery</b> button.</p>' +
+            "</div>";
+          anchor.parentElement.insertBefore(banner, anchor);
+        };
+        updateBanner();
+        try {
+          perm.onchange = updateBanner;
+        } catch (_) {}
+      })
+      .catch(() => {});
+  }
+
   window.syncAllPwaPropertyObservationChips = syncAllPwaPropertyObservationChips;
 
   function boot() {
     bindListeners();
     installNativeCameraFallbackFix();
+    injectOuterGalleryButtons();
+    checkAndShowCameraPermissionBanner();
     syncAllPwaPropertyObservationChips();
     // Re-sync once after initial async case load settles
-    setTimeout(syncAllPwaPropertyObservationChips, 500);
-    setTimeout(syncAllPwaPropertyObservationChips, 1500);
+    setTimeout(() => {
+      injectOuterGalleryButtons();
+      syncAllPwaPropertyObservationChips();
+    }, 500);
+    setTimeout(() => {
+      injectOuterGalleryButtons();
+      syncAllPwaPropertyObservationChips();
+    }, 1500);
   }
 
   if (document.readyState === "loading") {
