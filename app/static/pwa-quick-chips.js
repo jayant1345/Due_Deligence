@@ -221,10 +221,66 @@
     }
   }
 
+  // ==========================================
+  // ONEPLUS / ANDROID NATIVE CAMERA FALLBACK FIX
+  // ==========================================
+  // When in-app getUserMedia() is denied/unavailable (e.g. OnePlus Nord / OxygenOS with
+  // Chrome camera permission blocked), fallbackToNativeCameraInput() clicks #selfieInput or
+  // #cameraInput. Keeping capture="user" / capture="environment" on automatic fallbacks forces
+  // Android to launch the Phone Camera directly instead of jumping into the Photo Gallery,
+  // while explicitly tapping the "Gallery / App" button inside the camera modal temporarily
+  // clears `capture` so Gallery selection continues working unchanged for all agents.
+  let _explicitGalleryClickTs = 0;
+
+  function installNativeCameraFallbackFix() {
+    const galleryBtn = document.querySelector(
+      '#pwaLiveCameraModal button[onclick*="fallbackToNativeCameraInput"]'
+    );
+    if (galleryBtn && !galleryBtn._pwaGalleryBound) {
+      galleryBtn._pwaGalleryBound = true;
+      galleryBtn.addEventListener(
+        "click",
+        () => {
+          _explicitGalleryClickTs = Date.now();
+        },
+        true
+      );
+    }
+
+    if (
+      typeof window.fallbackToNativeCameraInput === "function" &&
+      !window.fallbackToNativeCameraInput._nativeCameraWrapped
+    ) {
+      const origFallback = window.fallbackToNativeCameraInput;
+      const wrappedFallback = function () {
+        const isExplicitGallery = Date.now() - _explicitGalleryClickTs < 1500;
+        _explicitGalleryClickTs = 0;
+        const sInp = document.getElementById("selfieInput");
+        const cInp = document.getElementById("cameraInput");
+        if (isExplicitGallery) {
+          if (sInp) sInp.removeAttribute("capture");
+          if (cInp) cInp.removeAttribute("capture");
+          const res = origFallback.apply(this, arguments);
+          setTimeout(() => {
+            if (sInp) sInp.setAttribute("capture", "user");
+            if (cInp) cInp.setAttribute("capture", "environment");
+          }, 1500);
+          return res;
+        }
+        if (sInp) sInp.setAttribute("capture", "user");
+        if (cInp) cInp.setAttribute("capture", "environment");
+        return origFallback.apply(this, arguments);
+      };
+      wrappedFallback._nativeCameraWrapped = true;
+      window.fallbackToNativeCameraInput = wrappedFallback;
+    }
+  }
+
   window.syncAllPwaPropertyObservationChips = syncAllPwaPropertyObservationChips;
 
   function boot() {
     bindListeners();
+    installNativeCameraFallbackFix();
     syncAllPwaPropertyObservationChips();
     // Re-sync once after initial async case load settles
     setTimeout(syncAllPwaPropertyObservationChips, 500);

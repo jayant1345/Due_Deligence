@@ -1,12 +1,12 @@
 // Service Worker for VALUEX CA CPV Field Agent PWA
 // Bump on every release that changes the PWA page so old cached copies are purged.
-const CACHE_NAME = "valuex-cpv-v24";
+const CACHE_NAME = "valuex-cpv-v25";
 const STATIC_ASSETS = [
   "/pwa",
   "/manifest.json",
   "/static/tailwind-built.css?v=2",
   "/static/agent-pwa.js?v=20",
-  "/static/pwa-quick-chips.js?v=1",
+  "/static/pwa-quick-chips.js?v=2",
   "/static/geofence-map.js?v=3",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css",
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js",

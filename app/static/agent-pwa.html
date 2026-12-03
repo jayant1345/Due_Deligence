@@ -490,7 +490,7 @@
                   <span class="material-symbols-outlined text-[16px] text-primary-container">rotate_right</span>
                   <span>Rotate 90°</span>
                 </button>
-                <input type="file" id="selfieInput" accept="image/*" onchange="handleAgentSelfieCapture(event)" class="hidden"/>
+                <input type="file" id="selfieInput" accept="image/*" capture="user" onchange="handleAgentSelfieCapture(event)" class="hidden"/>
               </div>
 
               <div id="selfieMetaInfo" class="hidden text-[10px] font-mono text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
@@ -1460,7 +1460,7 @@
         <span class="material-symbols-outlined text-[20px]">photo_camera</span>
         <span>Take Geotagged Photo</span>
       </button>
-      <input type="file" id="cameraInput" accept="image/*" class="hidden" onchange="handlePhotoUpload(event)"/>
+      <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" onchange="handlePhotoUpload(event)"/>
 
       <!-- Secondary Action: Notes -->
       <button onclick="promptInspectionNotes()" class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low font-headline text-sm font-semibold active:scale-95 transition-all">
@@ -2314,7 +2314,7 @@
 
   <!-- Interactive JavaScript Engine -->
   <script src="/static/agent-pwa.js?v=20"></script>
-  <script src="/static/pwa-quick-chips.js?v=1"></script>
+  <script src="/static/pwa-quick-chips.js?v=2"></script>
 
   <!-- FIELD AGENT AUTHENTICATION MODAL -->
   <div id="agentLoginModal" class="hidden fixed inset-0 z-50 bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-4">
