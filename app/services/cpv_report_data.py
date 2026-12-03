@@ -1322,7 +1322,9 @@ async def assemble_cpv_report_data(
             residence_photos.append(resolved)
 
     co_residence_photos = []
-    if co and co_residence_site_docs:
+    # Match pdf_generator.py: only include separate Co-Applicant Residence gallery when CA office
+    # explicitly recorded a separate co_applicant_address (otherwise both share Annexure E Residence).
+    if co and co_residence_site_docs and bool((getattr(loan_case, "co_applicant_address", None) or "").strip()):
         for d in _resolve_slot_photos(co_residence_site_docs):
             restamp_document_clean_watermark(d, loan_case, office_address=_eff_off_addr, co_office_address=_eff_co_off_addr)
             resolved = _resolve_local_image_path(d.watermarked_url or d.storage_url)
