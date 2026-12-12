@@ -4222,6 +4222,433 @@
   window.filterRreDocuments = filterRreDocuments;
   window.selectRreDocument = selectRreDocument;
   window.adjustRreZoom = adjustRreZoom;
+  // ───────────────────────────────────────────────────────────────────────────
+  // APPLICANT-WISE OCCUPATION (RADIO BUTTONS) & POST / DESIGNATION
+  // Entered by CA office during Case Creation & Edit Case -> Auto-syncs to Mobile PWA
+  // Additive only — zero edits to ca-portal.js or agent-pwa.js.
+  // ───────────────────────────────────────────────────────────────────────────
+  const CA_OCCUPATION_OPTIONS = [
+    { value: "Job", label: "Job / Salaried" },
+    { value: "Business", label: "Business" },
+    { value: "Retired", label: "Pensioner / Retired" },
+    { value: "House Wife", label: "Housewife" },
+    { value: "Student", label: "Student" },
+  ];
+
+  const _occPostActiveCount = { tabNcOcc: 1, ecOcc: 1 };
+
+  function _normOccValue(raw) {
+    const s = String(raw || "").trim().toLowerCase();
+    if (!s) return "";
+    if (s.includes("business") || s.includes("self") || s.includes("shop") || s.includes("trade") || s.includes("proprietor")) return "Business";
+    if (s.includes("retire") || s.includes("pension")) return "Retired";
+    if (s.includes("house") || s.includes("home maker") || s.includes("homemaker")) return "House Wife";
+    if (s.includes("student")) return "Student";
+    if (s.includes("job") || s.includes("salar") || s.includes("employ") || s.includes("service") || s.includes("teach")) return "Job";
+    return "Job";
+  }
+
+  function _renderOccPostHtml(prefix) {
+    const rowsHtml = [1, 2, 3, 4, 5]
+      .map((slot) => {
+        const hiddenStyle = slot > 1 ? ' style="display:none;"' : "";
+        const radiosHtml = CA_OCCUPATION_OPTIONS.map(
+          (opt) =>
+            `<label id="${prefix}_lbl_${slot}_${opt.value.replace(/\s+/g, "_")}" ` +
+            `style="background:#ffffff;color:#334155;border:1px solid #cbd5e1;" ` +
+            `class="inline-flex items-center gap-1 px-2 py-1 rounded-full font-mono text-[10px] font-bold cursor-pointer select-none transition-all">` +
+            `<input type="radio" name="${prefix}_occ_${slot}" value="${opt.value}" onchange="onCaOccRadioChanged('${prefix}', ${slot})" class="w-3 h-3 cursor-pointer"/>` +
+            `<span>${opt.label}</span>` +
+            `</label>`
+        ).join("");
+        return `
+          <div id="${prefix}_slot_${slot}" class="p-2.5 border-b border-slate-200 last:border-b-0 space-y-2 bg-white"${hiddenStyle}>
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-1.5">
+                <span class="font-mono text-[10px] font-extrabold text-slate-900 uppercase">${_applicantSlotLabel(slot)}</span>
+                <span id="${prefix}_name_${slot}" class="text-[10px] text-slate-500 font-semibold"></span>
+              </div>
+              <span class="font-mono text-[9px] text-emerald-700 font-bold">Auto-syncs to Mobile PWA</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">${radiosHtml}</div>
+            <div>
+              <label class="block font-mono text-[9px] font-bold text-slate-600 uppercase mb-0.5">Post / Designation / Nature of Business (હોદ્દો / ધંધો)</label>
+              <input id="${prefix}_post_${slot}" type="text" autocomplete="off" placeholder="e.g. Teacher, Bank Clerk, Manager, Kirana Store Owner..." class="w-full text-xs font-semibold bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 focus:ring-2 focus:ring-blue-500"/>
+            </div>
+          </div>`;
+      })
+      .join("");
+
+    return `
+      <div class="rounded-xl border border-blue-300 overflow-hidden bg-white shadow-2xs" data-occ-root="${prefix}">
+        <div class="px-3 py-2 flex items-center justify-between gap-2 border-b border-blue-200" style="background:#dbeafe;">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[16px] text-blue-900">work</span>
+            <span class="font-headline font-extrabold text-xs text-blue-950 uppercase tracking-wide">Occupation &amp; Post (Applicant-Wise)</span>
+          </div>
+          <span class="font-mono text-[9px] px-2 py-0.5 rounded-full font-bold bg-white text-blue-900 border border-blue-300">Reflects in PWA App</span>
+        </div>
+        <div>${rowsHtml}</div>
+      </div>`;
+  }
+
+  function _styleOccRadiosForSlot(prefix, slot) {
+    const selected = document.querySelector(`input[name="${prefix}_occ_${slot}"]:checked`);
+    const selVal = selected ? selected.value : "";
+    CA_OCCUPATION_OPTIONS.forEach((opt) => {
+      const lbl = document.getElementById(`${prefix}_lbl_${slot}_${opt.value.replace(/\s+/g, "_")}`);
+      if (!lbl) return;
+      const isSel = selVal === opt.value;
+      lbl.style.background = isSel ? "#1d4ed8" : "#ffffff";
+      lbl.style.color = isSel ? "#ffffff" : "#334155";
+      lbl.style.borderColor = isSel ? "#1e40af" : "#cbd5e1";
+    });
+    const postEl = document.getElementById(`${prefix}_post_${slot}`);
+    if (postEl) {
+      if (selVal === "House Wife") postEl.placeholder = "Optional (Housewife / Home Maker)";
+      else if (selVal === "Retired") postEl.placeholder = "e.g. Retired Govt. Teacher, Retired Bank Officer...";
+      else if (selVal === "Business") postEl.placeholder = "e.g. Proprietor — Kirana Store, Furniture Retailer...";
+      else if (selVal === "Student") postEl.placeholder = "e.g. B.Tech Student, MBA Student...";
+      else postEl.placeholder = "e.g. Teacher, Clerk, Manager, Software Engineer...";
+    }
+  }
+
+  function onCaOccRadioChanged(prefix, slot) {
+    _styleOccRadiosForSlot(prefix, slot);
+  }
+
+  function _setOccPostApplicantCount(prefix, count, caseObj) {
+    const n = Math.max(1, Math.min(5, Number(count) || 1));
+    _occPostActiveCount[prefix] = n;
+    const names = _getApplicantNamesForPrefix(prefix === "tabNcOcc" ? "tabNcDocChk" : "ecDocChk", caseObj);
+    for (let i = 1; i <= 5; i++) {
+      const row = document.getElementById(`${prefix}_slot_${i}`);
+      if (row) row.style.display = i <= n ? "" : "none";
+      const nmEl = document.getElementById(`${prefix}_name_${i}`);
+      if (nmEl) nmEl.textContent = names[i] ? `— ${names[i]}` : "";
+      _styleOccRadiosForSlot(prefix, i);
+    }
+  }
+
+  function _readOccPostFromDom(prefix) {
+    const n = _occPostActiveCount[prefix] || 1;
+    const slots = {};
+    let anyFilled = false;
+    for (let i = 1; i <= n; i++) {
+      const checked = document.querySelector(`input[name="${prefix}_occ_${i}"]:checked`);
+      const occ = checked ? checked.value : "";
+      const postEl = document.getElementById(`${prefix}_post_${i}`);
+      const post = postEl ? postEl.value.trim() : "";
+      if (occ || post) anyFilled = true;
+      slots[i] = { occupation: occ, post };
+    }
+    return { count: n, slots, anyFilled };
+  }
+
+  function _writeOccPostToDom(prefix, c, count) {
+    const n = Math.max(1, Math.min(5, Number(count) || _inferApplicantCountFromCase(c) || 1));
+    let ff = {};
+    if (c && c.field_form_data) {
+      try {
+        ff = typeof c.field_form_data === "string" ? JSON.parse(c.field_form_data || "{}") : (c.field_form_data || {});
+      } catch (_) {
+        ff = {};
+      }
+    }
+    const off1 = ff.office_details && typeof ff.office_details === "object" ? ff.office_details : {};
+    const off2 = ff.office_details_co && typeof ff.office_details_co === "object" ? ff.office_details_co : {};
+    const extras = Array.isArray(ff.extra_co_applicants) ? ff.extra_co_applicants : [];
+
+    const slotValues = {
+      1: {
+        occ: _normOccValue(ff.occupation || off1.occupation || ""),
+        post: String(off1.position || off1.designation || "").trim(),
+      },
+      2: {
+        occ: _normOccValue(ff.co_applicant_occupation || off2.occupation || ""),
+        post: String(off2.position || off2.designation || "").trim(),
+      },
+    };
+    [3, 4, 5].forEach((s) => {
+      const ec = extras.find((x) => x && Number(x.slot) === s) || extras[s - 3] || null;
+      const ecOff = ec && ec.office_details && typeof ec.office_details === "object" ? ec.office_details : {};
+      slotValues[s] = {
+        occ: _normOccValue((ec && ec.occupation) || ecOff.occupation || ""),
+        post: String(ecOff.position || ecOff.designation || "").trim(),
+      };
+    });
+
+    for (let i = 1; i <= 5; i++) {
+      const sv = slotValues[i] || { occ: "", post: "" };
+      document.querySelectorAll(`input[name="${prefix}_occ_${i}"]`).forEach((r) => {
+        r.checked = Boolean(sv.occ && r.value === sv.occ);
+      });
+      const postEl = document.getElementById(`${prefix}_post_${i}`);
+      if (postEl) postEl.value = sv.post;
+      _styleOccRadiosForSlot(prefix, i);
+    }
+    _setOccPostApplicantCount(prefix, n, c);
+  }
+
+  function _resetOccPostDom(prefix) {
+    for (let i = 1; i <= 5; i++) {
+      document.querySelectorAll(`input[name="${prefix}_occ_${i}"]`).forEach((r) => { r.checked = false; });
+      const postEl = document.getElementById(`${prefix}_post_${i}`);
+      if (postEl) postEl.value = "";
+      _styleOccRadiosForSlot(prefix, i);
+    }
+    _setOccPostApplicantCount(prefix, 1);
+  }
+
+  function _buildOccPostReportFieldsPatch(snap, caseObj, prefix) {
+    if (!snap || !snap.anyFilled) return null;
+    const patch = {};
+    const names = _getApplicantNamesForPrefix(prefix === "tabNcOcc" ? "tabNcDocChk" : "ecDocChk", caseObj);
+
+    const s1 = snap.slots[1] || {};
+    if (s1.occupation) {
+      patch.occupation = s1.occupation;
+      patch.office_details = Object.assign(patch.office_details || {}, {
+        occupation: s1.occupation,
+        work_from_home: s1.occupation === "House Wife" ? "NA" : "No",
+      });
+    }
+    if (s1.post) {
+      patch.office_details = Object.assign(patch.office_details || {}, {
+        position: s1.post,
+        designation: s1.post,
+      });
+    }
+
+    if (snap.count >= 2) {
+      const s2 = snap.slots[2] || {};
+      if (s2.occupation) {
+        patch.co_applicant_occupation = s2.occupation;
+        patch.office_details_co = Object.assign(patch.office_details_co || {}, {
+          occupation: s2.occupation,
+          work_from_home: s2.occupation === "House Wife" ? "NA" : "No",
+        });
+      }
+      if (s2.post) {
+        patch.office_details_co = Object.assign(patch.office_details_co || {}, {
+          position: s2.post,
+          designation: s2.post,
+        });
+      }
+    }
+
+    if (snap.count >= 3) {
+      // Preserve any existing extra_co_applicants entries and merge occupation + post for slots 3..5
+      let existingExtras = [];
+      try {
+        let ff = caseObj && caseObj.field_form_data;
+        if (typeof ff === "string") ff = JSON.parse(ff || "{}");
+        if (ff && Array.isArray(ff.extra_co_applicants)) {
+          existingExtras = JSON.parse(JSON.stringify(ff.extra_co_applicants));
+        }
+      } catch (_) {}
+
+      const mergedExtras = [];
+      for (let s = 3; s <= snap.count; s++) {
+        const ss = snap.slots[s] || {};
+        const prev = existingExtras.find((x) => x && Number(x.slot) === s) || {};
+        const prevOff = prev.office_details && typeof prev.office_details === "object" ? prev.office_details : {};
+        const nextOff = Object.assign({}, prevOff);
+        if (ss.occupation) {
+          nextOff.occupation = ss.occupation;
+          nextOff.work_from_home = ss.occupation === "House Wife" ? "NA" : "No";
+        }
+        if (ss.post) {
+          nextOff.position = ss.post;
+          nextOff.designation = ss.post;
+        }
+        const phoneId = prefix === "tabNcOcc" ? `tabNcSlot${s}Phone` : `ecSlot${s}Phone`;
+        const phoneEl = document.getElementById(phoneId);
+        const slotPhone = (phoneEl && phoneEl.value.trim()) || prev.contact_number || (caseObj && caseObj[`applicant_${s}_phone`]) || "";
+        const slotName = names[s] || prev.name || (caseObj && caseObj[`applicant_${s}_name`]) || `Applicant ${s}`;
+        mergedExtras.push(
+          Object.assign({}, prev, {
+            slot: s,
+            name: slotName,
+            contact_number: slotPhone,
+            occupation: ss.occupation || prev.occupation || "Job",
+            office_details: nextOff,
+          })
+        );
+      }
+      if (mergedExtras.length > 0) {
+        patch.extra_co_applicants = mergedExtras;
+      }
+    }
+
+    return Object.keys(patch).length > 0 ? patch : null;
+  }
+
+  async function _saveOccPostToServer(caseId, patchObj) {
+    if (!caseId || !patchObj) return false;
+    try {
+      const c = typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[caseId] : null;
+      const serverId =
+        (c && typeof window.gfServerId === "function" ? window.gfServerId(c) : null) ||
+        (c && (c.db_id || c.id)) ||
+        caseId;
+      const res = await fetch(`/api/v1/cases/${encodeURIComponent(serverId)}/report-fields`, {
+        method: "PATCH",
+        headers: _getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(patchObj),
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data && data.field_form && c) {
+          c.field_form_data = JSON.stringify(data.field_form);
+          if (c.case_no && typeof caseRegistry !== "undefined" && caseRegistry[c.case_no]) {
+            caseRegistry[c.case_no].field_form_data = c.field_form_data;
+          }
+        }
+        return true;
+      }
+    } catch (err) {
+      console.warn("Saving occupation/post failed:", err);
+    }
+    return false;
+  }
+
+  function _mountOccPostContainers() {
+    const tabC = document.getElementById("tabNcOccPostContainer");
+    if (tabC && !tabC.querySelector("[data-occ-root='tabNcOcc']")) {
+      tabC.innerHTML = _renderOccPostHtml("tabNcOcc");
+      _setOccPostApplicantCount("tabNcOcc", _occPostActiveCount.tabNcOcc || 1);
+      ["tabNcApplicantName", "tabNcCoApplicantName", "tabNcSlot3Name", "tabNcSlot4Name", "tabNcSlot5Name"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el && !el._occNameBound) {
+          el.addEventListener("input", () => _setOccPostApplicantCount("tabNcOcc", _occPostActiveCount.tabNcOcc || 1));
+          el._occNameBound = true;
+        }
+      });
+    }
+    const ecC = document.getElementById("ecOccPostContainer");
+    if (ecC && !ecC.querySelector("[data-occ-root='ecOcc']")) {
+      ecC.innerHTML = _renderOccPostHtml("ecOcc");
+      _setOccPostApplicantCount("ecOcc", _occPostActiveCount.ecOcc || 1);
+      ["ecApplicantName", "ecCoApplicantName", "ecSlot3Name", "ecSlot4Name", "ecSlot5Name"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el && !el._occNameBound) {
+          el.addEventListener("input", () => _setOccPostApplicantCount("ecOcc", _occPostActiveCount.ecOcc || 1));
+          el._occNameBound = true;
+        }
+      });
+    }
+  }
+
+  function installCaseOccPostHooks() {
+    _mountOccPostContainers();
+
+    if (typeof window.setTabNcApplicantMode === "function" && !window.setTabNcApplicantMode._occPostEnhanced) {
+      const orig = window.setTabNcApplicantMode;
+      const wrapped = function (count) {
+        const r = orig.apply(this, arguments);
+        try {
+          _mountOccPostContainers();
+          _setOccPostApplicantCount("tabNcOcc", count);
+        } catch (_) {}
+        return r;
+      };
+      wrapped._occPostEnhanced = true;
+      window.setTabNcApplicantMode = wrapped;
+    }
+
+    if (typeof window.setEcApplicantMode === "function" && !window.setEcApplicantMode._occPostEnhanced) {
+      const orig = window.setEcApplicantMode;
+      const wrapped = function (count) {
+        const r = orig.apply(this, arguments);
+        try {
+          _mountOccPostContainers();
+          _setOccPostApplicantCount("ecOcc", count);
+        } catch (_) {}
+        return r;
+      };
+      wrapped._occPostEnhanced = true;
+      window.setEcApplicantMode = wrapped;
+    }
+
+    if (typeof window.executeNewCaseCreationAndAiScan === "function" && !window.executeNewCaseCreationAndAiScan._occPostEnhanced) {
+      const origCreate = window.executeNewCaseCreationAndAiScan;
+      const wrappedCreate = async function () {
+        const prevActiveId = typeof activeCaseId !== "undefined" ? activeCaseId : null;
+        const snap = _readOccPostFromDom("tabNcOcc");
+        const result = await origCreate.apply(this, arguments);
+        try {
+          const newId = typeof activeCaseId !== "undefined" ? activeCaseId : null;
+          if (newId && newId !== prevActiveId) {
+            const cObj = typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[newId] : null;
+            const patchObj = _buildOccPostReportFieldsPatch(snap, cObj, "tabNcOcc");
+            if (patchObj) {
+              await _saveOccPostToServer(newId, patchObj);
+            }
+            _resetOccPostDom("tabNcOcc");
+          }
+        } catch (err) {
+          console.warn("Saving new case occupation/post warning:", err);
+        }
+        return result;
+      };
+      wrappedCreate._occPostEnhanced = true;
+      window.executeNewCaseCreationAndAiScan = wrappedCreate;
+    }
+
+    if (typeof window.openEditCaseModal === "function" && !window.openEditCaseModal._occPostEnhanced) {
+      const origOpen = window.openEditCaseModal;
+      const wrappedOpen = async function (caseId) {
+        const r = await origOpen.apply(this, arguments);
+        try {
+          _mountOccPostContainers();
+          let c = caseId && typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[caseId] : null;
+          if ((!c || !c.field_form_data) && caseId) {
+            try {
+              const resp = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}`, { headers: _getAuthHeaders() });
+              if (resp.ok) {
+                const fresh = await resp.json();
+                if (fresh && fresh.field_form_data && c) c.field_form_data = fresh.field_form_data;
+                if (!c) c = fresh;
+              }
+            } catch (_) {}
+          }
+          _writeOccPostToDom("ecOcc", c, _inferApplicantCountFromCase(c));
+        } catch (err) {
+          console.warn("Populating Edit Case occupation/post warning:", err);
+        }
+        return r;
+      };
+      wrappedOpen._occPostEnhanced = true;
+      window.openEditCaseModal = wrappedOpen;
+    }
+
+    if (typeof window.handleSaveCaseEdit === "function" && !window.handleSaveCaseEdit._occPostEnhanced) {
+      const origSave = window.handleSaveCaseEdit;
+      const wrappedSave = async function (e) {
+        if (e) e.preventDefault();
+        const cId = document.getElementById("ecCaseId") ? document.getElementById("ecCaseId").value : "";
+        const snap = _readOccPostFromDom("ecOcc");
+        try {
+          if (cId && snap.anyFilled) {
+            const cObj = typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[cId] : null;
+            const patchObj = _buildOccPostReportFieldsPatch(snap, cObj, "ecOcc");
+            if (patchObj) {
+              await _saveOccPostToServer(cId, patchObj);
+            }
+          }
+        } catch (err) {
+          console.warn("Saving Edit Case occupation/post warning:", err);
+        }
+        return await origSave.apply(this, arguments);
+      };
+      wrappedSave._occPostEnhanced = true;
+      window.handleSaveCaseEdit = wrappedSave;
+    }
+  }
+  installCaseOccPostHooks();
+
+  window.onCaOccRadioChanged = onCaOccRadioChanged;
   window.filterRreSections = filterRreSections;
   window.filterRreFieldsBySearch = filterRreFieldsBySearch;
   window.saveRreEditsAndRegenerate = saveRreEditsAndRegenerate;
@@ -4252,6 +4679,7 @@
     installEditCasePrevLoanHooks();
     installCaseAgingHooks();
     installCaseDocChecklistHooks();
+    installCaseOccPostHooks();
     installReportReviewStageHook();
     _updateScrutinyAgingPill();
     _updateScrutinyDocChecklistPill();

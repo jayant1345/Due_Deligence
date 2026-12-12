@@ -182,6 +182,9 @@
     if (typeof syncAllOfficeAssetChips === "function") {
       syncAllOfficeAssetChips();
     }
+    if (typeof syncCaEnteredOccupationInPwa === "function") {
+      syncCaEnteredOccupationInPwa();
+    }
   }
 
   // Bind input listeners so manual edits inside "Other" keep state in sync
@@ -497,9 +500,33 @@
     });
   }
 
+  function syncCaEnteredOccupationInPwa() {
+    try {
+      const sel = document.getElementById("pwaCaseSelector");
+      const key = sel ? sel.value : null;
+      const c = key && typeof caseRegistryPwa !== "undefined" && caseRegistryPwa ? caseRegistryPwa[key] : null;
+      if (!c) return;
+      const fOcc = document.getElementById("formOccupation");
+      if (fOcc && String(c.occupation || "").toLowerCase().includes("student")) {
+        fOcc.value = "Student";
+        if (typeof window.handleOccupationChange === "function") {
+          window.handleOccupationChange("Student");
+        }
+      }
+      const fCoOcc = document.getElementById("formCoOccupation");
+      if (fCoOcc && String(c.co_occupation || "").toLowerCase().includes("student")) {
+        fCoOcc.value = "Student";
+        if (typeof window.handleCoOccupationChange === "function") {
+          window.handleCoOccupationChange("Student");
+        }
+      }
+    } catch (_) {}
+  }
+
   function _syncAllChips() {
     syncAllPwaPropertyObservationChips();
     syncAllOfficeAssetChips();
+    syncCaEnteredOccupationInPwa();
   }
 
   window.syncAllPwaPropertyObservationChips = _syncAllChips;

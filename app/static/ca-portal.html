@@ -2204,6 +2204,11 @@
             <div class="col-span-2 text-[10px] font-mono text-slate-600 bg-surface-container-low border border-outline-variant rounded-lg p-1.5">Applicant 5: Home visit only (no office visit)</div>
           </div>
 
+          <!-- APPLICANT-WISE OCCUPATION (RADIO) & POST / DESIGNATION (Syncs to Mobile PWA) -->
+          <div id="tabNcOccPostWrapper" class="pt-2 border-t border-outline-variant/80">
+            <div id="tabNcOccPostContainer"></div>
+          </div>
+
           <!-- DOCUMENT CHECKLIST (CA Office Intake Verification) -->
           <div id="tabNcDocChecklistWrapper" class="pt-2 border-t border-outline-variant/80">
             <div id="tabNcDocChecklistContainer"></div>
@@ -2564,7 +2569,7 @@
   </div>
 
   <script src="/static/ca-portal.js?v=42"></script>
-  <script src="/static/active-sessions.js?v=22"></script>
+  <script src="/static/active-sessions.js?v=23"></script>
 
   <!-- HIGH RESOLUTION DOCUMENT INSPECTION LIGHTBOX MODAL WITH ZOOM & 3D FLIP -->
   <div id="docZoomModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
@@ -3893,6 +3898,11 @@
               <input id="ecPrevLoanDate" type="text" autocomplete="off" placeholder="DD/MM/YYYY" class="w-full text-xs font-semibold bg-white border border-purple-300 rounded-lg p-1.5 focus:ring-primary-container"/>
             </div>
           </div>
+        </div>
+
+        <!-- Applicant-Wise Occupation & Post / Designation (Syncs to Mobile PWA) -->
+        <div id="ecOccPostWrapper" class="pt-1">
+          <div id="ecOccPostContainer"></div>
         </div>
 
         <!-- Optional CA Office Document Checklist (View / Update anytime) -->

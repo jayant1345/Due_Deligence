@@ -227,6 +227,8 @@ async def _compute_and_heal_case_visit_telemetry(db: AsyncSession, cases: List[L
         "bank_account_status_co",
         "co_applicant_name",
         "co_applicant_contact",
+        "occupation",
+        "co_applicant_occupation",
         "applicant_3_name",
         "applicant_3_phone",
         "applicant_4_name",
