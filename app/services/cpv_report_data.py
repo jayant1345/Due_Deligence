@@ -1513,6 +1513,71 @@ async def assemble_cpv_report_data(
             "relation_to_applicant": ec_rel,
         })
 
+    # Apply any explicit CA-office Report Editor overrides (stored under field_form_data.report_overrides)
+    ro = form.get("report_overrides") if isinstance(form.get("report_overrides"), dict) else {}
+    if ro:
+        def _ro_str(k: str) -> Optional[str]:
+            v = ro.get(k)
+            if v is None:
+                return None
+            s = str(v).strip()
+            return s if s else None
+
+        if _ro_str("pan"):
+            applicant["pan"] = _ro_str("pan")
+            applicant["_has_pan_card"] = True
+        if _ro_str("aadhaar"):
+            applicant["aadhaar"] = _ro_str("aadhaar")
+            applicant["_has_aadhaar"] = True
+        if _ro_str("dob"):
+            applicant["dob"] = _ro_str("dob")
+        if _ro_str("age"):
+            applicant["age"] = _ro_str("age")
+        if _ro_str("gender"):
+            applicant["gender"] = _ro_str("gender")
+        if _ro_str("marital_status"):
+            applicant["marital_status"] = _ro_str("marital_status")
+        if _ro_str("qualification"):
+            applicant["qualification"] = _ro_str("qualification")
+        if _ro_str("occupation"):
+            applicant["occupation"] = _ro_str("occupation")
+        if _ro_str("community"):
+            applicant["community"] = _ro_str("community")
+        if _ro_str("aadhaar_address"):
+            residence["aadhaar_address"] = _ro_str("aadhaar_address")
+        if _ro_str("overall_status"):
+            overall_status = _ro_str("overall_status")
+            residence["assessment"] = overall_status
+        if _ro_str("loan_type_display"):
+            loan_type = _ro_str("loan_type_display")
+        if co:
+            if _ro_str("co_pan"):
+                co["pan"] = _ro_str("co_pan")
+                co["_has_pan_card"] = True
+            if _ro_str("co_aadhaar"):
+                co["aadhaar"] = _ro_str("co_aadhaar")
+                co["_has_aadhaar"] = True
+            if _ro_str("co_dob"):
+                co["dob"] = _ro_str("co_dob")
+            if _ro_str("co_age"):
+                co["age"] = _ro_str("co_age")
+            if _ro_str("co_gender"):
+                co["gender"] = _ro_str("co_gender")
+            if _ro_str("co_marital_status"):
+                co["marital_status"] = _ro_str("co_marital_status")
+            if _ro_str("co_qualification"):
+                co["qualification"] = _ro_str("co_qualification")
+            if _ro_str("co_occupation"):
+                co["occupation"] = _ro_str("co_occupation")
+        if _ro_str("narrative_res"):
+            res = [ln.strip() for ln in _ro_str("narrative_res").splitlines() if ln.strip()]
+        if _ro_str("narrative_work"):
+            work = [ln.strip() for ln in _ro_str("narrative_work").splitlines() if ln.strip()]
+        if _ro_str("narrative_itr"):
+            itr_lines = [ln.strip() for ln in _ro_str("narrative_itr").splitlines() if ln.strip()]
+        if _ro_str("narrative_kyc"):
+            kyc = [ln.strip() for ln in _ro_str("narrative_kyc").splitlines() if ln.strip()]
+
     return sanitize_structure_to_english({
         "loan_type": loan_type,
         "bank_branch": f"{loan_case.bank_name}, {loan_case.branch}" if loan_case.branch else loan_case.bank_name,

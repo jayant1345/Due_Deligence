@@ -3704,6 +3704,516 @@
   installCaseAgingHooks();
   installCaseDocChecklistHooks();
 
+  // ───────────────────────────────────────────────────────────────────────────
+  // REPORT REVIEW & EDIT STAGE (Side-by-Side Document Viewer + Editable Report)
+  // Inserted cleanly between Report Generation and PDF/DOCX Download.
+  // Additive only — zero edits to ca-portal.js or agent-pwa.js.
+  // ───────────────────────────────────────────────────────────────────────────
+  let _rreCaseId = null;
+  let _rreDocs = [];
+  let _rreActiveDocCat = "ALL";
+  let _rreActiveDocIdx = -1;
+  let _rreZoom = 1;
+  let _rreActiveSection = "ALL";
+  let _rreSuppressAutoOpen = false;
+
+  const RRE_SECTIONS = [
+    {
+      id: "cover",
+      title: "1. Cover & Case Details",
+      icon: "badge",
+      fields: [
+        { key: "applicant_name", label: "Applicant Full Name", type: "text" },
+        { key: "applicant_phone", label: "Applicant Phone / Mobile", type: "text" },
+        { key: "bank_name", label: "Bank Name", type: "text" },
+        { key: "branch", label: "Branch Name", type: "text" },
+        { key: "loan_type", label: "Loan Facility / Type", type: "text" },
+        { key: "loan_amount", label: "Loan Amount (₹ in Rupees)", type: "text" },
+        { key: "overall_status", label: "Overall Verification Status", type: "select", options: ["POSITIVE", "NEGATIVE", "REFER TO BANK"] },
+        { key: "ca_dealing_clerk", label: "Verifier Executive 1 (CA Dealing Clerk)", type: "text" },
+        { key: "verifier_agent_name", label: "Verifier Executive 2 (Field Agent)", type: "text" },
+        { key: "file_allotted_by", label: "File Allotted By", type: "text" },
+        { key: "udin", label: "UDIN", type: "text" },
+        { key: "report_date", label: "Report Date (YYYY-MM-DD)", type: "date" },
+      ],
+    },
+    {
+      id: "kyc",
+      title: "2. Applicant 1 — KYC, Personal & Banking / ITR",
+      icon: "fingerprint",
+      fields: [
+        { key: "pan", label: "PAN Number", type: "text" },
+        { key: "aadhaar", label: "Aadhaar Number", type: "text" },
+        { key: "dob", label: "Date of Birth", type: "text" },
+        { key: "age", label: "Age", type: "text" },
+        { key: "gender", label: "Gender", type: "text" },
+        { key: "marital_status", label: "Marital Status", type: "text" },
+        { key: "community", label: "Community / Religion", type: "text" },
+        { key: "qualification", label: "Qualification", type: "text" },
+        { key: "occupation", label: "Occupation", type: "text" },
+        { key: "bank_account_status", label: "Bank Account Status", type: "text" },
+        { key: "itr_acknowledgement_no", label: "ITR Acknowledgement No.", type: "text" },
+        { key: "itr_filing_date", label: "ITR Filing Date", type: "text" },
+      ],
+    },
+    {
+      id: "residence",
+      title: "3. Residence Verification Details",
+      icon: "home",
+      fields: [
+        { key: "target_address", label: "Verified Residence Address", type: "textarea", span: 2 },
+        { key: "aadhaar_address", label: "Address as per Aadhaar", type: "textarea", span: 2 },
+        { key: "landmark", label: "Nearest Landmark", type: "text" },
+        { key: "building_type", label: "Type of Residence / Building", type: "text" },
+        { key: "floor", label: "Floor", type: "text" },
+        { key: "period_of_stay", label: "Period of Stay", type: "text" },
+        { key: "ownership", label: "Ownership (Owned / Rented / Family)", type: "text" },
+        { key: "owner_name", label: "Owner Name & Relation", type: "text" },
+        { key: "nameboard_visible", label: "Nameboard Visible", type: "text" },
+        { key: "person_met", label: "Person Met at Site (Name - Phone (Relation))", type: "text" },
+        { key: "neighbour_1", label: "Neighbour Reference 1", type: "text" },
+        { key: "neighbour_2", label: "Neighbour Reference 2", type: "text" },
+        { key: "building_nature", label: "Nature of Building", type: "text" },
+        { key: "general_appearance", label: "General Appearance", type: "text" },
+        { key: "locality", label: "Locality", type: "text" },
+        { key: "surroundings", label: "Surroundings", type: "text" },
+        { key: "residence_evidence_obtained", label: "Evidence Supporting Residence Proof", type: "text" },
+        { key: "assets_observed", label: "Assets Observed at Residence", type: "text" },
+      ],
+    },
+    {
+      id: "office",
+      title: "4. Office / Workplace Verification (Applicant 1)",
+      icon: "apartment",
+      fields: [
+        { key: "office_firm_name", label: "Employer / Firm / Business Name", type: "text" },
+        { key: "office_position", label: "Designation / Position", type: "text" },
+        { key: "office_address", label: "Office / Workplace Address", type: "textarea", span: 2 },
+        { key: "office_established_since", label: "Established / Working Since", type: "text" },
+        { key: "office_who_meet", label: "Person Met at Office", type: "text" },
+        { key: "office_employees", label: "Number of Employees", type: "text" },
+        { key: "office_reg_no", label: "GST / UDYAM / Employee ID / Reg. No.", type: "text" },
+        { key: "office_reference_1", label: "Office Reference 1", type: "text" },
+        { key: "office_reference_2", label: "Office Reference 2", type: "text" },
+      ],
+    },
+    {
+      id: "coapp",
+      title: "5. Co-Applicant KYC & Office Details",
+      icon: "group",
+      fields: [
+        { key: "co_applicant_name", label: "Co-Applicant Full Name", type: "text" },
+        { key: "co_applicant_relation", label: "Relation to Primary Applicant", type: "text" },
+        { key: "co_applicant_phone", label: "Co-Applicant Phone", type: "text" },
+        { key: "co_pan", label: "Co-Applicant PAN", type: "text" },
+        { key: "co_aadhaar", label: "Co-Applicant Aadhaar", type: "text" },
+        { key: "co_dob", label: "Co-Applicant DOB", type: "text" },
+        { key: "co_age", label: "Co-Applicant Age", type: "text" },
+        { key: "co_gender", label: "Co-Applicant Gender", type: "text" },
+        { key: "co_marital_status", label: "Co-Applicant Marital Status", type: "text" },
+        { key: "co_qualification", label: "Co-Applicant Qualification", type: "text" },
+        { key: "co_occupation", label: "Co-Applicant Occupation", type: "text" },
+        { key: "bank_account_status_co", label: "Co-Applicant Bank Account Status", type: "text" },
+        { key: "co_applicant_address", label: "Co-Applicant Residence Address (if separate)", type: "textarea", span: 2 },
+        { key: "co_office_firm_name", label: "Co-Applicant Employer / Firm Name", type: "text" },
+        { key: "co_office_position", label: "Co-Applicant Designation / Position", type: "text" },
+        { key: "co_applicant_office_address", label: "Co-Applicant Office Address", type: "textarea", span: 2 },
+        { key: "co_office_established_since", label: "Co-Applicant Working / Est. Since", type: "text" },
+        { key: "co_office_who_meet", label: "Person Met at Co-Applicant Office", type: "text" },
+        { key: "co_office_employees", label: "Co-Applicant Office Employees", type: "text" },
+        { key: "co_office_reg_no", label: "Co-Applicant Reg. No. / Emp ID", type: "text" },
+      ],
+    },
+    {
+      id: "narrative",
+      title: "6. Previous Loan & Report Narrative / Remarks (English Only)",
+      icon: "article",
+      fields: [
+        { key: "prev_loan_type", label: "Previous Loan Type (Optional)", type: "text" },
+        { key: "prev_loan_amount", label: "Previous Loan Amount", type: "text" },
+        { key: "prev_loan_bank", label: "Previous Loan Bank / NBFC", type: "text" },
+        { key: "prev_loan_date", label: "Previous Loan Date", type: "text" },
+        { key: "narrative_res", label: "Residence Verification Narrative (Summary Page)", type: "textarea", rows: 3, span: 2 },
+        { key: "narrative_work", label: "Office / Employment Narrative (Summary Page)", type: "textarea", rows: 3, span: 2 },
+        { key: "narrative_itr", label: "ITR / Form 16 Narrative (Summary Page)", type: "textarea", rows: 2, span: 2 },
+        { key: "narrative_kyc", label: "KYC Narrative (Summary Page)", type: "textarea", rows: 2, span: 2 },
+        { key: "ca_remarks", label: "CA Final Remarks / Observation", type: "textarea", rows: 2, span: 2 },
+      ],
+    },
+  ];
+
+  function _escHtmlRre(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function _setRreStatus(msg, tone) {
+    const el = document.getElementById("rreStatusMessage");
+    if (!el) return;
+    const colors = {
+      info: { icon: "info", cls: "text-slate-600", icls: "text-indigo-600" },
+      working: { icon: "autorenew", cls: "text-indigo-800 font-bold", icls: "text-indigo-600 animate-spin" },
+      ok: { icon: "check_circle", cls: "text-emerald-800 font-bold", icls: "text-emerald-600" },
+      err: { icon: "error", cls: "text-rose-700 font-bold", icls: "text-rose-600" },
+    };
+    const c = colors[tone || "info"] || colors.info;
+    el.className = `font-mono text-xs flex items-center gap-1.5 ${c.cls}`;
+    el.innerHTML = `<span class="material-symbols-outlined text-[16px] ${c.icls}">${c.icon}</span><span>${msg}</span>`;
+  }
+
+  function _updateRreDownloadLinks(reportInfo, applicantName) {
+    const pdfBtn = document.getElementById("rreDownloadPdfLink");
+    const pdfTxt = document.getElementById("rreDownloadPdfText");
+    const docxBtn = document.getElementById("rreDownloadDocxLink");
+    if (!pdfBtn || !docxBtn) return;
+    if (!reportInfo || !reportInfo.id) {
+      pdfBtn.classList.add("hidden");
+      docxBtn.classList.add("hidden");
+      return;
+    }
+    const cleanName = String(applicantName || "Applicant")
+      .replace(/^(mr|mrs|ms|dr|shri|smt)\.?\s+/i, "")
+      .trim()
+      .replace(/[^a-zA-Z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "") || "Applicant";
+    const bust = `?t=${Date.now()}`;
+    pdfBtn.href = `/api/v1/reports/${encodeURIComponent(reportInfo.id)}/download${bust}`;
+    pdfBtn.setAttribute("download", `${cleanName}_Report.pdf`);
+    if (pdfTxt) pdfTxt.textContent = reportInfo.page_count ? `Download PDF (${reportInfo.page_count}p)` : "Download PDF";
+    docxBtn.href = `/api/v1/reports/${encodeURIComponent(reportInfo.id)}/download-docx${bust}`;
+    docxBtn.setAttribute("download", `${cleanName}_Report.docx`);
+    pdfBtn.classList.remove("hidden");
+    docxBtn.classList.remove("hidden");
+  }
+
+  function _renderRreForm(fields, hasCoApp) {
+    const container = document.getElementById("rreFormContainer");
+    if (!container) return;
+    const html = RRE_SECTIONS.map((sec) => {
+      const dimCo = sec.id === "coapp" && !hasCoApp;
+      const inputsHtml = sec.fields
+        .map((fld) => {
+          const val = fields && fields[fld.key] != null ? String(fields[fld.key]) : "";
+          const spanCls = fld.span === 2 ? "sm:col-span-2" : "";
+          let ctrl = "";
+          if (fld.type === "select") {
+            const opts = (fld.options || [])
+              .map((o) => `<option value="${_escHtmlRre(o)}"${o.toUpperCase() === val.toUpperCase() ? " selected" : ""}>${_escHtmlRre(o)}</option>`)
+              .join("");
+            ctrl = `<select data-rre-field="${fld.key}" class="w-full text-xs font-bold bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 focus:ring-2 focus:ring-indigo-500">${opts}</select>`;
+          } else if (fld.type === "textarea") {
+            const rows = fld.rows || 2;
+            ctrl = `<textarea data-rre-field="${fld.key}" rows="${rows}" class="w-full text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 focus:ring-2 focus:ring-indigo-500">${_escHtmlRre(val)}</textarea>`;
+          } else {
+            ctrl = `<input type="${fld.type || "text"}" data-rre-field="${fld.key}" value="${_escHtmlRre(val)}" class="w-full text-xs font-semibold bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 focus:ring-2 focus:ring-indigo-500"/>`;
+          }
+          return (
+            `<div class="${spanCls}" data-rre-field-wrap="${fld.key}" data-rre-label="${_escHtmlRre((fld.label + " " + fld.key).toLowerCase())}">` +
+            `<label class="block font-mono text-[10px] font-bold text-slate-600 uppercase mb-1">${_escHtmlRre(fld.label)}</label>` +
+            ctrl +
+            `</div>`
+          );
+        })
+        .join("");
+
+      return `
+        <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden" data-rre-section-card="${sec.id}">
+          <div class="px-3.5 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[16px] text-indigo-700">${sec.icon}</span>
+              <h3 class="font-headline font-bold text-xs text-slate-900">${_escHtmlRre(sec.title)}</h3>
+            </div>
+            ${dimCo ? `<span class="font-mono text-[10px] text-slate-500">Single-applicant case (optional)</span>` : ""}
+          </div>
+          <div class="p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${inputsHtml}
+          </div>
+        </div>`;
+    }).join("");
+    container.innerHTML = html;
+    filterRreSections(_rreActiveSection || "ALL");
+  }
+
+  function _renderRreThumbStrip() {
+    const strip = document.getElementById("rreDocThumbStrip");
+    const countBadge = document.getElementById("rreDocCountBadge");
+    if (!strip) return;
+    const filtered = _rreActiveDocCat === "ALL"
+      ? _rreDocs
+      : _rreDocs.filter((d) => d.category === _rreActiveDocCat);
+    if (countBadge) countBadge.textContent = `${filtered.length} doc${filtered.length === 1 ? "" : "s"}`;
+
+    if (!filtered.length) {
+      strip.innerHTML = `<div class="w-full text-center font-mono text-[11px] text-slate-400">No documents in this category</div>`;
+      const img = document.getElementById("rrePreviewImg");
+      const empty = document.getElementById("rrePreviewEmpty");
+      if (img) img.classList.add("hidden");
+      if (empty) {
+        empty.textContent = "No documents available in this category";
+        empty.classList.remove("hidden");
+      }
+      return;
+    }
+
+    strip.innerHTML = filtered
+      .map((d, idx) => {
+        const isActive = idx === _rreActiveDocIdx;
+        const borderCls = isActive ? "border-amber-400 ring-2 ring-amber-400/70" : "border-slate-600 hover:border-slate-400";
+        const tag = d.page_no ? `P${d.page_no} ` : "";
+        return (
+          `<button type="button" onclick="selectRreDocument(${idx})" class="shrink-0 w-24 h-24 rounded-lg overflow-hidden border-2 ${borderCls} bg-slate-800 relative flex flex-col cursor-pointer text-left">` +
+          `<img src="${_escHtmlRre(d.thumb_url)}" alt="${_escHtmlRre(d.label)}" loading="lazy" class="w-full h-16 object-cover bg-slate-950"/>` +
+          `<div class="px-1 py-0.5 font-mono text-[9px] text-slate-200 truncate w-full bg-slate-900/95">${_escHtmlRre(tag + d.label)}</div>` +
+          `</button>`
+        );
+      })
+      .join("");
+  }
+
+  function selectRreDocument(filteredIdx) {
+    const filtered = _rreActiveDocCat === "ALL"
+      ? _rreDocs
+      : _rreDocs.filter((d) => d.category === _rreActiveDocCat);
+    if (!filtered.length) return;
+    const idx = Math.max(0, Math.min(filtered.length - 1, Number(filteredIdx) || 0));
+    _rreActiveDocIdx = idx;
+    const doc = filtered[idx];
+    const img = document.getElementById("rrePreviewImg");
+    const empty = document.getElementById("rrePreviewEmpty");
+    const titleEl = document.getElementById("rreActiveDocTitle");
+    const fullLink = document.getElementById("rreOpenFullDocLink");
+    _rreZoom = 1;
+    if (img) {
+      img.src = doc.url;
+      img.style.transform = "scale(1)";
+      img.classList.remove("hidden");
+    }
+    if (empty) empty.classList.add("hidden");
+    if (titleEl) {
+      const pg = doc.page_no ? ` (Page ${doc.page_no})` : "";
+      const person = doc.person ? ` — ${doc.person}` : "";
+      titleEl.textContent = `${doc.label}${pg}${person}`;
+    }
+    if (fullLink) fullLink.href = doc.url;
+    _renderRreThumbStrip();
+  }
+
+  function filterRreDocuments(cat) {
+    _rreActiveDocCat = cat || "ALL";
+    _rreActiveDocIdx = 0;
+    document.querySelectorAll("[data-rre-cat]").forEach((btn) => {
+      const active = btn.getAttribute("data-rre-cat") === _rreActiveDocCat;
+      btn.className = active
+        ? "px-2 py-1 rounded bg-indigo-600 text-white font-bold cursor-pointer"
+        : "px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold cursor-pointer";
+    });
+    _renderRreThumbStrip();
+    selectRreDocument(0);
+  }
+
+  function adjustRreZoom(delta) {
+    const img = document.getElementById("rrePreviewImg");
+    if (!img) return;
+    if (delta === 0) _rreZoom = 1;
+    else _rreZoom = Math.max(0.5, Math.min(3.0, Number((_rreZoom + delta).toFixed(2))));
+    img.style.transform = `scale(${_rreZoom})`;
+  }
+
+  function filterRreSections(secId) {
+    _rreActiveSection = secId || "ALL";
+    document.querySelectorAll("[data-rre-sec]").forEach((btn) => {
+      const active = btn.getAttribute("data-rre-sec") === _rreActiveSection;
+      btn.className = active
+        ? "px-2.5 py-1 rounded-full bg-indigo-600 text-white font-bold cursor-pointer"
+        : "px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer";
+    });
+    document.querySelectorAll("[data-rre-section-card]").forEach((card) => {
+      const id = card.getAttribute("data-rre-section-card");
+      card.style.display = _rreActiveSection === "ALL" || _rreActiveSection === id ? "" : "none";
+    });
+  }
+
+  function filterRreFieldsBySearch(q) {
+    const needle = String(q || "").trim().toLowerCase();
+    if (needle) filterRreSections("ALL");
+    document.querySelectorAll("[data-rre-field-wrap]").forEach((wrap) => {
+      const lbl = wrap.getAttribute("data-rre-label") || "";
+      wrap.style.display = !needle || lbl.includes(needle) ? "" : "none";
+    });
+  }
+
+  async function openReportReviewEditStage(opts) {
+    const modal = document.getElementById("reportReviewEditModal");
+    if (!modal) return;
+    const targetCaseId = (opts && opts.caseId) || (typeof activeCaseId !== "undefined" ? activeCaseId : null);
+    if (!targetCaseId) {
+      alert("Please select a case first.");
+      return;
+    }
+    _rreCaseId = targetCaseId;
+    _rreActiveDocCat = "ALL";
+    _rreActiveSection = "ALL";
+    _rreZoom = 1;
+
+    const searchEl = document.getElementById("rreFieldSearch");
+    if (searchEl) searchEl.value = "";
+    const subEl = document.getElementById("rreCaseSubtitle");
+    const cLocal = typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[targetCaseId] : null;
+    if (subEl) {
+      subEl.textContent = cLocal ? `[${cLocal.case_no}] ${cLocal.applicant_name} — Loading...` : "Loading case report content...";
+    }
+    const formEl = document.getElementById("rreFormContainer");
+    if (formEl) formEl.innerHTML = `<div class="py-12 text-center font-mono text-xs text-slate-500">Loading all report fields &amp; case documents...</div>`;
+    _setRreStatus("Loading live report content and scanned documents...", "working");
+    modal.classList.remove("hidden");
+
+    try {
+      const serverId = (cLocal && typeof window.gfServerId === "function" ? window.gfServerId(cLocal) : null) || targetCaseId;
+      const res = await fetch(`/api/v1/reports/case/${encodeURIComponent(serverId)}/editable-content`, {
+        headers: _getAuthHeaders(),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      if (subEl) {
+        subEl.textContent = `[${data.case_no}] ${data.fields.applicant_name || ""} • ${data.fields.bank_name || ""} (${data.fields.branch || ""})`;
+      }
+      _rreDocs = Array.isArray(data.documents) ? data.documents : [];
+      _renderRreForm(data.fields || {}, Boolean(data.has_co_applicant));
+      filterRreDocuments("ALL");
+
+      const repInfo = (opts && opts.reportId)
+        ? { id: opts.reportId, udin: opts.udin, page_count: opts.pageCount }
+        : data.latest_report;
+      _updateRreDownloadLinks(repInfo, data.fields && data.fields.applicant_name);
+
+      if (opts && opts.fromGenerate) {
+        _setRreStatus("Report generated! Review documents & edit any field if needed, or click Download PDF / DOCX.", "ok");
+      } else {
+        _setRreStatus("Review documents on the left & edit any report field on the right, then click Save & Regenerate.", "info");
+      }
+    } catch (err) {
+      if (formEl) formEl.innerHTML = `<div class="py-10 text-center font-mono text-xs text-rose-700">Failed to load report content: ${_escHtmlRre(err.message)}</div>`;
+      _setRreStatus(`Error loading report editor: ${err.message}`, "err");
+    }
+  }
+
+  function closeReportReviewEditStage() {
+    const modal = document.getElementById("reportReviewEditModal");
+    if (modal) modal.classList.add("hidden");
+  }
+
+  async function saveRreEditsAndRegenerate() {
+    if (!_rreCaseId) return;
+    const btn = document.getElementById("btnRreSaveRegen");
+    const btnTxt = document.getElementById("btnRreSaveRegenText");
+    const fields = {};
+    document.querySelectorAll("#rreFormContainer [data-rre-field]").forEach((el) => {
+      const k = el.getAttribute("data-rre-field");
+      if (k) fields[k] = el.value != null ? String(el.value).trim() : "";
+    });
+
+    if (btn) {
+      btn.disabled = true;
+      btn.classList.add("opacity-60", "cursor-not-allowed");
+    }
+    if (btnTxt) btnTxt.textContent = "Saving & Regenerating PDF + DOCX...";
+    _setRreStatus("Saving edits to database and regenerating both PDF & DOCX...", "working");
+
+    try {
+      const cLocal = typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[_rreCaseId] : null;
+      const serverId = (cLocal && typeof window.gfServerId === "function" ? window.gfServerId(cLocal) : null) || _rreCaseId;
+      const res = await fetch(`/api/v1/reports/case/${encodeURIComponent(serverId)}/save-and-regenerate`, {
+        method: "POST",
+        headers: _getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ fields }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+
+      // Update Download buttons inside modal
+      _updateRreDownloadLinks(
+        { id: data.report_id, udin: data.udin, page_count: data.page_count },
+        fields.applicant_name || (cLocal && cLocal.applicant_name)
+      );
+
+      // Keep local caseRegistry & Scrutiny Desk card in sync
+      if (cLocal) {
+        if (fields.applicant_name) cLocal.applicant_name = fields.applicant_name;
+        if (fields.applicant_phone) cLocal.phone = fields.applicant_phone;
+        if (fields.target_address) cLocal.address = fields.target_address;
+        if (fields.office_address !== undefined) cLocal.office_address = fields.office_address;
+        if (fields.co_applicant_name !== undefined) cLocal.co_applicant_name = fields.co_applicant_name;
+        cLocal.status = "CERTIFIED";
+      }
+      if (typeof window.showPdfSuccess === "function") {
+        _rreSuppressAutoOpen = true;
+        try {
+          window.showPdfSuccess(data.report_id, data.file_hash_sha256, data.udin, data.page_count);
+        } finally {
+          _rreSuppressAutoOpen = false;
+        }
+      }
+      if (typeof window.renderManagementPortal === "function") {
+        try { window.renderManagementPortal(); } catch (_) {}
+      }
+
+      _setRreStatus(
+        `Saved & Regenerated (${data.page_count ? data.page_count + " pages" : "PDF + DOCX ready"})! Download your updated PDF or DOCX now.`,
+        "ok"
+      );
+    } catch (err) {
+      _setRreStatus(`Save / Regeneration failed: ${err.message}`, "err");
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.classList.remove("opacity-60", "cursor-not-allowed");
+      }
+      if (btnTxt) btnTxt.textContent = "Save Changes & Regenerate PDF + DOCX";
+    }
+  }
+
+  function installReportReviewStageHook() {
+    if (typeof window.showPdfSuccess === "function" && !window.showPdfSuccess._rreEnhanced) {
+      const origShow = window.showPdfSuccess;
+      const wrappedShow = function (reportId, hash, udin, pageCount) {
+        const res = origShow.apply(this, arguments);
+        if (!_rreSuppressAutoOpen && reportId && typeof activeCaseId !== "undefined" && activeCaseId) {
+          setTimeout(() => {
+            openReportReviewEditStage({
+              fromGenerate: true,
+              caseId: activeCaseId,
+              reportId,
+              hash,
+              udin,
+              pageCount,
+            });
+          }, 250);
+        }
+        return res;
+      };
+      wrappedShow._rreEnhanced = true;
+      window.showPdfSuccess = wrappedShow;
+    }
+  }
+  installReportReviewStageHook();
+
+  window.openReportReviewEditStage = openReportReviewEditStage;
+  window.closeReportReviewEditStage = closeReportReviewEditStage;
+  window.filterRreDocuments = filterRreDocuments;
+  window.selectRreDocument = selectRreDocument;
+  window.adjustRreZoom = adjustRreZoom;
+  window.filterRreSections = filterRreSections;
+  window.filterRreFieldsBySearch = filterRreFieldsBySearch;
+  window.saveRreEditsAndRegenerate = saveRreEditsAndRegenerate;
   window.onDocChecklistBoxChanged = onDocChecklistBoxChanged;
   window.setAllDocChecklist = setAllDocChecklist;
   window.openCaseDocChecklist = openCaseDocChecklist;
@@ -3731,6 +4241,7 @@
     installEditCasePrevLoanHooks();
     installCaseAgingHooks();
     installCaseDocChecklistHooks();
+    installReportReviewStageHook();
     _updateScrutinyAgingPill();
     _updateScrutinyDocChecklistPill();
     _enhanceManagementTableAging();

@@ -261,6 +261,34 @@ def generate_certified_cpv_report(
     real_gender_co = _ocr_first("gender", {"AADHAAR_CARD", "PAN_CARD"}, co_applicant=True) or _ocr_first("gender", co_applicant=True)
     real_age_co_early = _calc_age_pdf(real_dob_co, _date_cls_pdf.today()) if co_applicant_name else None
 
+    # Honor explicit CA-office Report Editor overrides (field_form.report_overrides) so PDF matches DOCX 1-for-1
+    _pdf_ro = field_form.get("report_overrides") if isinstance(field_form, dict) and isinstance(field_form.get("report_overrides"), dict) else {}
+    if _pdf_ro:
+        if str(_pdf_ro.get("pan") or "").strip():
+            real_pan = str(_pdf_ro["pan"]).strip()
+        if str(_pdf_ro.get("aadhaar") or "").strip():
+            real_aadhaar = str(_pdf_ro["aadhaar"]).strip()
+        if str(_pdf_ro.get("dob") or "").strip():
+            real_dob = str(_pdf_ro["dob"]).strip()
+            real_age = _calc_age_pdf(real_dob, _date_cls_pdf.today()) or real_age
+        if str(_pdf_ro.get("age") or "").strip():
+            real_age = str(_pdf_ro["age"]).strip()
+        if str(_pdf_ro.get("gender") or "").strip():
+            real_gender = str(_pdf_ro["gender"]).strip()
+        if str(_pdf_ro.get("aadhaar_address") or "").strip():
+            real_aadhaar_address = str(_pdf_ro["aadhaar_address"]).strip()
+        if str(_pdf_ro.get("co_pan") or "").strip():
+            real_pan_co = str(_pdf_ro["co_pan"]).strip()
+        if str(_pdf_ro.get("co_aadhaar") or "").strip():
+            real_aadhaar_co = str(_pdf_ro["co_aadhaar"]).strip()
+        if str(_pdf_ro.get("co_dob") or "").strip():
+            real_dob_co = str(_pdf_ro["co_dob"]).strip()
+            real_age_co_early = _calc_age_pdf(real_dob_co, _date_cls_pdf.today()) or real_age_co_early
+        if str(_pdf_ro.get("co_age") or "").strip():
+            real_age_co_early = str(_pdf_ro["co_age"]).strip()
+        if str(_pdf_ro.get("co_gender") or "").strip():
+            real_gender_co = str(_pdf_ro["co_gender"]).strip()
+
     # Ensure applicant_name and co_applicant_name carry the right salutation (e.g. 'Miss.' vs 'Mrs.')
     # right from Page 1 onwards based on age/relationship.
     from app.services.field_form_pdf_ingest import infer_applicant_co_relation_by_age as _infer_rel_pdf

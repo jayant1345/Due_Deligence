@@ -169,6 +169,7 @@ async def submit_field_visit_form(
         "form_applicant_type",
         "form_person_name",
         "document_checklist",
+        "report_overrides",
     )
     merged_ff = dict(existing_ff)
     merged_ff.update(incoming_ff)
