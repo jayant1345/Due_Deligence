@@ -1451,7 +1451,7 @@
           <span id="btnCertifyText">Generate Specimen Dossier (PDF & DOCX)</span>
         </button>
 
-        <button id="btnOpenReportReviewEdit" type="button" onclick="openReportReviewEditStage()" class="w-full bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-300 font-headline text-xs font-bold py-2.5 px-4 rounded-lg shadow-xs transition-all flex items-center justify-center gap-2 active:scale-[0.98]" title="View all scanned documents side-by-side and edit report fields before downloading PDF or DOCX">
+        <button id="btnOpenReportReviewEdit" type="button" onclick="openReportReviewEditStage()" style="background:#eef2ff;color:#312e81;border:1px solid #a5b4fc;" class="w-full font-headline text-xs font-bold py-2.5 px-4 rounded-lg shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer" title="View all scanned documents side-by-side and edit report fields before downloading PDF or DOCX">
           <span class="material-symbols-outlined text-[16px]">edit_document</span>
           <span>Review &amp; Edit Report Content</span>
         </button>
@@ -1481,7 +1481,7 @@
           <p class="font-mono text-[10px] text-on-surface-variant truncate">
             SHA-256: <span id="pdfHashText" class="font-bold text-on-surface">computing...</span>
           </p>
-          <button type="button" onclick="openReportReviewEditStage()" class="w-full py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white font-headline font-bold rounded flex items-center justify-center gap-1.5 text-xs shadow-sm transition-all cursor-pointer" title="Open side-by-side Document Viewer & Report Content Editor before downloading PDF or DOCX">
+          <button type="button" onclick="openReportReviewEditStage()" style="background:#4338ca;color:#ffffff;" class="w-full py-2 px-3 font-headline font-bold rounded flex items-center justify-center gap-1.5 text-xs shadow-sm transition-all cursor-pointer" title="Open side-by-side Document Viewer & Report Content Editor before downloading PDF or DOCX">
             <span class="material-symbols-outlined text-[16px]">edit_document</span>
             <span>Review Documents &amp; Edit Report Content</span>
           </button>
@@ -2564,7 +2564,7 @@
   </div>
 
   <script src="/static/ca-portal.js?v=42"></script>
-  <script src="/static/active-sessions.js?v=21"></script>
+  <script src="/static/active-sessions.js?v=22"></script>
 
   <!-- HIGH RESOLUTION DOCUMENT INSPECTION LIGHTBOX MODAL WITH ZOOM & 3D FLIP -->
   <div id="docZoomModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
@@ -4090,24 +4090,24 @@
   </div>
 
   <!-- REPORT REVIEW & EDIT STAGE MODAL (Side-by-Side Document Viewer + Editable Report Content before Download) -->
-  <div id="reportReviewEditModal" style="z-index: 9999;" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-    <div style="width: 96vw; max-width: 1440px; height: 92vh;" class="bg-white border border-slate-300 rounded-2xl flex flex-col shadow-2xl overflow-hidden">
+  <div id="reportReviewEditModal" onclick="if (event.target === this) closeReportReviewEditStage();" style="z-index: 9999; background: rgba(15, 23, 42, 0.82);" class="hidden fixed inset-0 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+    <div style="width: 96vw; max-width: 1440px; height: 92vh; background: #ffffff;" class="border border-slate-300 rounded-2xl flex flex-col shadow-2xl overflow-hidden">
       <!-- Top Header -->
-      <div class="px-4 py-3 border-b border-slate-200 bg-gradient-to-r from-indigo-950 via-blue-900 to-slate-900 text-white flex items-center justify-between gap-3 shrink-0 flex-wrap">
+      <div style="background: linear-gradient(90deg, #1e1b4b 0%, #1e3a8a 55%, #0f172a 100%); color: #ffffff;" class="px-4 py-3 border-b border-slate-700 flex items-center justify-between gap-3 shrink-0 flex-wrap">
         <div class="flex items-center gap-2.5 min-w-0">
-          <span class="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+          <span style="background: rgba(255,255,255,0.16); color: #ffffff;" class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0">
             <span class="material-symbols-outlined text-[20px]">edit_document</span>
           </span>
           <div class="min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
-              <h2 class="font-headline font-bold text-sm sm:text-base tracking-tight">Review Documents &amp; Edit Report Content</h2>
-              <span class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold bg-amber-400/20 text-amber-200 border border-amber-300/40">Pre-Download Verification Stage</span>
+              <h2 style="color: #ffffff;" class="font-headline font-bold text-sm sm:text-base tracking-tight">Review Documents &amp; Edit Report Content</h2>
+              <span style="background: rgba(251,191,36,0.22); color: #fde68a; border: 1px solid rgba(252,211,77,0.5);" class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold">Pre-Download Verification Stage</span>
             </div>
-            <div id="rreCaseSubtitle" class="font-mono text-[11px] text-blue-200 truncate">Loading case report content...</div>
+            <div id="rreCaseSubtitle" style="color: #bfdbfe;" class="font-mono text-[11px] truncate">Loading case report content...</div>
           </div>
         </div>
-        <button type="button" onclick="closeReportReviewEditStage()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-mono text-xs font-bold flex items-center gap-1 cursor-pointer">
-          <span class="material-symbols-outlined text-[16px]">close</span>
+        <button type="button" onclick="closeReportReviewEditStage()" style="background: #dc2626; color: #ffffff; border: 1px solid #fca5a5;" class="px-3.5 py-1.5 rounded-lg font-mono text-xs font-bold flex items-center gap-1.5 shadow cursor-pointer" title="Close popup (Esc)">
+          <span style="font-size: 15px; line-height: 1;">✕</span>
           <span>Close</span>
         </button>
       </div>
@@ -4115,38 +4115,38 @@
       <!-- Main Split Body -->
       <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
         <!-- LEFT PANE: All Case Documents & Photos Viewer (5 cols) -->
-        <div class="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-900 text-white flex flex-col min-h-[260px] lg:min-h-0 overflow-hidden">
+        <div style="background: #0f172a; color: #ffffff;" class="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col min-h-[260px] lg:min-h-0 overflow-hidden">
           <!-- Category Filter Bar -->
-          <div class="px-3 py-2 bg-slate-800 border-b border-slate-700 flex items-center justify-between gap-2 flex-wrap shrink-0">
+          <div style="background: #1e293b; border-bottom: 1px solid #334155;" class="px-3 py-2 flex items-center justify-between gap-2 flex-wrap shrink-0">
             <div id="rreDocCategoryTabs" class="flex items-center gap-1 flex-wrap font-mono text-[10px]">
-              <button type="button" data-rre-cat="ALL" onclick="filterRreDocuments('ALL')" class="px-2 py-1 rounded bg-indigo-600 text-white font-bold cursor-pointer">All</button>
-              <button type="button" data-rre-cat="SCANNED_DOC" onclick="filterRreDocuments('SCANNED_DOC')" class="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold cursor-pointer">Scanned Docs</button>
-              <button type="button" data-rre-cat="RESIDENCE_PHOTO" onclick="filterRreDocuments('RESIDENCE_PHOTO')" class="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold cursor-pointer">Home Photos</button>
-              <button type="button" data-rre-cat="OFFICE_PHOTO" onclick="filterRreDocuments('OFFICE_PHOTO')" class="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold cursor-pointer">Office Photos</button>
-              <button type="button" data-rre-cat="SELFIE" onclick="filterRreDocuments('SELFIE')" class="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold cursor-pointer">Selfie</button>
+              <button type="button" data-rre-cat="ALL" onclick="filterRreDocuments('ALL')" style="background:#4338ca;color:#ffffff;" class="px-2 py-1 rounded font-bold cursor-pointer">All</button>
+              <button type="button" data-rre-cat="SCANNED_DOC" onclick="filterRreDocuments('SCANNED_DOC')" style="background:#334155;color:#e2e8f0;" class="px-2 py-1 rounded font-semibold cursor-pointer">Scanned Docs</button>
+              <button type="button" data-rre-cat="RESIDENCE_PHOTO" onclick="filterRreDocuments('RESIDENCE_PHOTO')" style="background:#334155;color:#e2e8f0;" class="px-2 py-1 rounded font-semibold cursor-pointer">Home Photos</button>
+              <button type="button" data-rre-cat="OFFICE_PHOTO" onclick="filterRreDocuments('OFFICE_PHOTO')" style="background:#334155;color:#e2e8f0;" class="px-2 py-1 rounded font-semibold cursor-pointer">Office Photos</button>
+              <button type="button" data-rre-cat="SELFIE" onclick="filterRreDocuments('SELFIE')" style="background:#334155;color:#e2e8f0;" class="px-2 py-1 rounded font-semibold cursor-pointer">Selfie</button>
             </div>
-            <span id="rreDocCountBadge" class="font-mono text-[10px] text-slate-300">0 docs</span>
+            <span id="rreDocCountBadge" style="color: #cbd5e1;" class="font-mono text-[10px]">0 docs</span>
           </div>
 
           <!-- Active Document Zoom Preview -->
-          <div class="flex-1 min-h-0 relative bg-slate-950 flex flex-col overflow-hidden">
-            <div class="px-3 py-1.5 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
-              <span id="rreActiveDocTitle" class="font-mono text-[11px] text-slate-200 truncate">Select any document below to inspect</span>
+          <div style="background: #020617;" class="flex-1 min-h-0 relative flex flex-col overflow-hidden">
+            <div style="background: #0f172a; border-bottom: 1px solid #1e293b;" class="px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
+              <span id="rreActiveDocTitle" style="color: #e2e8f0;" class="font-mono text-[11px] truncate">Select any document below to inspect</span>
               <div class="flex items-center gap-1 shrink-0 font-mono text-[10px]">
-                <button type="button" onclick="adjustRreZoom(-0.25)" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 cursor-pointer" title="Zoom Out">−</button>
-                <button type="button" onclick="adjustRreZoom(0)" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 cursor-pointer" title="Reset Zoom">100%</button>
-                <button type="button" onclick="adjustRreZoom(0.25)" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 cursor-pointer" title="Zoom In">+</button>
-                <a id="rreOpenFullDocLink" href="#" target="_blank" class="px-2 py-0.5 rounded bg-indigo-700 hover:bg-indigo-600 text-white font-bold">Full ↗</a>
+                <button type="button" onclick="adjustRreZoom(-0.25)" style="background:#1e293b;color:#ffffff;border:1px solid #475569;" class="px-2 py-0.5 rounded cursor-pointer" title="Zoom Out">−</button>
+                <button type="button" onclick="adjustRreZoom(0)" style="background:#1e293b;color:#ffffff;border:1px solid #475569;" class="px-2 py-0.5 rounded cursor-pointer" title="Reset Zoom">100%</button>
+                <button type="button" onclick="adjustRreZoom(0.25)" style="background:#1e293b;color:#ffffff;border:1px solid #475569;" class="px-2 py-0.5 rounded cursor-pointer" title="Zoom In">+</button>
+                <a id="rreOpenFullDocLink" href="#" target="_blank" style="background:#4338ca;color:#ffffff;" class="px-2 py-0.5 rounded font-bold">Full ↗</a>
               </div>
             </div>
             <div id="rrePreviewViewport" class="flex-1 overflow-auto flex items-center justify-center p-2">
-              <img id="rrePreviewImg" src="" alt="Document Preview" class="hidden max-w-full max-h-full object-contain rounded shadow transition-transform origin-top-left"/>
-              <div id="rrePreviewEmpty" class="text-center font-mono text-xs text-slate-400 p-6">No document selected</div>
+              <img id="rrePreviewImg" src="" alt="Document Preview" onerror="this.classList.add('hidden'); var e=document.getElementById('rrePreviewEmpty'); if(e){e.textContent='Preview image unavailable on disk — click Full ↗ or choose another document.'; e.classList.remove('hidden');}" class="hidden max-w-full max-h-full object-contain rounded shadow transition-transform origin-top-left"/>
+              <div id="rrePreviewEmpty" style="color: #94a3b8;" class="text-center font-mono text-xs p-6">No document selected</div>
             </div>
           </div>
 
           <!-- Thumbnail Strip -->
-          <div id="rreDocThumbStrip" class="h-28 shrink-0 bg-slate-900 border-t border-slate-700 p-2 overflow-x-auto flex items-center gap-2"></div>
+          <div id="rreDocThumbStrip" style="background: #0f172a; border-top: 1px solid #334155;" class="h-28 shrink-0 p-2 overflow-x-auto flex items-center gap-2"></div>
         </div>
 
         <!-- RIGHT PANE: Editable Report Content Form (7 cols) -->
@@ -4154,13 +4154,13 @@
           <!-- Section Quick-Jump Bar + Field Search -->
           <div class="px-4 py-2 bg-white border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap shrink-0">
             <div id="rreSectionTabs" class="flex items-center gap-1 flex-wrap font-mono text-[10px]">
-              <button type="button" data-rre-sec="ALL" onclick="filterRreSections('ALL')" class="px-2.5 py-1 rounded-full bg-indigo-600 text-white font-bold cursor-pointer">All Sections</button>
-              <button type="button" data-rre-sec="cover" onclick="filterRreSections('cover')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">1. Cover</button>
-              <button type="button" data-rre-sec="kyc" onclick="filterRreSections('kyc')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">2. KYC</button>
-              <button type="button" data-rre-sec="residence" onclick="filterRreSections('residence')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">3. Residence</button>
-              <button type="button" data-rre-sec="office" onclick="filterRreSections('office')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">4. Office</button>
-              <button type="button" data-rre-sec="coapp" onclick="filterRreSections('coapp')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">5. Co-Applicant</button>
-              <button type="button" data-rre-sec="narrative" onclick="filterRreSections('narrative')" class="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">6. Narratives &amp; Loan</button>
+              <button type="button" data-rre-sec="ALL" onclick="filterRreSections('ALL')" style="background:#4338ca;color:#ffffff;" class="px-2.5 py-1 rounded-full font-bold cursor-pointer">All Sections</button>
+              <button type="button" data-rre-sec="cover" onclick="filterRreSections('cover')" style="background:#f1f5f9;color:#334155;" class="px-2.5 py-1 rounded-full font-bold cursor-pointer">1. Cover</button>
+              <button type="button" data-rre-sec="kyc" onclick="filterRreSections('kyc')" style="background:#f1f5f9;color:#334155;" class="px-2.5 py-1 rounded-full font-bold cursor-pointer">2. KYC</button>
+              <button type="button" data-rre-sec="residence" onclick="filterRreSections('residence')" style="background:#f1f5f9;color:#334155;" class="px-2.5 py-1 rounded-full font-bold cursor-pointer">3. Residence</button>
+              <button type="button" data-rre-sec="office" onclick="filterRreSections('office')" style="background:#f1f5f9;color:#334155;" class="px-2.5 py-1 rounded-full font-bold cursor-pointer">4. Office</button>
+              <button type="button" data-rre-sec="coapp" onclick="filterRreSections('coapp')" style="background:#f1f5f9;color:#334155;" class="px-2.5 py-1 rounded-full font-bold cursor-pointer">5. Co-Applicant</button>
+              <button type="button" data-rre-sec="narrative" onclick="filterRreSections('narrative')" style="background:#f1f5f9;color:#334155;" class="px-2.5 py-1 rounded-full font-bold cursor-pointer">6. Narratives &amp; Loan</button>
             </div>
             <input id="rreFieldSearch" type="text" oninput="filterRreFieldsBySearch(this.value)" placeholder="Filter field..." class="w-40 text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1 focus:ring-indigo-500"/>
           </div>
@@ -4179,18 +4179,19 @@
           <span>Edit any field above, then click <strong>Save Changes &amp; Regenerate</strong> so both PDF &amp; DOCX update before download.</span>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
-          <button type="button" id="btnRreSaveRegen" onclick="saveRreEditsAndRegenerate()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-headline font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer">
+          <button type="button" id="btnRreSaveRegen" onclick="saveRreEditsAndRegenerate()" style="background:#4338ca;color:#ffffff;" class="px-4 py-2 rounded-lg font-headline font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer">
             <span class="material-symbols-outlined text-[16px]">save</span>
             <span id="btnRreSaveRegenText">Save Changes &amp; Regenerate PDF + DOCX</span>
           </button>
-          <a id="rreDownloadPdfLink" href="#" target="_blank" class="hidden px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-headline font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all">
+          <a id="rreDownloadPdfLink" href="#" target="_blank" style="background:#047857;color:#ffffff;" class="hidden px-3.5 py-2 rounded-lg font-headline font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all">
             <span class="material-symbols-outlined text-[16px]">picture_as_pdf</span>
             <span id="rreDownloadPdfText">Download PDF</span>
           </a>
-          <a id="rreDownloadDocxLink" href="#" target="_blank" class="hidden px-3.5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-headline font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all">
+          <a id="rreDownloadDocxLink" href="#" target="_blank" style="background:#1d4ed8;color:#ffffff;" class="hidden px-3.5 py-2 rounded-lg font-headline font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all">
             <span class="material-symbols-outlined text-[16px]">description</span>
             <span>Download DOCX</span>
           </a>
+          <button type="button" onclick="closeReportReviewEditStage()" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;" class="px-3 py-2 rounded-lg font-mono font-bold text-xs cursor-pointer">✕ Close</button>
         </div>
       </div>
     </div>

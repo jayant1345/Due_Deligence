@@ -3961,12 +3961,14 @@
     strip.innerHTML = filtered
       .map((d, idx) => {
         const isActive = idx === _rreActiveDocIdx;
-        const borderCls = isActive ? "border-amber-400 ring-2 ring-amber-400/70" : "border-slate-600 hover:border-slate-400";
+        const borderStyle = isActive
+          ? "border: 2px solid #f59e0b; box-shadow: 0 0 0 2px rgba(245,158,11,0.5); background: #1e293b;"
+          : "border: 2px solid #475569; background: #1e293b;";
         const tag = d.page_no ? `P${d.page_no} ` : "";
         return (
-          `<button type="button" onclick="selectRreDocument(${idx})" class="shrink-0 w-24 h-24 rounded-lg overflow-hidden border-2 ${borderCls} bg-slate-800 relative flex flex-col cursor-pointer text-left">` +
-          `<img src="${_escHtmlRre(d.thumb_url)}" alt="${_escHtmlRre(d.label)}" loading="lazy" class="w-full h-16 object-cover bg-slate-950"/>` +
-          `<div class="px-1 py-0.5 font-mono text-[9px] text-slate-200 truncate w-full bg-slate-900/95">${_escHtmlRre(tag + d.label)}</div>` +
+          `<button type="button" onclick="selectRreDocument(${idx})" style="${borderStyle}" class="shrink-0 w-24 h-24 rounded-lg overflow-hidden relative flex flex-col cursor-pointer text-left">` +
+          `<img src="${_escHtmlRre(d.thumb_url)}" alt="${_escHtmlRre(d.label)}" loading="lazy" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='${_escHtmlRre(d.url)}';}" style="background:#020617;" class="w-full h-16 object-cover"/>` +
+          `<div style="background:#0f172a;color:#e2e8f0;" class="px-1 py-0.5 font-mono text-[9px] truncate w-full">${_escHtmlRre(tag + d.label)}</div>` +
           `</button>`
         );
       })
@@ -4006,9 +4008,9 @@
     _rreActiveDocIdx = 0;
     document.querySelectorAll("[data-rre-cat]").forEach((btn) => {
       const active = btn.getAttribute("data-rre-cat") === _rreActiveDocCat;
-      btn.className = active
-        ? "px-2 py-1 rounded bg-indigo-600 text-white font-bold cursor-pointer"
-        : "px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold cursor-pointer";
+      btn.style.background = active ? "#4338ca" : "#334155";
+      btn.style.color = active ? "#ffffff" : "#e2e8f0";
+      btn.style.fontWeight = active ? "700" : "600";
     });
     _renderRreThumbStrip();
     selectRreDocument(0);
@@ -4026,14 +4028,23 @@
     _rreActiveSection = secId || "ALL";
     document.querySelectorAll("[data-rre-sec]").forEach((btn) => {
       const active = btn.getAttribute("data-rre-sec") === _rreActiveSection;
-      btn.className = active
-        ? "px-2.5 py-1 rounded-full bg-indigo-600 text-white font-bold cursor-pointer"
-        : "px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer";
+      btn.style.background = active ? "#4338ca" : "#f1f5f9";
+      btn.style.color = active ? "#ffffff" : "#334155";
     });
     document.querySelectorAll("[data-rre-section-card]").forEach((card) => {
       const id = card.getAttribute("data-rre-section-card");
       card.style.display = _rreActiveSection === "ALL" || _rreActiveSection === id ? "" : "none";
     });
+  }
+
+  if (!window._rreEscBound) {
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") {
+        const modal = document.getElementById("reportReviewEditModal");
+        if (modal && !modal.classList.contains("hidden")) closeReportReviewEditStage();
+      }
+    });
+    window._rreEscBound = true;
   }
 
   function filterRreFieldsBySearch(q) {

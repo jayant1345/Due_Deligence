@@ -336,7 +336,11 @@ async def get_editable_report_content(
         "narrative_kyc": _s(ro.get("narrative_kyc")) or "\n".join(narr.get("kyc") or []),
     }
 
-    # Fetch all case documents (scanned docs + field photos + selfie) for side-by-side verification
+    # Fetch all case documents (scanned docs + field photos + selfie) for side-by-side verification,
+    # verifying each file actually exists on disk (skipping pre-volume ghost rows) and falling back
+    # to storage_url if watermarked_url is missing.
+    from app.api.v1.cases import _resolve_doc_image_path
+
     doc_rows = (
         await db.execute(
             select(CaseDocument)
@@ -346,10 +350,28 @@ async def get_editable_report_content(
     ).scalars().all()
 
     documents = []
+    seen_resolved_paths = set()
     for d in doc_rows:
-        pub_url = _norm_doc_public_url(d.watermarked_url or d.storage_url)
+        pub_url = ""
+        resolved_disk = None
+        for cand_raw in (d.watermarked_url, d.storage_url):
+            cand_pub = _norm_doc_public_url(cand_raw)
+            if not cand_pub:
+                continue
+            if cand_pub.startswith(("http://", "https://")):
+                pub_url = cand_pub
+                break
+            r_disk = _resolve_doc_image_path(cand_pub) or _resolve_doc_image_path(cand_raw or "")
+            if r_disk and os.path.exists(r_disk):
+                pub_url = _norm_doc_public_url(r_disk) or cand_pub
+                resolved_disk = os.path.abspath(r_disk)
+                break
         if not pub_url:
             continue
+        if resolved_disk:
+            if resolved_disk in seen_resolved_paths:
+                continue
+            seen_resolved_paths.add(resolved_disk)
         od = d.ocr_data if isinstance(d.ocr_data, dict) else {}
         dt = d.doc_type.value if hasattr(d.doc_type, "value") else str(d.doc_type)
         folder = _s(od.get("folder")).lower()
@@ -380,6 +402,42 @@ async def get_editable_report_content(
             "url": pub_url,
             "thumb_url": f"/api/v1/cases/thumb?u={_quote(pub_url, safe='')}&w=260",
         })
+
+    # Also include any resolved report photos (e.g. extracted field photos / PAN verification pages)
+    # that exist on disk but weren't already added from CaseDocument rows above.
+    photo_buckets = cpv_data.get("photos") or {}
+    bucket_meta = (
+        ("residence", "RESIDENCE_PHOTO", "Residence Photo"),
+        ("co_residence", "RESIDENCE_PHOTO", "Co-App Residence Photo"),
+        ("office", "OFFICE_PHOTO", "Office Photo"),
+        ("co_office", "OFFICE_PHOTO", "Co-App Office Photo"),
+        ("pan", "SCANNED_DOC", "PAN Verification"),
+    )
+    for b_key, b_cat, b_label in bucket_meta:
+        for idx_p, p_path in enumerate(photo_buckets.get(b_key) or [], start=1):
+            if not p_path or not os.path.exists(p_path):
+                continue
+            abs_p = os.path.abspath(p_path)
+            if abs_p in seen_resolved_paths:
+                continue
+            seen_resolved_paths.add(abs_p)
+            norm_p = str(p_path).replace("\\", "/")
+            if "storage_uploads/" in norm_p:
+                pub_p = "/storage/" + norm_p.split("storage_uploads/")[-1].lstrip("/")
+            elif "app/static/" in norm_p:
+                pub_p = "/static/" + norm_p.split("app/static/")[-1].lstrip("/")
+            else:
+                pub_p = _norm_doc_public_url(norm_p)
+            documents.append({
+                "id": f"rep-{b_key}-{idx_p}",
+                "doc_type": b_cat,
+                "category": b_cat,
+                "label": f"{b_label} #{idx_p}",
+                "person": "",
+                "page_no": None,
+                "url": pub_p,
+                "thumb_url": f"/api/v1/cases/thumb?u={_quote(pub_p, safe='')}&w=260",
+            })
 
     return {
         "case_id": str(loan_case.id),
