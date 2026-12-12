@@ -653,10 +653,129 @@
     syncCaEnteredIncomeInPwa();
   }
 
+  // ==========================================
+  // LIVE ADDRESS AMENDMENT SYNC (PWA -> CASE RECORD -> FINAL REPORT)
+  // Captures any edit made to #formAddressVisited (Residence), #formCoResAddress (Co-App Residence),
+  // #formOfficeAddress, or #formCoOfficeAddress so saving/auto-saving updates LoanCase automatically.
+  // ==========================================
+  function _getActivePwaCaseEntry() {
+    try {
+      const sel = document.getElementById("pwaCaseSelector");
+      const key = sel ? sel.value : null;
+      return key && typeof caseRegistryPwa !== "undefined" && caseRegistryPwa ? caseRegistryPwa[key] : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function syncCoResAddressInputInPwa() {
+    try {
+      const c = _getActivePwaCaseEntry();
+      const coResEl = document.getElementById("formCoResAddress");
+      if (coResEl && c) {
+        const savedAddr = c.co_applicant_address || "";
+        if (!coResEl._userEditedForCase || coResEl._userEditedForCase !== String(c.id || c.case_no || "")) {
+          coResEl.value = savedAddr;
+        }
+      }
+    } catch (_) {}
+  }
+
+  function installAddressAmendmentSync() {
+    // 1. Wrap collectPwaDueDiligencePayload so #formAddressVisited & #formCoResAddress are ALWAYS included
+    if (
+      typeof window.collectPwaDueDiligencePayload === "function" &&
+      !window.collectPwaDueDiligencePayload._addrAmendWrapped
+    ) {
+      const origCollect = window.collectPwaDueDiligencePayload;
+      const wrappedCollect = function () {
+        const payload = origCollect.apply(this, arguments) || {};
+        try {
+          const c = _getActivePwaCaseEntry();
+          const addrEl = document.getElementById("formAddressVisited");
+          const curRes = addrEl ? addrEl.value.trim() : "";
+          if (curRes) {
+            payload.address_visited = curRes;
+            const origRes = c ? String(c._initial_target_address || c.address || "").trim() : "";
+            if (origRes && curRes !== origRes) {
+              payload.amended_target_address = curRes;
+            }
+          }
+          const coResEl = document.getElementById("formCoResAddress");
+          const curCoRes = coResEl ? coResEl.value.trim() : "";
+          if (curCoRes) {
+            if (!payload.residence_details_co || typeof payload.residence_details_co !== "object") {
+              payload.residence_details_co = {};
+            }
+            payload.residence_details_co.address = curCoRes;
+            const origCoRes = c ? String(c._initial_co_address || c.co_applicant_address || "").trim() : "";
+            if (!origCoRes || curCoRes !== origCoRes) {
+              payload.amended_co_applicant_address = curCoRes;
+            }
+          }
+        } catch (_) {}
+        return payload;
+      };
+      wrappedCollect._addrAmendWrapped = true;
+      window.collectPwaDueDiligencePayload = wrappedCollect;
+    }
+
+    // 2. Wrap isMeaningfulPwaFormDraft so amending an address alone is saved immediately
+    if (
+      typeof window.isMeaningfulPwaFormDraft === "function" &&
+      !window.isMeaningfulPwaFormDraft._addrAmendWrapped
+    ) {
+      const origMeaningful = window.isMeaningfulPwaFormDraft;
+      const wrappedMeaningful = function (p) {
+        if (p && (p.amended_target_address || p.amended_co_applicant_address)) {
+          return true;
+        }
+        return origMeaningful.apply(this, arguments);
+      };
+      wrappedMeaningful._addrAmendWrapped = true;
+      window.isMeaningfulPwaFormDraft = wrappedMeaningful;
+    }
+
+    // 3. Bind live input handlers on #formAddressVisited & #formCoResAddress
+    const addrEl = document.getElementById("formAddressVisited");
+    if (addrEl && !addrEl._pwaAddrAmendBound) {
+      addrEl._pwaAddrAmendBound = true;
+      addrEl.addEventListener("input", () => {
+        const c = _getActivePwaCaseEntry();
+        if (c) {
+          if (!c._initial_target_address) c._initial_target_address = c.address || "";
+          const v = addrEl.value.trim();
+          if (v) c.address = v;
+        }
+        if (typeof window.schedulePwaFormAutoSave === "function") {
+          try { window.schedulePwaFormAutoSave(); } catch (_) {}
+        }
+      });
+    }
+
+    const coResEl = document.getElementById("formCoResAddress");
+    if (coResEl && !coResEl._pwaAddrAmendBound) {
+      coResEl._pwaAddrAmendBound = true;
+      coResEl.addEventListener("input", () => {
+        const c = _getActivePwaCaseEntry();
+        if (c) {
+          if (!c._initial_co_address) c._initial_co_address = c.co_applicant_address || "";
+          coResEl._userEditedForCase = String(c.id || c.case_no || "");
+          const v = coResEl.value.trim();
+          if (v) c.co_applicant_address = v;
+        }
+        if (typeof window.schedulePwaFormAutoSave === "function") {
+          try { window.schedulePwaFormAutoSave(); } catch (_) {}
+        }
+      });
+    }
+  }
+
   function _syncAllChips() {
     syncAllPwaPropertyObservationChips();
     syncAllOfficeAssetChips();
     syncCaEnteredOccupationInPwa();
+    syncCoResAddressInputInPwa();
   }
 
   window.syncAllPwaPropertyObservationChips = _syncAllChips;
@@ -665,15 +784,18 @@
   function boot() {
     bindListeners();
     installNativeCameraFallbackFix();
+    installAddressAmendmentSync();
     injectOuterGalleryButtons();
     checkAndShowCameraPermissionBanner();
     _syncAllChips();
     // Re-sync once after initial async case load settles
     setTimeout(() => {
+      installAddressAmendmentSync();
       injectOuterGalleryButtons();
       _syncAllChips();
     }, 500);
     setTimeout(() => {
+      installAddressAmendmentSync();
       injectOuterGalleryButtons();
       _syncAllChips();
     }, 1500);

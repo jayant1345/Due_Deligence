@@ -118,7 +118,7 @@ def _has_meaningful_field_form_answers(ff: Any) -> bool:
     """
     if not isinstance(ff, dict) or not ff:
         return False
-    if ff.get("form_person_name") or ff.get("_forms_merged_count"):
+    if ff.get("form_person_name") or ff.get("_forms_merged_count") or ff.get("amended_target_address") or ff.get("amended_co_applicant_address"):
         return True
     for k in (
         "person_met",
@@ -240,6 +240,10 @@ async def _compute_and_heal_case_visit_telemetry(db: AsyncSession, cases: List[L
         "document_checklist",
         "report_overrides",
         "income_status",
+        "original_target_address",
+        "original_office_address",
+        "original_co_applicant_address",
+        "original_co_applicant_office_address",
     )
 
     for c in cases:

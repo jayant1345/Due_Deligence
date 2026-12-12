@@ -630,8 +630,9 @@
 
         <!-- Address Visited (PAGE 4) -->
         <div>
-          <label class="font-mono text-[10px] text-outline block mb-1">Address (સરનામું જ્યાં વિઝિટ કરો તેનું)*</label>
-          <input id="formAddressVisited" value="" class="w-full text-xs font-body rounded-lg border border-outline-variant bg-white p-2 text-on-surface font-semibold"/>
+          <label class="font-mono text-[10px] text-outline block mb-1">Address (સરનામું જ્યાં વિઝિટ કરો તેનું)* <span class="text-emerald-700 font-bold">(Editable if applicant shifted)</span></label>
+          <input id="formAddressVisited" value="" class="w-full text-xs font-body rounded-lg border border-outline-variant bg-white p-2 text-on-surface font-semibold" placeholder="Edit here if applicant shifted to a new rented/current address"/>
+          <p class="font-mono text-[9px] text-emerald-700 mt-0.5">✏️ Any address edit here automatically updates the CA Dashboard &amp; Final Report.</p>
         </div>
 
         <!-- Ownership, Building Type, House Type & Duration of Stay (PAGE 4, 5, 6) -->
@@ -1264,6 +1265,11 @@
             <span class="font-headline font-bold text-xs text-on-surface">3C. Co-Applicant Residence Details (<span id="coApplicantResNameLabel">Co-Applicant</span>)</span>
           </div>
           <span class="font-mono text-[9px] bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded uppercase font-bold">Separate Address</span>
+        </div>
+
+        <div>
+          <label class="font-mono text-[10px] text-outline block mb-1">Co-Applicant Residence Address <span class="text-emerald-700 font-bold">(Editable if shifted)</span></label>
+          <input id="formCoResAddress" value="" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface" placeholder="Edit here if co-applicant shifted to a new address"/>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
@@ -2321,7 +2327,7 @@
 
   <!-- Interactive JavaScript Engine -->
   <script src="/static/agent-pwa.js?v=20"></script>
-  <script src="/static/pwa-quick-chips.js?v=6"></script>
+  <script src="/static/pwa-quick-chips.js?v=7"></script>
 
   <!-- FIELD AGENT AUTHENTICATION MODAL -->
   <div id="agentLoginModal" class="hidden fixed inset-0 z-50 bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-4">
