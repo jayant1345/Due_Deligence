@@ -5053,6 +5053,103 @@
   }
   installCaseIncomeHooks();
 
+  // ───────────────────────────────────────────────────────────────────────────
+  // FILE ALLOTTED BY (SIR / MA'AM) & CA DEALING CLERK AT CASE CREATION
+  // Saves directly into field_form_data.file_allotted_by / allotted_by / ca_dealing_clerk
+  // so it reflects immediately in Edit Case, Report Editor, PDF Report, and DOCX Report.
+  // Additive only — zero edits to ca-portal.js or agent-pwa.js.
+  // ───────────────────────────────────────────────────────────────────────────
+  function appendTabNcAllottedBySuffix(suffix) {
+    const inp = document.getElementById("tabNcFileAllottedBy");
+    if (!inp) return;
+    const cur = inp.value.trim();
+    if (!cur) {
+      inp.focus();
+      return;
+    }
+    const cleaned = cur.replace(/\s+(?:sir|ma'am|maam|madam)\.?$/i, "").trim();
+    inp.value = `${cleaned} ${suffix}`.trim();
+    inp.focus();
+  }
+
+  function _refreshAllottedByDatalist() {
+    try {
+      const dl = document.getElementById("tabNcFileAllottedByList");
+      if (!dl) return;
+      const seen = new Set();
+      Array.from(dl.querySelectorAll("option")).forEach((o) => {
+        if (o.value) seen.add(o.value.trim().toLowerCase());
+      });
+      if (typeof caseRegistry !== "undefined" && caseRegistry) {
+        Object.values(caseRegistry).forEach((c) => {
+          if (!c) return;
+          let ff = null;
+          try {
+            ff = typeof c.field_form_data === "string" ? JSON.parse(c.field_form_data || "{}") : c.field_form_data;
+          } catch (_) {}
+          const cand = (ff && (ff.file_allotted_by || ff.allotted_by)) || "";
+          const clean = String(cand || "").trim();
+          if (clean && clean.length >= 2 && !seen.has(clean.toLowerCase())) {
+            seen.add(clean.toLowerCase());
+            const opt = document.createElement("option");
+            opt.value = clean;
+            dl.appendChild(opt);
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  function installCaseAllottedByHooks() {
+    _refreshAllottedByDatalist();
+    if (
+      typeof window.executeNewCaseCreationAndAiScan === "function" &&
+      !window.executeNewCaseCreationAndAiScan._allottedByEnhanced
+    ) {
+      const origCreate = window.executeNewCaseCreationAndAiScan;
+      const wrappedCreate = async function () {
+        const prevActiveId = typeof activeCaseId !== "undefined" ? activeCaseId : null;
+        const allottedInp = document.getElementById("tabNcFileAllottedBy");
+        const clerkInp = document.getElementById("tabNcCaDealingClerk");
+        const allottedVal = allottedInp ? allottedInp.value.trim() : "";
+        const clerkVal = clerkInp ? clerkInp.value.trim() : "";
+
+        const result = await origCreate.apply(this, arguments);
+        try {
+          const newId = typeof activeCaseId !== "undefined" ? activeCaseId : null;
+          if (newId && newId !== prevActiveId) {
+            const patch = {};
+            if (allottedVal) {
+              patch.file_allotted_by = allottedVal;
+              patch.allotted_by = allottedVal;
+            }
+            if (clerkVal) {
+              patch.ca_dealing_clerk = clerkVal;
+              patch.dealing_clerk = clerkVal;
+            }
+            if (Object.keys(patch).length > 0) {
+              await _saveOccPostToServer(newId, patch);
+              const cObj = typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[newId] : null;
+              if (cObj && allottedVal) {
+                cObj.allotted_by = allottedVal;
+              }
+            }
+            if (allottedInp) allottedInp.value = "";
+            if (clerkInp) clerkInp.value = "";
+            _refreshAllottedByDatalist();
+          }
+        } catch (err) {
+          console.warn("Saving new case file_allotted_by warning:", err);
+        }
+        return result;
+      };
+      wrappedCreate._allottedByEnhanced = true;
+      window.executeNewCaseCreationAndAiScan = wrappedCreate;
+    }
+  }
+  installCaseAllottedByHooks();
+
+  window.appendTabNcAllottedBySuffix = appendTabNcAllottedBySuffix;
   window.onCaIncomeToggleChanged = onCaIncomeToggleChanged;
   window.onCaIncomeModeChanged = onCaIncomeModeChanged;
   window.onCaOccRadioChanged = onCaOccRadioChanged;
@@ -5088,6 +5185,7 @@
     installCaseDocChecklistHooks();
     installCaseOccPostHooks();
     installCaseIncomeHooks();
+    installCaseAllottedByHooks();
     installReportReviewStageHook();
     _updateScrutinyAgingPill();
     _updateScrutinyDocChecklistPill();

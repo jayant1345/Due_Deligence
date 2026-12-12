@@ -2096,6 +2096,29 @@
             </div>
           </div>
 
+          <!-- File Allotted By (Sir / Ma'am) & Optional CA Dealing Clerk (Direct to Report Page 1) -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200">
+            <div>
+              <div class="flex items-center justify-between gap-1 mb-1">
+                <label class="block font-mono text-[10px] font-bold text-indigo-950 uppercase">File Allotted By (Sir / Ma'am)</label>
+                <div class="flex items-center gap-1 font-mono text-[9px]">
+                  <button type="button" onclick="appendTabNcAllottedBySuffix('Sir')" style="background:#ffffff;color:#1e3a8a;border:1px solid #93c5fd;" class="px-1.5 py-0.5 rounded font-bold cursor-pointer" title="Append 'Sir'">+ Sir</button>
+                  <button type="button" onclick="appendTabNcAllottedBySuffix('Ma\'am')" style="background:#ffffff;color:#1e3a8a;border:1px solid #93c5fd;" class="px-1.5 py-0.5 rounded font-bold cursor-pointer" title="Append 'Ma'am'">+ Ma'am</button>
+                </div>
+              </div>
+              <input id="tabNcFileAllottedBy" type="text" list="tabNcFileAllottedByList" autocomplete="off" placeholder="e.g. Rajesh Sir / Priya Ma'am (Bank Person)" class="w-full text-xs font-semibold bg-white border border-indigo-300 rounded-lg p-2 text-on-surface focus:ring-indigo-500"/>
+              <datalist id="tabNcFileAllottedByList">
+                <option value="Suresh Sir"></option>
+                <option value="CA Pranav N. Shah Sir"></option>
+                <option value="CA Tanmay J. Desai Sir"></option>
+              </datalist>
+            </div>
+            <div>
+              <label class="block font-mono text-[10px] font-bold text-indigo-950 uppercase mb-1">CA Dealing Clerk / Executive <span class="font-normal normal-case text-indigo-700">(Optional)</span></label>
+              <input id="tabNcCaDealingClerk" type="text" autocomplete="off" placeholder="e.g. Dealing Executive Name (Report Page 1)" class="w-full text-xs font-semibold bg-white border border-indigo-300 rounded-lg p-2 text-on-surface focus:ring-indigo-500"/>
+            </div>
+          </div>
+
           <div>
             <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Case Type</label>
             <div class="flex items-center gap-0.5 bg-surface-container-high p-0.5 rounded-full border border-outline-variant font-mono text-[10px] w-fit">
@@ -2574,7 +2597,7 @@
   </div>
 
   <script src="/static/ca-portal.js?v=42"></script>
-  <script src="/static/active-sessions.js?v=24"></script>
+  <script src="/static/active-sessions.js?v=25"></script>
 
   <!-- HIGH RESOLUTION DOCUMENT INSPECTION LIGHTBOX MODAL WITH ZOOM & 3D FLIP -->
   <div id="docZoomModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
