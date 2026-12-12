@@ -500,6 +500,135 @@
     });
   }
 
+  const _pwaIncomeCache = {};
+
+  function _escPwaHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  function _renderPwaIncomeBannerAndAutofill(incomeStatus, caseEntry) {
+    const card = document.getElementById("pwaCaIncomeSummaryCard");
+    if (!card) return;
+    if (!incomeStatus || typeof incomeStatus !== "object" || !incomeStatus.applicants) {
+      card.classList.add("hidden");
+      card.innerHTML = "";
+      return;
+    }
+
+    const n = Math.max(1, Math.min(5, Number(incomeStatus.applicant_count) || 1));
+    const slotNames = {
+      1: (caseEntry && caseEntry.applicant) || "Applicant 1",
+      2: (caseEntry && caseEntry.co_applicant_name) || "Co-Applicant 1",
+      3: (caseEntry && caseEntry.applicant_3_name) || "Co-Applicant 2",
+      4: (caseEntry && caseEntry.applicant_4_name) || "Co-Applicant 3",
+      5: (caseEntry && caseEntry.applicant_5_name) || "Co-Applicant 4",
+    };
+
+    const rowsHtml = [];
+    for (let i = 1; i <= n; i++) {
+      const a = incomeStatus.applicants[String(i)];
+      if (!a) continue;
+      const lbl = i === 1 ? "Applicant 1" : `Co-Applicant ${i - 1}`;
+      const nm = slotNames[i] && slotNames[i] !== lbl ? ` (${_escPwaHtml(slotNames[i])})` : "";
+      let pill = "";
+      let addrLine = "";
+      if (!a.has_income) {
+        pill = `<span style="background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;" class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold">○ Non-Earning (No Office Visit)</span>`;
+      } else if (a.work_mode === "WFH") {
+        pill = `<span style="background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;" class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold">✅ Earning • 🏠 Work From Home</span>`;
+      } else {
+        pill = `<span style="background:#ecfdf5;color:#047857;border:1px solid #6ee7b7;" class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold">✅ Earning • 🏢 Office Visit</span>`;
+        if (a.office_address) {
+          addrLine = `<div class="text-[11px] text-slate-700 mt-1 pl-1"><b>Office Address:</b> ${_escPwaHtml(a.office_address)}</div>`;
+        }
+      }
+      rowsHtml.push(
+        `<div class="p-2 rounded-lg bg-white border border-emerald-200">` +
+        `<div class="flex items-center justify-between gap-2 flex-wrap">` +
+        `<span class="font-mono text-[11px] font-bold text-slate-900">${lbl}${nm}</span>` +
+        pill +
+        `</div>` +
+        addrLine +
+        `</div>`
+      );
+    }
+
+    if (!rowsHtml.length) {
+      card.classList.add("hidden");
+      return;
+    }
+
+    card.innerHTML =
+      `<div class="flex items-center justify-between gap-2">` +
+      `<div class="flex items-center gap-1.5 font-headline font-bold text-xs text-emerald-950">` +
+      `<span class="material-symbols-outlined text-[16px] text-emerald-700">payments</span>` +
+      `<span>CA Office — Applicant Income &amp; Workplace Instructions</span>` +
+      `</div>` +
+      `<span class="font-mono text-[9px] px-1.5 py-0.5 rounded bg-white text-emerald-800 border border-emerald-300 font-bold">Auto-Filled</span>` +
+      `</div>` +
+      `<div class="space-y-1.5">${rowsHtml.join("")}</div>`;
+    card.classList.remove("hidden");
+
+    // Auto-fill WFH & Office Address fields for Applicant 1 and Co-Applicant 1
+    const a1 = incomeStatus.applicants["1"];
+    if (a1) {
+      const wfh1 = document.getElementById("formWorkFromHome");
+      if (wfh1) wfh1.value = !a1.has_income ? "NA" : a1.work_mode === "WFH" ? "Yes" : "No";
+      const addr1 = document.getElementById("formOfficeAddress");
+      if (addr1 && a1.has_income && a1.work_mode === "OFFICE" && a1.office_address && !addr1.value.trim()) {
+        addr1.value = a1.office_address;
+      }
+    }
+    const a2 = incomeStatus.applicants["2"];
+    if (a2) {
+      const wfh2 = document.getElementById("formCoWorkFromHome");
+      if (wfh2) wfh2.value = !a2.has_income ? "NA" : a2.work_mode === "WFH" ? "Yes" : "No";
+      const addr2 = document.getElementById("formCoOfficeAddress");
+      if (addr2 && a2.has_income && a2.work_mode === "OFFICE" && a2.office_address && !addr2.value.trim()) {
+        addr2.value = a2.office_address;
+      }
+    }
+  }
+
+  function syncCaEnteredIncomeInPwa() {
+    try {
+      const sel = document.getElementById("pwaCaseSelector");
+      const key = sel ? sel.value : null;
+      const c = key && typeof caseRegistryPwa !== "undefined" && caseRegistryPwa ? caseRegistryPwa[key] : null;
+      if (!c || !c.id) {
+        _renderPwaIncomeBannerAndAutofill(null, null);
+        return;
+      }
+      const cacheKey = String(c.id);
+      if (Object.prototype.hasOwnProperty.call(_pwaIncomeCache, cacheKey)) {
+        _renderPwaIncomeBannerAndAutofill(_pwaIncomeCache[cacheKey], c);
+        return;
+      }
+      fetch(`/api/v1/cases/public/${encodeURIComponent(c.id)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          let inc = null;
+          if (data && data.field_form_data) {
+            const ff = typeof data.field_form_data === "string" ? JSON.parse(data.field_form_data || "{}") : data.field_form_data;
+            if (ff && ff.income_status && typeof ff.income_status === "object") {
+              inc = ff.income_status;
+            }
+          }
+          _pwaIncomeCache[cacheKey] = inc;
+          // Only render if this case is still the selected one
+          const curKey = sel ? sel.value : null;
+          const curC = curKey && typeof caseRegistryPwa !== "undefined" && caseRegistryPwa ? caseRegistryPwa[curKey] : null;
+          if (curC && String(curC.id) === cacheKey) {
+            _renderPwaIncomeBannerAndAutofill(inc, curC);
+          }
+        })
+        .catch(() => {});
+    } catch (_) {}
+  }
+
   function syncCaEnteredOccupationInPwa() {
     try {
       const sel = document.getElementById("pwaCaseSelector");
@@ -521,6 +650,7 @@
         }
       }
     } catch (_) {}
+    syncCaEnteredIncomeInPwa();
   }
 
   function _syncAllChips() {

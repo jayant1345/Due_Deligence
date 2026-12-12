@@ -4648,6 +4648,413 @@
   }
   installCaseOccPostHooks();
 
+  // ───────────────────────────────────────────────────────────────────────────
+  // APPLICANT-WISE INCOME / EARNING CHECKBOX + OFFICE VISIT / WFH
+  // Placed at the end of Case Creation & in Edit Case Details -> Visible in Mobile PWA
+  // Additive only — zero edits to ca-portal.js or agent-pwa.js.
+  // ───────────────────────────────────────────────────────────────────────────
+  const _incActiveCount = { tabNcInc: 1, ecInc: 1 };
+
+  function _renderIncomeCheckHtml(prefix) {
+    const rowsHtml = [1, 2, 3, 4, 5]
+      .map((slot) => {
+        const hiddenStyle = slot > 1 ? ' style="display:none;"' : "";
+        return `
+          <div id="${prefix}_slot_${slot}" class="p-2.5 border-b border-emerald-200/80 last:border-b-0 space-y-2 bg-white"${hiddenStyle}>
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input type="checkbox" id="${prefix}_has_${slot}" onchange="onCaIncomeToggleChanged('${prefix}', ${slot})" class="w-4 h-4 rounded border-emerald-500 text-emerald-700 focus:ring-emerald-500 cursor-pointer"/>
+                <span class="font-mono text-[11px] font-extrabold text-slate-900">${_applicantSlotLabel(slot)}</span>
+                <span id="${prefix}_name_${slot}" class="text-[10px] text-slate-500 font-semibold"></span>
+              </label>
+              <span id="${prefix}_badge_${slot}" style="background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;" class="px-2 py-0.5 rounded-full font-mono text-[9px] font-bold">Non-Earning / No Income</span>
+            </div>
+
+            <div id="${prefix}_details_${slot}" style="display:none;" class="pl-6 space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <label id="${prefix}_mode_lbl_${slot}_OFFICE" style="background:#047857;color:#ffffff;border:1px solid #065f46;" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-[10px] font-bold cursor-pointer select-none">
+                  <input type="radio" name="${prefix}_mode_${slot}" value="OFFICE" checked onchange="onCaIncomeModeChanged('${prefix}', ${slot})" class="w-3 h-3 cursor-pointer"/>
+                  <span>🏢 Office Visit</span>
+                </label>
+                <label id="${prefix}_mode_lbl_${slot}_WFH" style="background:#ffffff;color:#334155;border:1px solid #cbd5e1;" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-[10px] font-bold cursor-pointer select-none">
+                  <input type="radio" name="${prefix}_mode_${slot}" value="WFH" onchange="onCaIncomeModeChanged('${prefix}', ${slot})" class="w-3 h-3 cursor-pointer"/>
+                  <span>🏠 Work From Home (WFH)</span>
+                </label>
+              </div>
+              <div id="${prefix}_addr_wrap_${slot}">
+                <label class="block font-mono text-[9px] font-bold text-slate-600 uppercase mb-0.5">Office / Workplace Address (Auto-synced to PWA)</label>
+                <input id="${prefix}_addr_${slot}" type="text" autocomplete="off" placeholder="Enter office / shop / workplace address (if different from above)..." class="w-full text-xs font-semibold bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 focus:ring-2 focus:ring-emerald-500"/>
+              </div>
+            </div>
+          </div>`;
+      })
+      .join("");
+
+    return `
+      <div class="rounded-xl border border-emerald-300 overflow-hidden bg-white shadow-2xs" data-inc-root="${prefix}">
+        <div class="px-3 py-2 flex items-center justify-between gap-2 border-b border-emerald-200" style="background:#d1fae5;">
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[16px] text-emerald-900">payments</span>
+            <span class="font-headline font-extrabold text-xs text-emerald-950 uppercase tracking-wide">Income / Earning Checkbox (Office or WFH)</span>
+          </div>
+          <span class="font-mono text-[9px] px-2 py-0.5 rounded-full font-bold bg-white text-emerald-900 border border-emerald-300">Visible in PWA</span>
+        </div>
+        <div>${rowsHtml}</div>
+      </div>`;
+  }
+
+  function _syncIncomeRowUi(prefix, slot) {
+    const chk = document.getElementById(`${prefix}_has_${slot}`);
+    const det = document.getElementById(`${prefix}_details_${slot}`);
+    const badge = document.getElementById(`${prefix}_badge_${slot}`);
+    const addrWrap = document.getElementById(`${prefix}_addr_wrap_${slot}`);
+    const hasInc = Boolean(chk && chk.checked);
+    const selModeEl = document.querySelector(`input[name="${prefix}_mode_${slot}"]:checked`);
+    const mode = selModeEl ? selModeEl.value : "OFFICE";
+
+    if (det) det.style.display = hasInc ? "block" : "none";
+    if (addrWrap) addrWrap.style.display = hasInc && mode === "OFFICE" ? "block" : "none";
+
+    ["OFFICE", "WFH"].forEach((m) => {
+      const lbl = document.getElementById(`${prefix}_mode_lbl_${slot}_${m}`);
+      if (!lbl) return;
+      const active = mode === m;
+      lbl.style.background = active ? "#047857" : "#ffffff";
+      lbl.style.color = active ? "#ffffff" : "#334155";
+      lbl.style.borderColor = active ? "#065f46" : "#cbd5e1";
+    });
+
+    if (badge) {
+      if (!hasInc) {
+        badge.textContent = "Non-Earning / No Income";
+        badge.style.background = "#f1f5f9";
+        badge.style.color = "#64748b";
+        badge.style.borderColor = "#cbd5e1";
+      } else if (mode === "WFH") {
+        badge.textContent = "✓ Earning • Work From Home";
+        badge.style.background = "#eff6ff";
+        badge.style.color = "#1d4ed8";
+        badge.style.borderColor = "#93c5fd";
+      } else {
+        badge.textContent = "✓ Earning • Office Visit";
+        badge.style.background = "#ecfdf5";
+        badge.style.color = "#047857";
+        badge.style.borderColor = "#6ee7b7";
+      }
+    }
+
+    // Convenience: if slot 1 or 2 has office address typed above in the main intake/edit box, pre-fill when empty
+    if (hasInc && mode === "OFFICE") {
+      const addrInp = document.getElementById(`${prefix}_addr_${slot}`);
+      if (addrInp && !addrInp.value.trim()) {
+        const srcId =
+          prefix === "tabNcInc"
+            ? slot === 1 ? "tabNcOfficeAddress" : slot === 2 ? "tabNcCoApplicantOfficeAddress" : null
+            : slot === 1 ? "ecOfficeAddress" : slot === 2 ? "ecCoApplicantOfficeAddress" : null;
+        const srcEl = srcId ? document.getElementById(srcId) : null;
+        if (srcEl && srcEl.value.trim()) {
+          addrInp.value = srcEl.value.trim();
+        }
+      }
+    }
+  }
+
+  function onCaIncomeToggleChanged(prefix, slot) {
+    _syncIncomeRowUi(prefix, slot);
+  }
+
+  function onCaIncomeModeChanged(prefix, slot) {
+    _syncIncomeRowUi(prefix, slot);
+  }
+
+  function _setIncomeApplicantCount(prefix, count, caseObj) {
+    const n = Math.max(1, Math.min(5, Number(count) || 1));
+    _incActiveCount[prefix] = n;
+    const names = _getApplicantNamesForPrefix(prefix === "tabNcInc" ? "tabNcDocChk" : "ecDocChk", caseObj);
+    for (let i = 1; i <= 5; i++) {
+      const row = document.getElementById(`${prefix}_slot_${i}`);
+      if (row) row.style.display = i <= n ? "" : "none";
+      const nmEl = document.getElementById(`${prefix}_name_${i}`);
+      if (nmEl) nmEl.textContent = names[i] ? `— ${names[i]}` : "";
+      _syncIncomeRowUi(prefix, i);
+    }
+  }
+
+  function _readIncomeFromDom(prefix) {
+    const n = _incActiveCount[prefix] || 1;
+    const applicants = {};
+    let anyEarning = false;
+    for (let i = 1; i <= n; i++) {
+      const chk = document.getElementById(`${prefix}_has_${i}`);
+      const hasInc = Boolean(chk && chk.checked);
+      const modeEl = document.querySelector(`input[name="${prefix}_mode_${i}"]:checked`);
+      const workMode = hasInc ? (modeEl ? modeEl.value : "OFFICE") : "NONE";
+      const addrEl = document.getElementById(`${prefix}_addr_${i}`);
+      const officeAddress = hasInc && workMode === "OFFICE" && addrEl ? addrEl.value.trim() : "";
+      if (hasInc) anyEarning = true;
+      applicants[String(i)] = {
+        has_income: hasInc,
+        work_mode: workMode,
+        office_address: officeAddress,
+      };
+    }
+    return { applicant_count: n, applicants, anyEarning };
+  }
+
+  function _writeIncomeToDom(prefix, c, count) {
+    const n = Math.max(1, Math.min(5, Number(count) || _inferApplicantCountFromCase(c) || 1));
+    let ff = {};
+    if (c && c.field_form_data) {
+      try {
+        ff = typeof c.field_form_data === "string" ? JSON.parse(c.field_form_data || "{}") : (c.field_form_data || {});
+      } catch (_) {
+        ff = {};
+      }
+    }
+    const inc = ff && typeof ff.income_status === "object" && ff.income_status && ff.income_status.applicants
+      ? ff.income_status.applicants
+      : null;
+
+    for (let i = 1; i <= 5; i++) {
+      const saved = inc && inc[String(i)] ? inc[String(i)] : null;
+      const chk = document.getElementById(`${prefix}_has_${i}`);
+      const addrEl = document.getElementById(`${prefix}_addr_${i}`);
+      if (chk) chk.checked = Boolean(saved && saved.has_income);
+      const targetMode = saved && saved.work_mode === "WFH" ? "WFH" : "OFFICE";
+      document.querySelectorAll(`input[name="${prefix}_mode_${i}"]`).forEach((r) => {
+        r.checked = r.value === targetMode;
+      });
+      if (addrEl) addrEl.value = (saved && saved.office_address) || "";
+      _syncIncomeRowUi(prefix, i);
+    }
+    _setIncomeApplicantCount(prefix, n, c);
+  }
+
+  function _resetIncomeDom(prefix) {
+    for (let i = 1; i <= 5; i++) {
+      const chk = document.getElementById(`${prefix}_has_${i}`);
+      if (chk) chk.checked = false;
+      document.querySelectorAll(`input[name="${prefix}_mode_${i}"]`).forEach((r) => {
+        r.checked = r.value === "OFFICE";
+      });
+      const addrEl = document.getElementById(`${prefix}_addr_${i}`);
+      if (addrEl) addrEl.value = "";
+      _syncIncomeRowUi(prefix, i);
+    }
+    _setIncomeApplicantCount(prefix, 1);
+  }
+
+  function _buildIncomeReportFieldsPatch(snap, caseObj, prefix) {
+    if (!snap || !snap.applicants) return null;
+    const patch = {
+      income_status: {
+        applicant_count: snap.applicant_count,
+        applicants: snap.applicants,
+      },
+    };
+    const names = _getApplicantNamesForPrefix(prefix === "tabNcInc" ? "tabNcDocChk" : "ecDocChk", caseObj);
+
+    const a1 = snap.applicants["1"];
+    if (a1) {
+      const wfh1 = !a1.has_income ? "NA" : a1.work_mode === "WFH" ? "Yes" : "No";
+      const off1 = { work_from_home: wfh1 };
+      if (a1.has_income && a1.work_mode === "OFFICE" && a1.office_address) {
+        off1.address = a1.office_address;
+      }
+      patch.office_details = off1;
+    }
+
+    if (snap.applicant_count >= 2 && snap.applicants["2"]) {
+      const a2 = snap.applicants["2"];
+      const wfh2 = !a2.has_income ? "NA" : a2.work_mode === "WFH" ? "Yes" : "No";
+      const off2 = { work_from_home: wfh2 };
+      if (a2.has_income && a2.work_mode === "OFFICE" && a2.office_address) {
+        off2.address = a2.office_address;
+      }
+      patch.office_details_co = off2;
+    }
+
+    if (snap.applicant_count >= 3) {
+      let existingExtras = [];
+      try {
+        let ff = caseObj && caseObj.field_form_data;
+        if (typeof ff === "string") ff = JSON.parse(ff || "{}");
+        if (ff && Array.isArray(ff.extra_co_applicants)) {
+          existingExtras = JSON.parse(JSON.stringify(ff.extra_co_applicants));
+        }
+      } catch (_) {}
+
+      const mergedExtras = [];
+      for (let s = 3; s <= snap.applicant_count; s++) {
+        const as = snap.applicants[String(s)] || { has_income: false, work_mode: "NONE", office_address: "" };
+        const prev = existingExtras.find((x) => x && Number(x.slot) === s) || {};
+        const prevOff = prev.office_details && typeof prev.office_details === "object" ? prev.office_details : {};
+        const nextOff = Object.assign({}, prevOff, {
+          work_from_home: !as.has_income ? "NA" : as.work_mode === "WFH" ? "Yes" : "No",
+        });
+        if (as.has_income && as.work_mode === "OFFICE" && as.office_address) {
+          nextOff.address = as.office_address;
+        }
+        const phoneId = prefix === "tabNcInc" ? `tabNcSlot${s}Phone` : `ecSlot${s}Phone`;
+        const phoneEl = document.getElementById(phoneId);
+        const slotPhone = (phoneEl && phoneEl.value.trim()) || prev.contact_number || (caseObj && caseObj[`applicant_${s}_phone`]) || "";
+        const slotName = names[s] || prev.name || (caseObj && caseObj[`applicant_${s}_name`]) || `Applicant ${s}`;
+        mergedExtras.push(
+          Object.assign({}, prev, {
+            slot: s,
+            name: slotName,
+            contact_number: slotPhone,
+            has_income: Boolean(as.has_income),
+            earning: as.has_income ? "Yes" : "No",
+            office_details: nextOff,
+          })
+        );
+      }
+      if (mergedExtras.length > 0) {
+        patch.extra_co_applicants = mergedExtras;
+      }
+    }
+
+    return patch;
+  }
+
+  function _mountIncomeCheckContainers() {
+    const tabC = document.getElementById("tabNcIncomeCheckContainer");
+    if (tabC && !tabC.querySelector("[data-inc-root='tabNcInc']")) {
+      tabC.innerHTML = _renderIncomeCheckHtml("tabNcInc");
+      _setIncomeApplicantCount("tabNcInc", _incActiveCount.tabNcInc || 1);
+      ["tabNcApplicantName", "tabNcCoApplicantName", "tabNcSlot3Name", "tabNcSlot4Name", "tabNcSlot5Name"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el && !el._incNameBound) {
+          el.addEventListener("input", () => _setIncomeApplicantCount("tabNcInc", _incActiveCount.tabNcInc || 1));
+          el._incNameBound = true;
+        }
+      });
+    }
+    const ecC = document.getElementById("ecIncomeCheckContainer");
+    if (ecC && !ecC.querySelector("[data-inc-root='ecInc']")) {
+      ecC.innerHTML = _renderIncomeCheckHtml("ecInc");
+      _setIncomeApplicantCount("ecInc", _incActiveCount.ecInc || 1);
+      ["ecApplicantName", "ecCoApplicantName", "ecSlot3Name", "ecSlot4Name", "ecSlot5Name"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el && !el._incNameBound) {
+          el.addEventListener("input", () => _setIncomeApplicantCount("ecInc", _incActiveCount.ecInc || 1));
+          el._incNameBound = true;
+        }
+      });
+    }
+  }
+
+  function installCaseIncomeHooks() {
+    _mountIncomeCheckContainers();
+
+    if (typeof window.setTabNcApplicantMode === "function" && !window.setTabNcApplicantMode._incomeEnhanced) {
+      const orig = window.setTabNcApplicantMode;
+      const wrapped = function (count) {
+        const r = orig.apply(this, arguments);
+        try {
+          _mountIncomeCheckContainers();
+          _setIncomeApplicantCount("tabNcInc", count);
+        } catch (_) {}
+        return r;
+      };
+      wrapped._incomeEnhanced = true;
+      window.setTabNcApplicantMode = wrapped;
+    }
+
+    if (typeof window.setEcApplicantMode === "function" && !window.setEcApplicantMode._incomeEnhanced) {
+      const orig = window.setEcApplicantMode;
+      const wrapped = function (count) {
+        const r = orig.apply(this, arguments);
+        try {
+          _mountIncomeCheckContainers();
+          _setIncomeApplicantCount("ecInc", count);
+        } catch (_) {}
+        return r;
+      };
+      wrapped._incomeEnhanced = true;
+      window.setEcApplicantMode = wrapped;
+    }
+
+    if (typeof window.executeNewCaseCreationAndAiScan === "function" && !window.executeNewCaseCreationAndAiScan._incomeEnhanced) {
+      const origCreate = window.executeNewCaseCreationAndAiScan;
+      const wrappedCreate = async function () {
+        const prevActiveId = typeof activeCaseId !== "undefined" ? activeCaseId : null;
+        const snap = _readIncomeFromDom("tabNcInc");
+        const result = await origCreate.apply(this, arguments);
+        try {
+          const newId = typeof activeCaseId !== "undefined" ? activeCaseId : null;
+          if (newId && newId !== prevActiveId) {
+            const cObj = typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[newId] : null;
+            const patchObj = _buildIncomeReportFieldsPatch(snap, cObj, "tabNcInc");
+            if (patchObj) {
+              await _saveOccPostToServer(newId, patchObj);
+            }
+            _resetIncomeDom("tabNcInc");
+          }
+        } catch (err) {
+          console.warn("Saving new case income_status warning:", err);
+        }
+        return result;
+      };
+      wrappedCreate._incomeEnhanced = true;
+      window.executeNewCaseCreationAndAiScan = wrappedCreate;
+    }
+
+    if (typeof window.openEditCaseModal === "function" && !window.openEditCaseModal._incomeEnhanced) {
+      const origOpen = window.openEditCaseModal;
+      const wrappedOpen = async function (caseId) {
+        const r = await origOpen.apply(this, arguments);
+        try {
+          _mountIncomeCheckContainers();
+          let c = caseId && typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[caseId] : null;
+          if ((!c || !c.field_form_data) && caseId) {
+            try {
+              const resp = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}`, { headers: _getAuthHeaders() });
+              if (resp.ok) {
+                const fresh = await resp.json();
+                if (fresh && fresh.field_form_data && c) c.field_form_data = fresh.field_form_data;
+                if (!c) c = fresh;
+              }
+            } catch (_) {}
+          }
+          _writeIncomeToDom("ecInc", c, _inferApplicantCountFromCase(c));
+        } catch (err) {
+          console.warn("Populating Edit Case income_status warning:", err);
+        }
+        return r;
+      };
+      wrappedOpen._incomeEnhanced = true;
+      window.openEditCaseModal = wrappedOpen;
+    }
+
+    if (typeof window.handleSaveCaseEdit === "function" && !window.handleSaveCaseEdit._incomeEnhanced) {
+      const origSave = window.handleSaveCaseEdit;
+      const wrappedSave = async function (e) {
+        if (e) e.preventDefault();
+        const cId = document.getElementById("ecCaseId") ? document.getElementById("ecCaseId").value : "";
+        const snap = _readIncomeFromDom("ecInc");
+        try {
+          if (cId) {
+            const cObj = typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[cId] : null;
+            const patchObj = _buildIncomeReportFieldsPatch(snap, cObj, "ecInc");
+            if (patchObj) {
+              await _saveOccPostToServer(cId, patchObj);
+            }
+          }
+        } catch (err) {
+          console.warn("Saving Edit Case income_status warning:", err);
+        }
+        return await origSave.apply(this, arguments);
+      };
+      wrappedSave._incomeEnhanced = true;
+      window.handleSaveCaseEdit = wrappedSave;
+    }
+  }
+  installCaseIncomeHooks();
+
+  window.onCaIncomeToggleChanged = onCaIncomeToggleChanged;
+  window.onCaIncomeModeChanged = onCaIncomeModeChanged;
   window.onCaOccRadioChanged = onCaOccRadioChanged;
   window.filterRreSections = filterRreSections;
   window.filterRreFieldsBySearch = filterRreFieldsBySearch;
@@ -4680,6 +5087,7 @@
     installCaseAgingHooks();
     installCaseDocChecklistHooks();
     installCaseOccPostHooks();
+    installCaseIncomeHooks();
     installReportReviewStageHook();
     _updateScrutinyAgingPill();
     _updateScrutinyDocChecklistPill();
