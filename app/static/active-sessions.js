@@ -3069,59 +3069,91 @@
   }
 
   // ───────────────────────────────────────────────────────────────────────────
-  // CASE DOCUMENT CHECKLIST (New Case Creation + Edit Case + Case-Wise Status)
+  // APPLICANT-WISE DOCUMENT CHECKLIST (4 Major Checkboxes per Applicant/Co-Applicant)
   // Additive only — zero edits to ca-portal.js or agent-pwa.js.
   // Stored cleanly under field_form_data.document_checklist via /report-fields.
   // ───────────────────────────────────────────────────────────────────────────
-  const DOC_CHECKLIST_SECTIONS = [
-    {
-      key: "kyc_complete",
-      shortLabel: "KYC",
-      title: "KYC",
-      items: ["kyc_pan", "kyc_aadhaar", "kyc_itr_26_27", "kyc_itr_25_26", "kyc_itr_24_25", "kyc_bank_stmt_1m"],
-    },
-    {
-      key: "residence_complete",
-      shortLabel: "Res",
-      title: "RESIDENCE",
-      items: ["residence_bill_rent"],
-    },
-    {
-      key: "office_complete",
-      shortLabel: "Off",
-      title: "OFFICE",
-      items: ["office_payslip_1m", "office_gst_udyam", "office_bill_rent"],
-    },
-    {
-      key: "bank_side_complete",
-      shortLabel: "Bank",
-      title: "BANK SIDE",
-      items: ["bank_app_form_mobile"],
-    },
+  const DOC_MAJOR_FIELDS = [
+    { key: "kyc", label: "KYC", shortLabel: "KYC", tip: "PAN Card, Aadhaar Card, ITR/Form 16 (26-27/25-26/24-25), 1M Bank Statement" },
+    { key: "residence", label: "Residence", shortLabel: "Res", tip: "Residence Electricity Bill / Rent Agreement" },
+    { key: "office", label: "Office", shortLabel: "Off", tip: "Payslip (1M), GST Registration / Udyam, Office Electricity Bill / Rent Agreement" },
+    { key: "bank_side", label: "Bank Side", shortLabel: "Bank", tip: "Bank Application Form, Mobile No." },
   ];
 
-  const DOC_CHECKLIST_ALL_KEYS = [
-    "kyc_complete",
-    "kyc_pan",
-    "kyc_aadhaar",
-    "kyc_itr_26_27",
-    "kyc_itr_25_26",
-    "kyc_itr_24_25",
-    "kyc_bank_stmt_1m",
-    "residence_complete",
-    "residence_bill_rent",
-    "office_complete",
-    "office_payslip_1m",
-    "office_gst_udyam",
-    "office_bill_rent",
-    "bank_side_complete",
-    "bank_app_form_mobile",
-  ];
+  const _docChecklistActiveCount = { tabNcDocChk: 1, ecDocChk: 1 };
 
-  function _emptyDocChecklist() {
-    const o = {};
-    DOC_CHECKLIST_ALL_KEYS.forEach((k) => { o[k] = false; });
-    return o;
+  function _emptySlotDocChecklist() {
+    return { kyc: false, residence: false, office: false, bank_side: false };
+  }
+
+  function _emptyDocChecklist(count) {
+    const n = Math.max(1, Math.min(5, Number(count) || 1));
+    const applicants = {};
+    for (let i = 1; i <= 5; i++) {
+      applicants[String(i)] = _emptySlotDocChecklist();
+    }
+    return { version: 2, applicant_count: n, applicants };
+  }
+
+  function _inferApplicantCountFromCase(c) {
+    if (!c) return 1;
+    try {
+      if (typeof window.getApplicantCountForCase === "function") {
+        return Math.max(1, Math.min(5, Number(window.getApplicantCountForCase(c)) || 1));
+      }
+    } catch (_) {}
+    let n = 1;
+    if (c.co_applicant_name && String(c.co_applicant_name).trim()) n = 2;
+    if (c.applicant_3_name && String(c.applicant_3_name).trim()) n = 3;
+    if (c.applicant_4_name && String(c.applicant_4_name).trim()) n = 4;
+    if (c.applicant_5_name && String(c.applicant_5_name).trim()) n = 5;
+    return n;
+  }
+
+  function _applicantSlotLabel(slotIdx) {
+    if (slotIdx === 1) return "Applicant 1";
+    return `Co-Applicant ${slotIdx - 1} (App ${slotIdx})`;
+  }
+
+  function _applicantSlotShortTag(slotIdx) {
+    return slotIdx === 1 ? "A1" : `C${slotIdx - 1}`;
+  }
+
+  function _getApplicantNamesForPrefix(prefix, c) {
+    const names = {};
+    if (prefix === "tabNcDocChk") {
+      const ids = {
+        1: "tabNcApplicantName",
+        2: "tabNcCoApplicantName",
+        3: "tabNcSlot3Name",
+        4: "tabNcSlot4Name",
+        5: "tabNcSlot5Name",
+      };
+      for (let i = 1; i <= 5; i++) {
+        const el = document.getElementById(ids[i]);
+        names[i] = el ? el.value.trim() : "";
+      }
+    } else if (prefix === "ecDocChk") {
+      const ids = {
+        1: "ecApplicantName",
+        2: "ecCoApplicantName",
+        3: "ecSlot3Name",
+        4: "ecSlot4Name",
+        5: "ecSlot5Name",
+      };
+      for (let i = 1; i <= 5; i++) {
+        const el = document.getElementById(ids[i]);
+        names[i] = el ? el.value.trim() : "";
+      }
+    }
+    if (c) {
+      if (!names[1] && c.applicant_name && c.applicant_name !== "Pending AI Identification") names[1] = String(c.applicant_name).trim();
+      if (!names[2] && c.co_applicant_name) names[2] = String(c.co_applicant_name).trim();
+      if (!names[3] && c.applicant_3_name) names[3] = String(c.applicant_3_name).trim();
+      if (!names[4] && c.applicant_4_name) names[4] = String(c.applicant_4_name).trim();
+      if (!names[5] && c.applicant_5_name) names[5] = String(c.applicant_5_name).trim();
+    }
+    return names;
   }
 
   function _parseDocChecklistFromCase(c) {
@@ -3129,51 +3161,109 @@
     try {
       let ff = c.field_form_data;
       if (typeof ff === "string") ff = JSON.parse(ff || "{}");
-      if (ff && typeof ff === "object" && ff.document_checklist && typeof ff.document_checklist === "object") {
-        const out = _emptyDocChecklist();
-        DOC_CHECKLIST_ALL_KEYS.forEach((k) => {
-          out[k] = Boolean(ff.document_checklist[k]);
-        });
+      const raw = ff && typeof ff === "object" ? ff.document_checklist : null;
+      if (!raw || typeof raw !== "object") return null;
+
+      const caseCount = _inferApplicantCountFromCase(c);
+      const out = _emptyDocChecklist(Math.max(caseCount, Number(raw.applicant_count) || 1));
+
+      if (raw.applicants && typeof raw.applicants === "object") {
+        for (let i = 1; i <= 5; i++) {
+          const s = raw.applicants[String(i)];
+          if (s && typeof s === "object") {
+            out.applicants[String(i)] = {
+              kyc: Boolean(s.kyc),
+              residence: Boolean(s.residence),
+              office: Boolean(s.office),
+              bank_side: Boolean(s.bank_side),
+            };
+          }
+        }
         return out;
       }
-    } catch (_) {}
-    return null;
+
+      // Backward compatibility for earlier flat single-applicant format
+      out.applicants["1"] = {
+        kyc: Boolean(raw.kyc_complete || (raw.kyc_pan && raw.kyc_aadhaar)),
+        residence: Boolean(raw.residence_complete || raw.residence_bill_rent),
+        office: Boolean(raw.office_complete || raw.office_payslip_1m || raw.office_gst_udyam || raw.office_bill_rent),
+        bank_side: Boolean(raw.bank_side_complete || raw.bank_app_form_mobile),
+      };
+      return out;
+    } catch (_) {
+      return null;
+    }
   }
 
-  function _docChecklistSummary(cl) {
-    const data = cl || _emptyDocChecklist();
-    const sections = DOC_CHECKLIST_SECTIONS.map((sec) => {
-      const done = Boolean(data[sec.key]) || (sec.items.length > 0 && sec.items.every((ik) => Boolean(data[ik])));
-      const partial = !done && sec.items.some((ik) => Boolean(data[ik]));
-      return { key: sec.key, shortLabel: sec.shortLabel, title: sec.title, done, partial };
-    });
-    const doneSections = sections.filter((s) => s.done).length;
-    const itemKeys = DOC_CHECKLIST_ALL_KEYS.filter((k) => !k.endsWith("_complete"));
-    const checkedItems = itemKeys.filter((k) => Boolean(data[k])).length;
-    const anyChecked = doneSections > 0 || checkedItems > 0;
-    return { sections, doneSections, totalSections: sections.length, checkedItems, totalItems: itemKeys.length, anyChecked };
+  function _docChecklistSummary(cl, activeCount) {
+    const n = Math.max(1, Math.min(5, Number(activeCount) || (cl && cl.applicant_count) || 1));
+    const data = cl || _emptyDocChecklist(n);
+    const rows = [];
+    let totalChecked = 0;
+    let completeApplicants = 0;
+    for (let i = 1; i <= n; i++) {
+      const slot = (data.applicants && data.applicants[String(i)]) || _emptySlotDocChecklist();
+      const kyc = Boolean(slot.kyc);
+      const residence = Boolean(slot.residence);
+      const office = Boolean(slot.office);
+      const bank_side = Boolean(slot.bank_side);
+      const cnt = (kyc ? 1 : 0) + (residence ? 1 : 0) + (office ? 1 : 0) + (bank_side ? 1 : 0);
+      totalChecked += cnt;
+      if (cnt === 4) completeApplicants++;
+      rows.push({
+        slot: i,
+        tag: _applicantSlotShortTag(i),
+        label: _applicantSlotLabel(i),
+        kyc,
+        residence,
+        office,
+        bank_side,
+        doneCount: cnt,
+        allDone: cnt === 4,
+      });
+    }
+    const totalBoxes = n * 4;
+    return {
+      applicantCount: n,
+      rows,
+      totalChecked,
+      totalBoxes,
+      completeApplicants,
+      allComplete: completeApplicants === n && n > 0,
+      anyChecked: totalChecked > 0,
+    };
   }
 
   function _renderDocChecklistHtml(prefix) {
-    const chk = (key, label) =>
-      `<label class="inline-flex items-center gap-1.5 cursor-pointer select-none">` +
-      `<input type="checkbox" id="${prefix}_${key}" data-dc-prefix="${prefix}" data-dc-key="${key}" onchange="onDocChecklistInputChanged('${prefix}','${key}')" class="w-3.5 h-3.5 rounded border-slate-400 text-emerald-700 focus:ring-emerald-500 cursor-pointer"/>` +
-      (label ? `<span class="font-mono text-[10px] font-bold text-on-surface">${label}</span>` : "") +
-      `</label>`;
-
-    const secHeader = (secKey, secTitle) =>
-      `<label class="inline-flex items-center gap-1.5 cursor-pointer select-none" title="Tick to mark ${secTitle} documents complete">` +
-      `<input type="checkbox" id="${prefix}_${secKey}" data-dc-prefix="${prefix}" data-dc-section="${secKey}" onchange="onDocChecklistSectionChanged('${prefix}','${secKey}')" class="w-3.5 h-3.5 rounded border-blue-500 text-blue-700 focus:ring-blue-500 cursor-pointer"/>` +
-      `<span class="font-mono text-[10px] font-extrabold text-slate-900 tracking-wide">${secTitle}</span>` +
-      `</label>`;
+    const rowsHtml = [1, 2, 3, 4, 5]
+      .map((slot) => {
+        const hiddenStyle = slot > 1 ? ' style="display:none;"' : "";
+        const cells = DOC_MAJOR_FIELDS.map(
+          (f) =>
+            `<td class="px-2 py-2 text-center border-l border-slate-200">` +
+            `<label class="inline-flex items-center justify-center p-1 rounded hover:bg-emerald-50 cursor-pointer" title="${_applicantSlotLabel(slot)} — ${f.label}: ${f.tip}">` +
+            `<input type="checkbox" id="${prefix}_${slot}_${f.key}" data-dc-prefix="${prefix}" data-dc-slot="${slot}" data-dc-field="${f.key}" onchange="onDocChecklistBoxChanged('${prefix}')" class="w-4 h-4 rounded border-slate-400 text-emerald-700 focus:ring-emerald-500 cursor-pointer"/>` +
+            `</label>` +
+            `</td>`
+        ).join("");
+        return `
+          <tr id="${prefix}_row_${slot}" data-dc-row-slot="${slot}" class="border-b border-slate-200 last:border-b-0 hover:bg-slate-50/70"${hiddenStyle}>
+            <td class="px-2.5 py-2 align-middle bg-slate-50/80">
+              <div class="font-mono text-[10px] font-extrabold text-slate-900 leading-tight">${_applicantSlotLabel(slot)}</div>
+              <div id="${prefix}_name_${slot}" class="text-[10px] text-slate-500 truncate max-w-[140px]"></div>
+            </td>
+            ${cells}
+          </tr>`;
+      })
+      .join("");
 
     return `
       <div class="rounded-xl border border-slate-300 overflow-hidden bg-white shadow-2xs" data-dc-root="${prefix}">
         <div class="px-3 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-300" style="background:#b9cde5;">
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5 flex-wrap">
             <span class="material-symbols-outlined text-[16px] text-slate-900">fact_check</span>
             <span class="font-headline font-extrabold text-xs text-slate-900 tracking-wide uppercase">DOCUMENT CHECKLIST</span>
-            <span id="${prefix}_summaryPill" class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold bg-white/90 text-slate-800 border border-slate-400">0/4 Sections</span>
+            <span id="${prefix}_summaryPill" class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold bg-white/90 text-slate-800 border border-slate-400">0/4 Checked</span>
           </div>
           <div class="flex items-center gap-1.5 font-mono text-[10px]">
             <button type="button" onclick="setAllDocChecklist('${prefix}', true)" class="px-2 py-0.5 rounded bg-white/90 hover:bg-white text-emerald-800 border border-emerald-400 font-bold cursor-pointer">All ✓</button>
@@ -3183,162 +3273,102 @@
 
         <div class="overflow-x-auto">
           <table class="w-full border-collapse text-[11px]">
+            <thead>
+              <tr class="border-b border-slate-300 bg-slate-100/90 font-mono text-[10px] text-slate-800 uppercase">
+                <th class="px-2.5 py-1.5 text-left font-bold">Applicant / Co-Applicant</th>
+                <th class="px-2 py-1.5 text-center font-bold border-l border-slate-200" title="PAN Card, Aadhaar Card, ITR/Form 16 (26-27/25-26/24-25), 1M Bank Statement">KYC</th>
+                <th class="px-2 py-1.5 text-center font-bold border-l border-slate-200" title="Electricity Bill / Rent Agreement">Residence</th>
+                <th class="px-2 py-1.5 text-center font-bold border-l border-slate-200" title="Payslip (1M), GST / Udyam, Office Electricity Bill / Rent Agreement">Office</th>
+                <th class="px-2 py-1.5 text-center font-bold border-l border-slate-200" title="Application Form, Mobile No.">Bank Side</th>
+              </tr>
+            </thead>
             <tbody>
-              <!-- KYC SECTION -->
-              <tr class="border-b border-slate-200">
-                <td rowspan="4" class="px-2.5 py-2 align-middle bg-slate-50 border-r border-slate-300 w-28">
-                  ${secHeader("kyc_complete", "KYC")}
-                  <div class="font-mono text-[9px] text-slate-500 mt-0.5">Documents Complete</div>
-                </td>
-                <td class="px-2.5 py-1.5 font-semibold text-slate-800 border-r border-slate-200">PAN CARD</td>
-                <td colspan="3" class="px-2.5 py-1.5 text-center">${chk("kyc_pan", "Received")}</td>
-              </tr>
-              <tr class="border-b border-slate-200">
-                <td class="px-2.5 py-1.5 font-semibold text-slate-800 border-r border-slate-200">AADHAAR CARD</td>
-                <td colspan="3" class="px-2.5 py-1.5 text-center">${chk("kyc_aadhaar", "Received")}</td>
-              </tr>
-              <tr class="border-b border-slate-200">
-                <td class="px-2.5 py-1.5 font-semibold text-slate-800 border-r border-slate-200">ACKNOWLEDGEMENT / INTIMATION / FORM 16</td>
-                <td class="px-2 py-1.5 text-center border-r border-slate-200 whitespace-nowrap">${chk("kyc_itr_26_27", "26-27")}</td>
-                <td class="px-2 py-1.5 text-center border-r border-slate-200 whitespace-nowrap">${chk("kyc_itr_25_26", "25-26")}</td>
-                <td class="px-2 py-1.5 text-center whitespace-nowrap">${chk("kyc_itr_24_25", "24-25")}</td>
-              </tr>
-              <tr class="border-b-2 border-slate-300">
-                <td class="px-2.5 py-1.5 font-semibold text-slate-800 border-r border-slate-200">BANK STATEMENT</td>
-                <td colspan="3" class="px-2.5 py-1.5 text-center">${chk("kyc_bank_stmt_1m", "LAST 1 MONTH")}</td>
-              </tr>
-
-              <!-- RESIDENCE SECTION -->
-              <tr class="border-b-2 border-slate-300">
-                <td class="px-2.5 py-2 align-middle bg-slate-50 border-r border-slate-300">
-                  ${secHeader("residence_complete", "RESIDENCE")}
-                  <div class="font-mono text-[9px] text-slate-500 mt-0.5">Documents Complete</div>
-                </td>
-                <td class="px-2.5 py-1.5 font-semibold text-slate-800 border-r border-slate-200">ELECTRICITY BILL / RENT AGREEMENT</td>
-                <td colspan="3" class="px-2.5 py-1.5 text-center">${chk("residence_bill_rent", "Received")}</td>
-              </tr>
-
-              <!-- OFFICE SECTION -->
-              <tr class="border-b border-slate-200">
-                <td rowspan="3" class="px-2.5 py-2 align-middle bg-slate-50 border-r border-slate-300">
-                  ${secHeader("office_complete", "OFFICE")}
-                  <div class="font-mono text-[9px] text-slate-500 mt-0.5">Documents Complete</div>
-                </td>
-                <td class="px-2.5 py-1.5 font-semibold text-slate-800 border-r border-slate-200">PAYSLIP</td>
-                <td colspan="3" class="px-2.5 py-1.5 text-center">${chk("office_payslip_1m", "LAST 1 MONTH")}</td>
-              </tr>
-              <tr class="border-b border-slate-200">
-                <td class="px-2.5 py-1.5 font-semibold text-slate-800 border-r border-slate-200">GST REGISTRATION / UDYAM</td>
-                <td colspan="3" class="px-2.5 py-1.5 text-center">${chk("office_gst_udyam", "Received")}</td>
-              </tr>
-              <tr class="border-b-2 border-slate-300">
-                <td class="px-2.5 py-1.5 font-semibold text-slate-800 border-r border-slate-200">ELECTRICITY BILL / RENT AGREEMENT</td>
-                <td colspan="3" class="px-2.5 py-1.5 text-center">${chk("office_bill_rent", "Received")}</td>
-              </tr>
-
-              <!-- BANK SIDE SECTION -->
-              <tr>
-                <td class="px-2.5 py-2 align-middle bg-slate-50 border-r border-slate-300">
-                  ${secHeader("bank_side_complete", "BANK SIDE")}
-                  <div class="font-mono text-[9px] text-slate-500 mt-0.5">Documents Complete</div>
-                </td>
-                <td class="px-2.5 py-1.5 font-semibold text-slate-800 border-r border-slate-200">APPLICATION FORM, MOBILE NO.</td>
-                <td colspan="3" class="px-2.5 py-1.5 text-center">${chk("bank_app_form_mobile", "Received")}</td>
-              </tr>
+              ${rowsHtml}
             </tbody>
           </table>
         </div>
 
-        <div id="${prefix}_sectionBadges" class="px-3 py-1.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center gap-1.5 font-mono text-[10px]"></div>
+        <div class="px-2.5 py-1.5 bg-slate-50 border-t border-slate-200 font-mono text-[9px] text-slate-500 leading-relaxed">
+          <strong>KYC:</strong> PAN, Aadhaar, ITR/Form 16 (26-27/25-26/24-25), 1M Bank Stmt &nbsp;•&nbsp;
+          <strong>Residence:</strong> Light Bill/Rent &nbsp;•&nbsp;
+          <strong>Office:</strong> Payslip/GST/Udyam/Bill &nbsp;•&nbsp;
+          <strong>Bank Side:</strong> App Form, Mobile
+        </div>
       </div>`;
   }
 
+  function _setDocChecklistApplicantCount(prefix, count, caseObj) {
+    const n = Math.max(1, Math.min(5, Number(count) || 1));
+    _docChecklistActiveCount[prefix] = n;
+    const names = _getApplicantNamesForPrefix(prefix, caseObj);
+    for (let i = 1; i <= 5; i++) {
+      const tr = document.getElementById(`${prefix}_row_${i}`);
+      if (tr) tr.style.display = i <= n ? "" : "none";
+      const nmEl = document.getElementById(`${prefix}_name_${i}`);
+      if (nmEl) nmEl.textContent = names[i] || "";
+    }
+    _refreshDocChecklistSummaryUi(prefix);
+  }
+
   function _readDocChecklistFromDom(prefix) {
-    const out = _emptyDocChecklist();
-    DOC_CHECKLIST_ALL_KEYS.forEach((k) => {
-      const el = document.getElementById(`${prefix}_${k}`);
-      out[k] = Boolean(el && el.checked);
-    });
+    const n = _docChecklistActiveCount[prefix] || 1;
+    const out = _emptyDocChecklist(n);
+    for (let i = 1; i <= 5; i++) {
+      DOC_MAJOR_FIELDS.forEach((f) => {
+        const el = document.getElementById(`${prefix}_${i}_${f.key}`);
+        out.applicants[String(i)][f.key] = Boolean(el && el.checked);
+      });
+    }
     return out;
   }
 
-  function _writeDocChecklistToDom(prefix, cl) {
-    const data = cl || _emptyDocChecklist();
-    DOC_CHECKLIST_ALL_KEYS.forEach((k) => {
-      const el = document.getElementById(`${prefix}_${k}`);
-      if (el) el.checked = Boolean(data[k]);
-    });
-    _refreshDocChecklistSummaryUi(prefix);
+  function _writeDocChecklistToDom(prefix, cl, count, caseObj) {
+    const n = Math.max(1, Math.min(5, Number(count) || (cl && cl.applicant_count) || 1));
+    const data = cl || _emptyDocChecklist(n);
+    for (let i = 1; i <= 5; i++) {
+      const slot = (data.applicants && data.applicants[String(i)]) || _emptySlotDocChecklist();
+      DOC_MAJOR_FIELDS.forEach((f) => {
+        const el = document.getElementById(`${prefix}_${i}_${f.key}`);
+        if (el) el.checked = Boolean(slot[f.key]);
+      });
+    }
+    _setDocChecklistApplicantCount(prefix, n, caseObj);
   }
 
   function _refreshDocChecklistSummaryUi(prefix) {
+    const n = _docChecklistActiveCount[prefix] || 1;
     const data = _readDocChecklistFromDom(prefix);
-    const sum = _docChecklistSummary(data);
+    const sum = _docChecklistSummary(data, n);
     const pill = document.getElementById(`${prefix}_summaryPill`);
     if (pill) {
-      pill.textContent = sum.doneSections === 4
-        ? `✓ All 4/4 Complete (${sum.checkedItems}/${sum.totalItems})`
-        : `${sum.doneSections}/4 Sections • ${sum.checkedItems}/${sum.totalItems} Items`;
-      pill.style.background = sum.doneSections === 4 ? "#ecfdf5" : "#ffffff";
-      pill.style.color = sum.doneSections === 4 ? "#047857" : "#1e293b";
-      pill.style.borderColor = sum.doneSections === 4 ? "#6ee7b7" : "#94a3b8";
-    }
-    const badgesEl = document.getElementById(`${prefix}_sectionBadges`);
-    if (badgesEl) {
-      badgesEl.innerHTML = sum.sections
-        .map((s) => {
-          const style = s.done
-            ? "background:#ecfdf5;color:#047857;border-color:#6ee7b7;"
-            : s.partial
-              ? "background:#fffbeb;color:#b45309;border-color:#fcd34d;"
-              : "background:#f8fafc;color:#64748b;border-color:#cbd5e1;";
-          const icon = s.done ? "✓" : s.partial ? "◐" : "○";
-          return `<span class="px-1.5 py-0.5 rounded-full font-bold border" style="${style}">${s.title} ${icon}</span>`;
-        })
-        .join("");
+      if (sum.allComplete) {
+        pill.textContent = n === 1 ? "✓ Complete (4/4)" : `✓ All ${n} Applicants Complete`;
+        pill.style.background = "#ecfdf5";
+        pill.style.color = "#047857";
+        pill.style.borderColor = "#6ee7b7";
+      } else {
+        pill.textContent = n === 1
+          ? `${sum.totalChecked}/4 Checked`
+          : `${sum.completeApplicants}/${n} Applicants Complete (${sum.totalChecked}/${sum.totalBoxes})`;
+        pill.style.background = sum.anyChecked ? "#fffbeb" : "#ffffff";
+        pill.style.color = sum.anyChecked ? "#b45309" : "#1e293b";
+        pill.style.borderColor = sum.anyChecked ? "#fcd34d" : "#94a3b8";
+      }
     }
   }
 
-  function onDocChecklistSectionChanged(prefix, secKey) {
-    const sec = DOC_CHECKLIST_SECTIONS.find((s) => s.key === secKey);
-    const secEl = document.getElementById(`${prefix}_${secKey}`);
-    if (!sec || !secEl) return;
-    const checked = Boolean(secEl.checked);
-    const itemEls = sec.items.map((ik) => document.getElementById(`${prefix}_${ik}`)).filter(Boolean);
-    if (checked) {
-      const anyItemChecked = itemEls.some((el) => el.checked);
-      if (!anyItemChecked) {
-        itemEls.forEach((el) => { el.checked = true; });
-      }
-    } else {
-      const allItemsChecked = itemEls.length > 0 && itemEls.every((el) => el.checked);
-      if (allItemsChecked) {
-        itemEls.forEach((el) => { el.checked = false; });
-      }
-    }
-    _refreshDocChecklistSummaryUi(prefix);
-  }
-
-  function onDocChecklistInputChanged(prefix, itemKey) {
-    const sec = DOC_CHECKLIST_SECTIONS.find((s) => s.items.includes(itemKey));
-    if (sec) {
-      const secEl = document.getElementById(`${prefix}_${sec.key}`);
-      const itemEls = sec.items.map((ik) => document.getElementById(`${prefix}_${ik}`)).filter(Boolean);
-      if (secEl && itemEls.length > 0) {
-        const allChecked = itemEls.every((el) => el.checked);
-        const noneChecked = itemEls.every((el) => !el.checked);
-        if (allChecked) secEl.checked = true;
-        else if (noneChecked) secEl.checked = false;
-      }
-    }
+  function onDocChecklistBoxChanged(prefix) {
     _refreshDocChecklistSummaryUi(prefix);
   }
 
   function setAllDocChecklist(prefix, val) {
-    DOC_CHECKLIST_ALL_KEYS.forEach((k) => {
-      const el = document.getElementById(`${prefix}_${k}`);
-      if (el) el.checked = Boolean(val);
-    });
+    const n = _docChecklistActiveCount[prefix] || 1;
+    for (let i = 1; i <= n; i++) {
+      DOC_MAJOR_FIELDS.forEach((f) => {
+        const el = document.getElementById(`${prefix}_${i}_${f.key}`);
+        if (el) el.checked = Boolean(val);
+      });
+    }
     _refreshDocChecklistSummaryUi(prefix);
   }
 
@@ -3346,12 +3376,26 @@
     const tabContainer = document.getElementById("tabNcDocChecklistContainer");
     if (tabContainer && !tabContainer.querySelector("[data-dc-root='tabNcDocChk']")) {
       tabContainer.innerHTML = _renderDocChecklistHtml("tabNcDocChk");
-      _refreshDocChecklistSummaryUi("tabNcDocChk");
+      _setDocChecklistApplicantCount("tabNcDocChk", _docChecklistActiveCount.tabNcDocChk || 1);
+      ["tabNcApplicantName", "tabNcCoApplicantName", "tabNcSlot3Name", "tabNcSlot4Name", "tabNcSlot5Name"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el && !el._dcNameBound) {
+          el.addEventListener("input", () => _setDocChecklistApplicantCount("tabNcDocChk", _docChecklistActiveCount.tabNcDocChk || 1));
+          el._dcNameBound = true;
+        }
+      });
     }
     const ecContainer = document.getElementById("ecDocChecklistContainer");
     if (ecContainer && !ecContainer.querySelector("[data-dc-root='ecDocChk']")) {
       ecContainer.innerHTML = _renderDocChecklistHtml("ecDocChk");
-      _refreshDocChecklistSummaryUi("ecDocChk");
+      _setDocChecklistApplicantCount("ecDocChk", _docChecklistActiveCount.ecDocChk || 1);
+      ["ecApplicantName", "ecCoApplicantName", "ecSlot3Name", "ecSlot4Name", "ecSlot5Name"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el && !el._dcNameBound) {
+          el.addEventListener("input", () => _setDocChecklistApplicantCount("ecDocChk", _docChecklistActiveCount.ecDocChk || 1));
+          el._dcNameBound = true;
+        }
+      });
     }
   }
 
@@ -3366,26 +3410,34 @@
         pill.classList.add("hidden");
         return;
       }
+      const n = _inferApplicantCountFromCase(c);
       const cl = _parseDocChecklistFromCase(c);
-      const sum = _docChecklistSummary(cl);
-      if (sum.doneSections === 4) {
-        pill.textContent = "📋 Docs: 4/4 ✓";
+      const sum = _docChecklistSummary(cl, n);
+
+      if (sum.allComplete) {
+        pill.textContent = n === 1 ? "📋 Docs: 4/4 ✓" : `📋 Docs: All ${n} ✓`;
         pill.style.background = "#ecfdf5";
         pill.style.color = "#047857";
         pill.style.borderColor = "#6ee7b7";
       } else if (sum.anyChecked) {
-        const doneNames = sum.sections.map((s) => `${s.shortLabel}${s.done ? "✓" : s.partial ? "◐" : "✗"}`).join(" ");
-        pill.textContent = `📋 ${doneNames}`;
+        if (n === 1) {
+          const r = sum.rows[0];
+          pill.textContent = `📋 KYC${r.kyc ? "✓" : "✗"} Res${r.residence ? "✓" : "✗"} Off${r.office ? "✓" : "✗"} Bank${r.bank_side ? "✓" : "✗"}`;
+        } else {
+          pill.textContent = "📋 " + sum.rows.map((r) => `${r.tag}:${r.doneCount}/4`).join(" · ");
+        }
         pill.style.background = "#fffbeb";
         pill.style.color = "#b45309";
         pill.style.borderColor = "#fcd34d";
       } else {
-        pill.textContent = "📋 Docs: 0/4";
+        pill.textContent = n === 1 ? "📋 Docs: 0/4" : `📋 Docs: 0/${n * 4}`;
         pill.style.background = "#f8fafc";
         pill.style.color = "#64748b";
         pill.style.borderColor = "#cbd5e1";
       }
-      pill.title = "Document Checklist (" + sum.sections.map((s) => `${s.title}: ${s.done ? "Complete" : s.partial ? "Partial" : "Pending"}`).join(" | ") + ") — Click to update";
+      pill.title = sum.rows
+        .map((r) => `${r.label}: KYC ${r.kyc ? "✓" : "✗"} | Res ${r.residence ? "✓" : "✗"} | Off ${r.office ? "✓" : "✗"} | Bank ${r.bank_side ? "✓" : "✗"}`)
+        .join("\n") + "\n(Click to update)";
       pill.classList.remove("hidden");
     } catch (_) {}
   }
@@ -3397,7 +3449,6 @@
       if (!statusCell) return;
       statusCell.querySelectorAll(".case-doc-checklist-strip").forEach((el) => el.remove());
 
-      // Look up freshest field_form_data from caseRegistry if available
       let richCase = c;
       try {
         if (dbId && typeof caseRegistry !== "undefined" && caseRegistry && caseRegistry[dbId]) {
@@ -3405,34 +3456,45 @@
         }
       } catch (_) {}
 
+      const n = _inferApplicantCountFromCase(richCase || c);
       const cl = _parseDocChecklistFromCase(richCase);
-      const sum = _docChecklistSummary(cl);
+      const sum = _docChecklistSummary(cl, n);
       const safeId = String(dbId || (richCase && (richCase.db_id || richCase.id)) || "").replace(/'/g, "");
 
-      const wrap = document.createElement("div");
-      wrap.className = "case-doc-checklist-strip mt-1.5";
-      const chipsHtml = sum.sections
-        .map((s) => {
-          const st = s.done
-            ? "background:#ecfdf5;color:#047857;border-color:#6ee7b7;"
-            : s.partial
-              ? "background:#fffbeb;color:#b45309;border-color:#fcd34d;"
-              : "background:#f8fafc;color:#64748b;border-color:#cbd5e1;";
-          const mark = s.done ? "✓" : s.partial ? "◐" : "✗";
-          return `<span class="px-1 py-0.5 rounded font-mono text-[9px] font-bold border" style="${st}">${s.shortLabel} ${mark}</span>`;
+      const chip = (shortLabel, ok) => {
+        const st = ok
+          ? "background:#ecfdf5;color:#047857;border-color:#6ee7b7;"
+          : "background:#f8fafc;color:#64748b;border-color:#cbd5e1;";
+        return `<span class="px-1 py-0.5 rounded font-mono text-[9px] font-bold border" style="${st}">${shortLabel}${ok ? "✓" : "✗"}</span>`;
+      };
+
+      const rowsHtml = sum.rows
+        .map((r) => {
+          const prefixTag = n > 1 ? `<span class="font-mono text-[9px] font-extrabold text-slate-700 mr-0.5">${r.tag}:</span>` : "";
+          return (
+            `<div class="flex items-center flex-wrap gap-0.5">` +
+            prefixTag +
+            chip("KYC", r.kyc) +
+            chip("Res", r.residence) +
+            chip("Off", r.office) +
+            chip("Bank", r.bank_side) +
+            `</div>`
+          );
         })
         .join("");
 
-      const overallLabel = sum.doneSections === 4
-        ? `<span class="text-emerald-700 font-bold">Docs 4/4 ✓</span>`
+      const overallLabel = sum.allComplete
+        ? `<span class="text-emerald-700 font-bold">Docs Complete ✓</span>`
         : sum.anyChecked
-          ? `<span class="text-amber-700 font-bold">Docs ${sum.doneSections}/4</span>`
-          : `<span class="text-slate-500 font-semibold">Docs 0/4</span>`;
+          ? `<span class="text-amber-700 font-bold">Docs ${sum.totalChecked}/${sum.totalBoxes}</span>`
+          : `<span class="text-slate-500 font-semibold">Docs 0/${sum.totalBoxes}</span>`;
 
+      const wrap = document.createElement("div");
+      wrap.className = "case-doc-checklist-strip mt-1.5";
       wrap.innerHTML =
-        `<button type="button" onclick="openCaseDocChecklist('${safeId}')" class="text-left group cursor-pointer block" title="Click to view / tick Document Checklist for this case">` +
-        `<div class="font-mono text-[9px] mb-0.5 flex items-center gap-1">${overallLabel}<span class="text-[9px] text-primary-container opacity-0 group-hover:opacity-100 underline">Edit</span></div>` +
-        `<div class="flex flex-wrap gap-0.5">${chipsHtml}</div>` +
+        `<button type="button" onclick="openCaseDocChecklist('${safeId}')" class="text-left group cursor-pointer block space-y-0.5" title="Click to view / update Applicant-wise Document Checklist">` +
+        `<div class="font-mono text-[9px] flex items-center gap-1">${overallLabel}<span class="text-[9px] text-primary-container opacity-0 group-hover:opacity-100 underline">Edit</span></div>` +
+        rowsHtml +
         `</button>`;
       statusCell.appendChild(wrap);
     } catch (_) {}
@@ -3482,6 +3544,41 @@
   function installCaseDocChecklistHooks() {
     _mountDocChecklistContainers();
 
+    // 0. Sync applicant count rows when Case Type stepper changes (1..5 Applicants)
+    if (
+      typeof window.setTabNcApplicantMode === "function" &&
+      !window.setTabNcApplicantMode._docChecklistEnhanced
+    ) {
+      const origTabMode = window.setTabNcApplicantMode;
+      const wrappedTabMode = function (count) {
+        const res = origTabMode.apply(this, arguments);
+        try {
+          _mountDocChecklistContainers();
+          _setDocChecklistApplicantCount("tabNcDocChk", count);
+        } catch (_) {}
+        return res;
+      };
+      wrappedTabMode._docChecklistEnhanced = true;
+      window.setTabNcApplicantMode = wrappedTabMode;
+    }
+
+    if (
+      typeof window.setEcApplicantMode === "function" &&
+      !window.setEcApplicantMode._docChecklistEnhanced
+    ) {
+      const origEcMode = window.setEcApplicantMode;
+      const wrappedEcMode = function (count) {
+        const res = origEcMode.apply(this, arguments);
+        try {
+          _mountDocChecklistContainers();
+          _setDocChecklistApplicantCount("ecDocChk", count);
+        } catch (_) {}
+        return res;
+      };
+      wrappedEcMode._docChecklistEnhanced = true;
+      window.setEcApplicantMode = wrappedEcMode;
+    }
+
     // 1. Hook New Case Creation (+ Add New Case tab)
     if (
       typeof window.executeNewCaseCreationAndAiScan === "function" &&
@@ -3491,7 +3588,7 @@
       const wrappedCreate = async function () {
         const prevActiveId = typeof activeCaseId !== "undefined" ? activeCaseId : null;
         const snap = _readDocChecklistFromDom("tabNcDocChk");
-        const snapSummary = _docChecklistSummary(snap);
+        const snapSummary = _docChecklistSummary(snap, snap.applicant_count);
         const result = await origCreate.apply(this, arguments);
         try {
           const newId = typeof activeCaseId !== "undefined" ? activeCaseId : null;
@@ -3499,8 +3596,7 @@
             if (snapSummary.anyChecked) {
               await _saveDocChecklistToServer(newId, snap);
             }
-            // Reset intake checklist cleanly for the next new case
-            _writeDocChecklistToDom("tabNcDocChk", _emptyDocChecklist());
+            _writeDocChecklistToDom("tabNcDocChk", _emptyDocChecklist(1), 1);
             _updateScrutinyDocChecklistPill(newId);
           }
         } catch (err) {
@@ -3512,7 +3608,7 @@
       window.executeNewCaseCreationAndAiScan = wrappedCreate;
     }
 
-    // 2. Hook Edit Case Modal Open (populate saved Document Checklist)
+    // 2. Hook Edit Case Modal Open (populate saved Applicant-Wise Document Checklist)
     if (
       typeof window.openEditCaseModal === "function" &&
       !window.openEditCaseModal._docChecklistEnhanced
@@ -3525,7 +3621,6 @@
           const c = caseId && typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[caseId] : null;
           let cl = _parseDocChecklistFromCase(c);
           if (!cl && caseId) {
-            // Fallback fetch in case caseRegistry didn't have latest field_form_data yet
             try {
               const r = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}`, { headers: _getAuthHeaders() });
               if (r.ok) {
@@ -3537,7 +3632,8 @@
               }
             } catch (_) {}
           }
-          _writeDocChecklistToDom("ecDocChk", cl || _emptyDocChecklist());
+          const appCount = _inferApplicantCountFromCase(c);
+          _writeDocChecklistToDom("ecDocChk", cl || _emptyDocChecklist(appCount), appCount, c);
         } catch (err) {
           console.warn("Populating Edit Case document_checklist warning:", err);
         }
@@ -3547,7 +3643,7 @@
       window.openEditCaseModal = wrappedOpen;
     }
 
-    // 3. Hook Edit Case Save (persist updated Document Checklist)
+    // 3. Hook Edit Case Save (persist updated Applicant-Wise Document Checklist)
     if (
       typeof window.handleSaveCaseEdit === "function" &&
       !window.handleSaveCaseEdit._docChecklistEnhanced
@@ -3560,8 +3656,9 @@
         try {
           if (cId) {
             const c = typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[cId] : null;
-            const prevCl = _parseDocChecklistFromCase(c) || _emptyDocChecklist();
-            const changed = DOC_CHECKLIST_ALL_KEYS.some((k) => Boolean(nextCl[k]) !== Boolean(prevCl[k]));
+            const prevCl = _parseDocChecklistFromCase(c) || _emptyDocChecklist(nextCl.applicant_count);
+            const changed = JSON.stringify(nextCl.applicants) !== JSON.stringify(prevCl.applicants) ||
+              nextCl.applicant_count !== prevCl.applicant_count;
             if (changed) {
               await _saveDocChecklistToServer(cId, nextCl);
             }
@@ -3607,8 +3704,7 @@
   installCaseAgingHooks();
   installCaseDocChecklistHooks();
 
-  window.onDocChecklistSectionChanged = onDocChecklistSectionChanged;
-  window.onDocChecklistInputChanged = onDocChecklistInputChanged;
+  window.onDocChecklistBoxChanged = onDocChecklistBoxChanged;
   window.setAllDocChecklist = setAllDocChecklist;
   window.openCaseDocChecklist = openCaseDocChecklist;
   window.onMgmtAgingControlChanged = onMgmtAgingControlChanged;
