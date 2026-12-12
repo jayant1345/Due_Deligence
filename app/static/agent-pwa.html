@@ -943,7 +943,8 @@
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
           <div>
             <label class="font-mono text-[10px] text-outline block mb-1">Assets Visible at Office (ઓફીસમાં દેખાતી વસ્તુઓ)</label>
-            <input id="formOfficeAssets" value="" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface" placeholder="e.g. Computers, Furniture, Inventory"/>
+            <div id="pwaChipsOfficeAssets" class="flex flex-wrap gap-1.5 mb-1.5"></div>
+            <input id="formOfficeAssets" value="" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface" placeholder="Tap buttons above or type extra items..."/>
           </div>
           <div>
             <label class="font-mono text-[10px] text-outline block mb-1">References at Workplace (2, name - relation)</label>
@@ -1203,8 +1204,9 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
           <div>
-            <label class="font-mono text-[10px] text-outline block mb-1">Assets Visible at Office</label>
-            <input id="formCoOfficeAssets" value="" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface" placeholder="e.g. Computers, Furniture, Inventory"/>
+            <label class="font-mono text-[10px] text-outline block mb-1">Assets Visible at Office (ઓફીસમાં દેખાતી વસ્તુઓ)</label>
+            <div id="pwaChipsCoOfficeAssets" class="flex flex-wrap gap-1.5 mb-1.5"></div>
+            <input id="formCoOfficeAssets" value="" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface" placeholder="Tap buttons above or type extra items..."/>
           </div>
           <div>
             <label class="font-mono text-[10px] text-outline block mb-1">References at Workplace (2, name - relation)</label>
@@ -2314,7 +2316,7 @@
 
   <!-- Interactive JavaScript Engine -->
   <script src="/static/agent-pwa.js?v=20"></script>
-  <script src="/static/pwa-quick-chips.js?v=3"></script>
+  <script src="/static/pwa-quick-chips.js?v=4"></script>
 
   <!-- FIELD AGENT AUTHENTICATION MODAL -->
   <div id="agentLoginModal" class="hidden fixed inset-0 z-50 bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-4">

@@ -179,6 +179,9 @@
       }
       renderFieldChips(cfg);
     });
+    if (typeof syncAllOfficeAssetChips === "function") {
+      syncAllOfficeAssetChips();
+    }
   }
 
   // Bind input listeners so manual edits inside "Other" keep state in sync
@@ -401,22 +404,121 @@
       .catch(() => {});
   }
 
-  window.syncAllPwaPropertyObservationChips = syncAllPwaPropertyObservationChips;
+  // ==========================================
+  // MULTI-SELECT OFFICE ASSETS QUICK BUTTONS
+  // (AC, Fan, Light, PC, Stock) for Applicant 1, Co-Applicant (App 2), and any future OfficeAssets input
+  // ==========================================
+  const OFFICE_ASSET_OPTIONS = [
+    { value: "AC", gu: "એસી" },
+    { value: "Fan", gu: "પંખો" },
+    { value: "Light", gu: "લાઈટ" },
+    { value: "PC", gu: "કોમ્પ્યુટર" },
+    { value: "Stock", gu: "સ્ટોક" },
+  ];
+
+  const OFFICE_ASSET_FIELDS = [
+    { inputId: "formOfficeAssets", containerId: "pwaChipsOfficeAssets" },
+    { inputId: "formCoOfficeAssets", containerId: "pwaChipsCoOfficeAssets" },
+  ];
+
+  function _parseCommaTokens(raw) {
+    return String(raw || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  function renderOfficeAssetChips(inputEl, container) {
+    if (!inputEl || !container) return;
+    const tokens = _parseCommaTokens(inputEl.value);
+    const normTokens = new Set(tokens.map(_norm));
+
+    container.innerHTML = "";
+    OFFICE_ASSET_OPTIONS.forEach((opt) => {
+      const selected = normTokens.has(_norm(opt.value));
+      const btn = document.createElement("button");
+      btn.type = "button";
+      _applyChipButtonStyle(btn, selected);
+
+      const iconName = selected ? "check_box" : "check_box_outline_blank";
+      const iconColor = selected ? "text-emerald-700" : "text-outline";
+      btn.innerHTML =
+        `<span class="material-symbols-outlined text-[16px] ${iconColor}" style="${selected ? "font-variation-settings:'FILL' 1;" : ""}">${iconName}</span>` +
+        `<span class="text-[11px] leading-tight">${opt.value} <span class="text-[10px] opacity-75">(${opt.gu})</span></span>`;
+
+      btn.addEventListener("click", () => {
+        const curTokens = _parseCommaTokens(inputEl.value);
+        const optNorm = _norm(opt.value);
+        const existsIdx = curTokens.findIndex((t) => _norm(t) === optNorm);
+        if (existsIdx >= 0) {
+          curTokens.splice(existsIdx, 1);
+        } else {
+          curTokens.push(opt.value);
+        }
+        inputEl.value = curTokens.join(", ");
+        renderOfficeAssetChips(inputEl, container);
+        _notifyAutoSave(inputEl);
+      });
+
+      container.appendChild(btn);
+    });
+  }
+
+  function syncAllOfficeAssetChips() {
+    const handledInputs = new Set();
+
+    OFFICE_ASSET_FIELDS.forEach(({ inputId, containerId }) => {
+      const inputEl = document.getElementById(inputId);
+      const container = document.getElementById(containerId);
+      if (!inputEl || !container) return;
+      handledInputs.add(inputEl);
+      if (!inputEl._pwaOfficeAssetsBound) {
+        inputEl._pwaOfficeAssetsBound = true;
+        inputEl.addEventListener("input", () => renderOfficeAssetChips(inputEl, container));
+      }
+      renderOfficeAssetChips(inputEl, container);
+    });
+
+    // Future-proof: also auto-attach to any extra Applicant 3-5 OfficeAssets input if ever present
+    document.querySelectorAll('input[id*="OfficeAssets"]').forEach((inputEl) => {
+      if (handledInputs.has(inputEl)) return;
+      let container = inputEl.previousElementSibling;
+      if (!container || !container.dataset || container.dataset.pwaOfficeAssetsChips !== "1") {
+        container = document.createElement("div");
+        container.dataset.pwaOfficeAssetsChips = "1";
+        container.className = "flex flex-wrap gap-1.5 mb-1.5";
+        inputEl.parentNode.insertBefore(container, inputEl);
+      }
+      if (!inputEl._pwaOfficeAssetsBound) {
+        inputEl._pwaOfficeAssetsBound = true;
+        inputEl.addEventListener("input", () => renderOfficeAssetChips(inputEl, container));
+      }
+      renderOfficeAssetChips(inputEl, container);
+    });
+  }
+
+  function _syncAllChips() {
+    syncAllPwaPropertyObservationChips();
+    syncAllOfficeAssetChips();
+  }
+
+  window.syncAllPwaPropertyObservationChips = _syncAllChips;
+  window.syncAllOfficeAssetChips = syncAllOfficeAssetChips;
 
   function boot() {
     bindListeners();
     installNativeCameraFallbackFix();
     injectOuterGalleryButtons();
     checkAndShowCameraPermissionBanner();
-    syncAllPwaPropertyObservationChips();
+    _syncAllChips();
     // Re-sync once after initial async case load settles
     setTimeout(() => {
       injectOuterGalleryButtons();
-      syncAllPwaPropertyObservationChips();
+      _syncAllChips();
     }, 500);
     setTimeout(() => {
       injectOuterGalleryButtons();
-      syncAllPwaPropertyObservationChips();
+      _syncAllChips();
     }, 1500);
   }
 
