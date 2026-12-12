@@ -256,7 +256,7 @@ async def get_editable_report_content(
         "file_allotted_by": _s(ff.get("file_allotted_by") or ff.get("allotted_by")) or _s(cpv_data.get("file_allotted_by")),
         "udin": _s(latest_rep.udin if latest_rep else ""),
         "report_date": _s(latest_rep.report_date[:10] if (latest_rep and latest_rep.report_date) else ""),
-        "ca_remarks": _s(latest_rep.ca_remarks if latest_rep else ""),
+        "ca_remarks": _s(ro.get("ca_remarks") or ff.get("ca_remarks")),
 
         # Applicant 1 KYC & Personal
         "pan": _s(ro.get("pan")) or _s(app_d.get("pan")),
@@ -564,6 +564,7 @@ async def save_edited_report_and_regenerate(
         "co_pan", "co_aadhaar", "co_dob", "co_age", "co_gender", "co_marital_status",
         "co_qualification", "co_occupation",
         "narrative_res", "narrative_work", "narrative_itr", "narrative_kyc",
+        "ca_remarks",
     )
     for ok in override_keys:
         if ok in f:
