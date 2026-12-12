@@ -2721,6 +2721,374 @@
   }
   installEditCasePrevLoanHooks();
 
+  // ───────────────────────────────────────────────────────────────────────────
+  // CASE AGING FEATURE (First Column of Management Table + Scrutiny Ribbon)
+  // Additive only — zero edits to ca-portal.js or agent-pwa.js.
+  // Calculates pending days in IST from case creation date (c.created_at).
+  // ───────────────────────────────────────────────────────────────────────────
+  let _mgmtSortOldestFirst = false;
+
+  function _parseCreatedDateUtcSafe(raw) {
+    if (!raw) return null;
+    try {
+      let s = String(raw).trim();
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s) && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) {
+        s += "Z";
+      } else if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(s)) {
+        s = s.replace(" ", "T") + "Z";
+      }
+      const d = new Date(s);
+      return isNaN(d.getTime()) ? null : d;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function _computeCaseAgingInfo(c) {
+    if (!c) return null;
+    const d = _parseCreatedDateUtcSafe(c.created_at);
+    if (!d) return null;
+    const IST_OFFSET_MS = 5.5 * 3600 * 1000;
+    const DAY_MS = 86400 * 1000;
+    const createdIstDay = Math.floor((d.getTime() + IST_OFFSET_MS) / DAY_MS);
+    const todayIstDay = Math.floor((Date.now() + IST_OFFSET_MS) / DAY_MS);
+    const days = Math.max(0, todayIstDay - createdIstDay);
+
+    let createdShort = "";
+    let createdFull = "";
+    try {
+      createdShort = d.toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        timeZone: "Asia/Kolkata",
+      });
+      createdFull = d.toLocaleString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+        timeZone: "Asia/Kolkata",
+      }) + " IST";
+    } catch (_) {
+      createdShort = d.toISOString().slice(0, 10);
+      createdFull = createdShort;
+    }
+
+    const st = String(c.status || "").toUpperCase();
+    const isCompleted = st === "CERTIFIED" || st === "APPROVED";
+
+    if (isCompleted) {
+      return {
+        days,
+        bucket: "completed",
+        isCompleted: true,
+        createdShort,
+        createdFull,
+        label: `Completed • ${days}d old`,
+        pillText: `✓ Completed (${createdShort})`,
+        bg: "#f1f5f9",
+        color: "#475569",
+        border: "#cbd5e1",
+        bar: "#10b981",
+      };
+    }
+
+    const dayLabel = days === 0 ? "Today (0d)" : days === 1 ? "1 Day Pending" : `${days} Days Pending`;
+    if (days <= 2) {
+      return {
+        days,
+        bucket: "fresh",
+        isCompleted: false,
+        createdShort,
+        createdFull,
+        label: dayLabel,
+        pillText: `🟢 ${dayLabel}`,
+        bg: "#ecfdf5",
+        color: "#047857",
+        border: "#6ee7b7",
+        bar: "#10b981",
+      };
+    }
+    if (days <= 5) {
+      return {
+        days,
+        bucket: "attention",
+        isCompleted: false,
+        createdShort,
+        createdFull,
+        label: dayLabel,
+        pillText: `🟡 ${dayLabel}`,
+        bg: "#fffbeb",
+        color: "#b45309",
+        border: "#fcd34d",
+        bar: "#f59e0b",
+      };
+    }
+    if (days <= 10) {
+      return {
+        days,
+        bucket: "delayed",
+        isCompleted: false,
+        createdShort,
+        createdFull,
+        label: dayLabel,
+        pillText: `🟠 ${dayLabel}`,
+        bg: "#fff7ed",
+        color: "#c2410c",
+        border: "#fdba74",
+        bar: "#f97316",
+      };
+    }
+    return {
+      days,
+      bucket: "overdue",
+      isCompleted: false,
+      createdShort,
+      createdFull,
+      label: dayLabel,
+      pillText: `🔴 ${dayLabel}`,
+      bg: "#fff1f2",
+      color: "#be123c",
+      border: "#fda4af",
+      bar: "#e11d48",
+    };
+  }
+
+  function _buildCaseLookupForAging() {
+    const byId = new Map();
+    const byCaseNo = new Map();
+    const ingest = (list) => {
+      if (!Array.isArray(list)) return;
+      list.forEach((c) => {
+        if (!c) return;
+        const id = c.db_id || c.id;
+        if (id) byId.set(String(id), c);
+        if (c.case_no) byCaseNo.set(String(c.case_no).trim(), c);
+      });
+    };
+    try {
+      if (typeof mgmtActiveCases !== "undefined") ingest(mgmtActiveCases);
+    } catch (_) {}
+    try {
+      if (typeof mgmtCompletedCases !== "undefined") ingest(mgmtCompletedCases);
+    } catch (_) {}
+    try {
+      if (typeof caseRegistry !== "undefined" && caseRegistry) {
+        Object.entries(caseRegistry).forEach(([k, c]) => {
+          if (!c) return;
+          if (!byId.has(String(k))) byId.set(String(k), c);
+          if (c.db_id && !byId.has(String(c.db_id))) byId.set(String(c.db_id), c);
+          if (c.case_no && !byCaseNo.has(String(c.case_no).trim())) {
+            byCaseNo.set(String(c.case_no).trim(), c);
+          }
+        });
+      }
+    } catch (_) {}
+    return { byId, byCaseNo };
+  }
+
+  function _updateScrutinyAgingPill(caseId) {
+    try {
+      const pill = document.getElementById("dispCaseAgingPill");
+      if (!pill) return;
+      const targetId = caseId || (typeof activeCaseId !== "undefined" ? activeCaseId : null);
+      const { byId } = _buildCaseLookupForAging();
+      const c = targetId ? byId.get(String(targetId)) : null;
+      const info = _computeCaseAgingInfo(c);
+      if (!info) {
+        pill.classList.add("hidden");
+        return;
+      }
+      pill.textContent = info.pillText;
+      pill.title = `Case Created: ${info.createdFull} (${info.days} calendar day${info.days === 1 ? "" : "s"} ago)`;
+      pill.style.background = info.bg;
+      pill.style.color = info.color;
+      pill.style.borderColor = info.border;
+      pill.classList.remove("hidden");
+    } catch (_) {}
+  }
+
+  function _enhanceManagementTableAging() {
+    try {
+      const tbody = document.getElementById("mgmtTableBody");
+      if (!tbody) return;
+
+      // Remove any prior aging-only empty-state row before processing
+      tbody.querySelectorAll("tr[data-aging-empty='1']").forEach((el) => el.remove());
+
+      const { byId, byCaseNo } = _buildCaseLookupForAging();
+      const rows = Array.from(tbody.querySelectorAll("tr"));
+
+      const counts = { fresh: 0, attention: 0, delayed: 0, overdue: 0 };
+      const dataRows = [];
+
+      rows.forEach((tr) => {
+        // Skip empty-state row (single colspan td)
+        if (!tr.cells || tr.cells.length < 2) return;
+        const td0 = tr.cells[0];
+        let c = null;
+
+        const scrBtn = tr.querySelector('button[onclick*="onCaseSelected("]');
+        if (scrBtn) {
+          const m = (scrBtn.getAttribute("onclick") || "").match(/onCaseSelected\(['"]([^'"]+)['"]\)/);
+          if (m && m[1] && byId.has(m[1])) c = byId.get(m[1]);
+        }
+        if (!c && td0 && td0.firstElementChild) {
+          const refTxt = td0.firstElementChild.textContent.trim();
+          if (byCaseNo.has(refTxt)) c = byCaseNo.get(refTxt);
+        }
+
+        const info = _computeCaseAgingInfo(c);
+        td0.querySelectorAll(".case-aging-meta").forEach((el) => el.remove());
+
+        if (info) {
+          if (!info.isCompleted && counts[info.bucket] !== undefined) {
+            counts[info.bucket]++;
+          }
+          tr.dataset.agingDays = String(info.days);
+          tr.dataset.agingBucket = info.bucket;
+          td0.style.borderLeft = `3px solid ${info.bar}`;
+
+          const meta = document.createElement("div");
+          meta.className = "case-aging-meta mt-1 space-y-1";
+          meta.innerHTML =
+            `<div class="font-mono text-[10px] text-outline" title="Created: ${info.createdFull}">Created: ${info.createdShort}</div>` +
+            `<div><span class="inline-flex items-center px-1.5 py-0.5 rounded-full font-mono text-[10px] font-bold border" ` +
+            `style="background:${info.bg};color:${info.color};border-color:${info.border};" ` +
+            `title="Created on ${info.createdFull} (${info.days} day${info.days === 1 ? "" : "s"} ago)">${info.pillText}</span></div>`;
+          td0.appendChild(meta);
+        } else {
+          tr.dataset.agingDays = "-1";
+          tr.dataset.agingBucket = "unknown";
+          td0.style.borderLeft = "";
+        }
+        dataRows.push(tr);
+      });
+
+      // Update Aging Summary Bar counts and active chip highlight
+      const setTxt = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = String(val);
+      };
+      setTxt("agingCountFresh", counts.fresh);
+      setTxt("agingCountAttention", counts.attention);
+      setTxt("agingCountDelayed", counts.delayed);
+      setTxt("agingCountOverdue", counts.overdue);
+
+      const isCompletedTab = typeof mgmtViewMode !== "undefined" && mgmtViewMode === "completed";
+      const summaryBar = document.getElementById("mgmtAgingSummaryBar");
+      if (summaryBar) summaryBar.style.display = isCompletedTab ? "none" : "flex";
+
+      const agingSel = document.getElementById("mgmtFilterAging");
+      const activeAgingFilter = !isCompletedTab && agingSel ? agingSel.value : "ALL";
+
+      document.querySelectorAll("[data-aging-chip]").forEach((btn) => {
+        const b = btn.getAttribute("data-aging-chip");
+        btn.style.boxShadow = activeAgingFilter === b ? "0 0 0 2px currentColor" : "none";
+        btn.style.opacity = activeAgingFilter === "ALL" || activeAgingFilter === b ? "1" : "0.55";
+      });
+
+      // Apply Aging filter cleanly without mutating ca-portal.js state
+      let visibleCount = 0;
+      const visibleRows = [];
+      dataRows.forEach((tr) => {
+        const match = activeAgingFilter === "ALL" || tr.dataset.agingBucket === activeAgingFilter;
+        tr.style.display = match ? "" : "none";
+        if (match) {
+          visibleCount++;
+          visibleRows.push(tr);
+        }
+      });
+
+      // Optional Oldest-First sort (reorders DOM rows cleanly)
+      if (_mgmtSortOldestFirst && visibleRows.length > 1) {
+        visibleRows
+          .slice()
+          .sort((a, b) => Number(b.dataset.agingDays || -1) - Number(a.dataset.agingDays || -1))
+          .forEach((tr) => tbody.appendChild(tr));
+      }
+
+      if (activeAgingFilter !== "ALL") {
+        const countBadge = document.getElementById("mgmtFilteredCount");
+        const bucketNames = {
+          fresh: "0–2 Days",
+          attention: "3–5 Days",
+          delayed: "6–10 Days",
+          overdue: "11+ Days",
+        };
+        if (countBadge) {
+          countBadge.textContent = `${visibleCount} Cases Found (${bucketNames[activeAgingFilter] || activeAgingFilter})`;
+        }
+        if (visibleCount === 0 && dataRows.length > 0) {
+          const emptyTr = document.createElement("tr");
+          emptyTr.setAttribute("data-aging-empty", "1");
+          emptyTr.innerHTML = `<td colspan="9" class="py-8 text-center text-outline font-mono text-xs">No pending cases in the <strong>${bucketNames[activeAgingFilter] || activeAgingFilter}</strong> aging range. Click the active chip or choose "All Ages" to view all.</td>`;
+          tbody.appendChild(emptyTr);
+        }
+      }
+    } catch (err) {
+      console.warn("Case Aging enhancement warning:", err);
+    }
+  }
+
+  function onMgmtAgingControlChanged() {
+    if (typeof window.applyManagementFilters === "function") {
+      window.applyManagementFilters();
+    } else {
+      _enhanceManagementTableAging();
+    }
+  }
+
+  function toggleMgmtAgingChip(bucket) {
+    const sel = document.getElementById("mgmtFilterAging");
+    if (!sel) return;
+    sel.value = sel.value === bucket ? "ALL" : bucket;
+    onMgmtAgingControlChanged();
+  }
+
+  function toggleMgmtSortOldestFirst() {
+    _mgmtSortOldestFirst = !_mgmtSortOldestFirst;
+    const btn = document.getElementById("btnMgmtSortOldest");
+    const txt = document.getElementById("btnMgmtSortOldestText");
+    if (btn) {
+      btn.style.background = _mgmtSortOldestFirst ? "#fff7ed" : "";
+      btn.style.color = _mgmtSortOldestFirst ? "#c2410c" : "";
+      btn.style.borderColor = _mgmtSortOldestFirst ? "#fdba74" : "";
+    }
+    if (txt) txt.textContent = _mgmtSortOldestFirst ? "Oldest First ✓" : "Oldest First";
+    onMgmtAgingControlChanged();
+  }
+
+  function installCaseAgingHooks() {
+    if (typeof window.applyManagementFilters === "function" && !window.applyManagementFilters._agingEnhanced) {
+      const origApply = window.applyManagementFilters;
+      const wrappedApply = function () {
+        const res = origApply.apply(this, arguments);
+        _enhanceManagementTableAging();
+        return res;
+      };
+      wrappedApply._agingEnhanced = true;
+      window.applyManagementFilters = wrappedApply;
+    }
+    if (typeof window.onCaseSelected === "function" && !window.onCaseSelected._agingEnhanced) {
+      const origSelect = window.onCaseSelected;
+      const wrappedSelect = function (caseId) {
+        const res = origSelect.apply(this, arguments);
+        _updateScrutinyAgingPill(caseId);
+        return res;
+      };
+      wrappedSelect._agingEnhanced = true;
+      window.onCaseSelected = wrappedSelect;
+    }
+  }
+  installCaseAgingHooks();
+
+  window.onMgmtAgingControlChanged = onMgmtAgingControlChanged;
+  window.toggleMgmtAgingChip = toggleMgmtAgingChip;
+  window.toggleMgmtSortOldestFirst = toggleMgmtSortOldestFirst;
   window.rotateAttendanceSelfie = rotateAttendanceSelfie;
   window.rotateSitePhotoSlot = rotateSitePhotoSlot;
   window.saveSelfieRotationToCase = saveSelfieRotationToCase;
@@ -2740,6 +3108,9 @@
   setTimeout(() => {
     enforceTwoEmpanelledBanks();
     installEditCasePrevLoanHooks();
+    installCaseAgingHooks();
+    _updateScrutinyAgingPill();
+    _enhanceManagementTableAging();
     const bannerDateInp = document.getElementById("mgmtDailyReportDateInput");
     if (bannerDateInp && !bannerDateInp.value) {
       try {

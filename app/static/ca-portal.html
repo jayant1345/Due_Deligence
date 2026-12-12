@@ -312,6 +312,7 @@
           <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
           <span id="dispCaseStatus">PENDING_CA_REVIEW</span>
         </span>
+        <span id="dispCaseAgingPill" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-mono text-[11px] font-bold border" title="Pending age calculated from case creation date"></span>
         <div class="hidden md:flex items-center gap-2 border-l border-outline-variant pl-3 text-xs">
           <span class="text-on-surface-variant">Applicant:</span>
           <span id="dispApplicantName" class="font-bold text-on-surface">Mrs. Rajkunvarba Pradeepsinh Vaghela</span>
@@ -1774,7 +1775,22 @@
           <h3 class="font-headline font-bold text-sm text-on-surface">Case Portfolio & Field Visit History Records</h3>
           <span id="mgmtFilteredCount" class="font-mono text-[10px] px-2 py-0.5 rounded bg-blue-50 text-primary-container border border-blue-200 font-bold">5 Cases Found</span>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- Aging Filter & Sort -->
+          <div class="flex items-center gap-1.5 bg-surface-container-lowest border border-outline-variant rounded-lg px-2 py-1 font-mono text-[10px]">
+            <span class="material-symbols-outlined text-[14px] text-amber-700">hourglass_top</span>
+            <select id="mgmtFilterAging" onchange="onMgmtAgingControlChanged()" class="text-[11px] font-bold text-on-surface bg-transparent border-0 p-0 focus:ring-0 cursor-pointer" title="Filter pending cases by age (days since case creation)">
+              <option value="ALL">All Ages</option>
+              <option value="fresh">🟢 0–2 Days (Fresh)</option>
+              <option value="attention">🟡 3–5 Days (Attention)</option>
+              <option value="delayed">🟠 6–10 Days (Delayed)</option>
+              <option value="overdue">🔴 11+ Days (Overdue)</option>
+            </select>
+          </div>
+          <button type="button" id="btnMgmtSortOldest" onclick="toggleMgmtSortOldestFirst()" class="px-2.5 py-1 rounded bg-surface-container hover:bg-surface-container-high border border-outline-variant text-[11px] font-mono font-bold text-on-surface flex items-center gap-1 transition-colors cursor-pointer" title="Toggle sorting oldest pending cases first">
+            <span class="material-symbols-outlined text-[14px]">sort</span>
+            <span id="btnMgmtSortOldestText">Oldest First</span>
+          </button>
           <!-- Active cases load by default (fast); Completed/Certified cases are only fetched
                from the server when this tab is opened, so a growing archive of finished cases
                never has to be loaded just to view what's still active. -->
@@ -1789,11 +1805,23 @@
         </div>
       </div>
 
+      <!-- Pending Case Aging Color Summary Bar (click any bucket to filter) -->
+      <div id="mgmtAgingSummaryBar" class="px-3.5 py-2 border-b border-outline-variant/70 bg-surface-container-lowest flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="text-[10px] font-bold uppercase text-outline tracking-wider mr-1">Pending Aging:</span>
+          <button type="button" data-aging-chip="fresh" onclick="toggleMgmtAgingChip('fresh')" class="px-2 py-0.5 rounded-full font-bold border transition-all cursor-pointer" style="background:#ecfdf5;color:#047857;border-color:#6ee7b7;" title="Click to filter 0–2 Days pending cases">🟢 0–2d: <span id="agingCountFresh">0</span></button>
+          <button type="button" data-aging-chip="attention" onclick="toggleMgmtAgingChip('attention')" class="px-2 py-0.5 rounded-full font-bold border transition-all cursor-pointer" style="background:#fffbeb;color:#b45309;border-color:#fcd34d;" title="Click to filter 3–5 Days pending cases">🟡 3–5d: <span id="agingCountAttention">0</span></button>
+          <button type="button" data-aging-chip="delayed" onclick="toggleMgmtAgingChip('delayed')" class="px-2 py-0.5 rounded-full font-bold border transition-all cursor-pointer" style="background:#fff7ed;color:#c2410c;border-color:#fdba74;" title="Click to filter 6–10 Days pending cases">🟠 6–10d: <span id="agingCountDelayed">0</span></button>
+          <button type="button" data-aging-chip="overdue" onclick="toggleMgmtAgingChip('overdue')" class="px-2 py-0.5 rounded-full font-bold border transition-all cursor-pointer" style="background:#fff1f2;color:#be123c;border-color:#fda4af;" title="Click to filter 11+ Days overdue cases">🔴 11+d: <span id="agingCountOverdue">0</span></button>
+        </div>
+        <span class="text-[10px] text-outline">Calculated from Case Creation Date (IST)</span>
+      </div>
+
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse">
           <thead>
             <tr class="border-b border-outline-variant bg-surface-container-high/40 text-[10px] font-mono text-outline uppercase tracking-wider">
-              <th class="py-2.5 px-3">Month & Case Ref</th>
+              <th class="py-2.5 px-3">Case Ref, Created &amp; Aging</th>
               <th class="py-2.5 px-3">Applicant & Phone</th>
               <th class="py-2.5 px-3">Bank & Branch</th>
               <th class="py-2.5 px-3">Facility & Amount</th>
@@ -2521,7 +2549,7 @@
   </div>
 
   <script src="/static/ca-portal.js?v=42"></script>
-  <script src="/static/active-sessions.js?v=17"></script>
+  <script src="/static/active-sessions.js?v=18"></script>
 
   <!-- HIGH RESOLUTION DOCUMENT INSPECTION LIGHTBOX MODAL WITH ZOOM & 3D FLIP -->
   <div id="docZoomModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
