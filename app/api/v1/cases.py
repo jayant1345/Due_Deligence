@@ -235,6 +235,7 @@ async def _compute_and_heal_case_visit_telemetry(db: AsyncSession, cases: List[L
         "applicant_5_phone",
         "extra_co_applicants",
         "pdf_ingest",
+        "document_checklist",
     )
 
     for c in cases:

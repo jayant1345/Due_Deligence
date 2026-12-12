@@ -313,6 +313,7 @@
           <span id="dispCaseStatus">PENDING_CA_REVIEW</span>
         </span>
         <span id="dispCaseAgingPill" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-mono text-[11px] font-bold border" title="Pending age calculated from case creation date"></span>
+        <button type="button" id="dispCaseDocChecklistPill" onclick="if (typeof activeCaseId !== 'undefined' && activeCaseId) openEditCaseModal(activeCaseId);" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-mono text-[11px] font-bold border cursor-pointer transition-opacity hover:opacity-85" title="Click to view or update Case Document Checklist"></button>
         <div class="hidden md:flex items-center gap-2 border-l border-outline-variant pl-3 text-xs">
           <span class="text-on-surface-variant">Applicant:</span>
           <span id="dispApplicantName" class="font-bold text-on-surface">Mrs. Rajkunvarba Pradeepsinh Vaghela</span>
@@ -2193,6 +2194,11 @@
             </div>
             <div class="col-span-2 text-[10px] font-mono text-slate-600 bg-surface-container-low border border-outline-variant rounded-lg p-1.5">Applicant 5: Home visit only (no office visit)</div>
           </div>
+
+          <!-- DOCUMENT CHECKLIST (CA Office Intake Verification) -->
+          <div id="tabNcDocChecklistWrapper" class="pt-2 border-t border-outline-variant/80">
+            <div id="tabNcDocChecklistContainer"></div>
+          </div>
         </div>
       </div>
 
@@ -2549,7 +2555,7 @@
   </div>
 
   <script src="/static/ca-portal.js?v=42"></script>
-  <script src="/static/active-sessions.js?v=18"></script>
+  <script src="/static/active-sessions.js?v=19"></script>
 
   <!-- HIGH RESOLUTION DOCUMENT INSPECTION LIGHTBOX MODAL WITH ZOOM & 3D FLIP -->
   <div id="docZoomModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
@@ -3878,6 +3884,11 @@
               <input id="ecPrevLoanDate" type="text" autocomplete="off" placeholder="DD/MM/YYYY" class="w-full text-xs font-semibold bg-white border border-purple-300 rounded-lg p-1.5 focus:ring-primary-container"/>
             </div>
           </div>
+        </div>
+
+        <!-- Optional CA Office Document Checklist (View / Update anytime) -->
+        <div id="ecDocChecklistWrapper" class="pt-1">
+          <div id="ecDocChecklistContainer"></div>
         </div>
 
         <div class="pt-2 flex items-center justify-between gap-2 border-t border-outline-variant">
