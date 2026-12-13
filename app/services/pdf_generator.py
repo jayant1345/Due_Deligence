@@ -1293,41 +1293,70 @@ def generate_certified_cpv_report(
     story.append(PageBreak())
     add_firm_header(5)
     
-    is_working = isinstance(field_form, dict) and field_form.get("occupation") not in ("Housewife", "House Wife", "Student", "Unemployed", None) and not is_student
-    is_business = str(field_form.get("occupation") or "").strip().lower() == "business"
+    btu = field_form.get("builder_tie_up") if isinstance(field_form, dict) and isinstance(field_form.get("builder_tie_up"), dict) else None
+    has_btu = bool(btu and any(
+        (isinstance(v, list) and len(v) > 0) or (not isinstance(v, list) and str(v or "").strip())
+        for v in btu.values()
+    ))
+    is_working = has_btu or (isinstance(field_form, dict) and field_form.get("occupation") not in ("Housewife", "House Wife", "Student", "Unemployed", None) and not is_student)
+    is_business = has_btu or str(field_form.get("occupation") or "").strip().lower() == "business"
     if is_working:
-        anx_b_title = "Office Verification (Business Premises)" if is_business else "Office Verification (Salaried / Employer Premises)"
+        if has_btu:
+            anx_b_title = "Office / Site Verification (Builder Tie-Up)"
+        else:
+            anx_b_title = "Office Verification (Business Premises)" if is_business else "Office Verification (Salaried / Employer Premises)"
         story.append(Paragraph(f"__________Annexure ‘B’__________<br/>{anx_b_title}", anx_title_style))
         story.append(Spacer(1, 4))
         # Two named references, same pattern as the residence neighbours - back-compat with the
         # older single "reference" field for cases saved before this was split in two.
         office_refs_list = [
             (r if " - " in str(r) else f"{r} - Relationship not mentioned")
-            for r in [office.get("reference_1") or office.get("reference"), office.get("reference_2")]
+            for r in [
+                office.get("reference_1") or office.get("reference") or (btu.get("ref1_formatted") if has_btu else None),
+                office.get("reference_2") or (btu.get("ref2_formatted") if has_btu else None),
+            ]
             if r and str(r).strip()
         ]
         office_refs_val = "<br/>".join(f"{i + 1}. {r}" for i, r in enumerate(office_refs_list)) or NOT_CAPTURED
         office_assessment = office.get("assessment") or None
         assessment_html = f"<font color='#059669'><b>{office_assessment}</b></font>" if office_assessment else "<font color='#059669'><b>POSITIVE</b></font>"
+        eff_firm_name = firm_name or (btu.get("firm_name") if has_btu else None)
+        eff_office_addr = office_addr or (btu.get("site_address") if has_btu else None)
+        eff_firm_type = office.get("firm_type") or (btu.get("firm_type") if has_btu else None)
+        eff_est_since = office.get("established_since") or (btu.get("last_project_working") if has_btu else None)
+        eff_who_meet = office.get("who_meet") or (btu.get("person_met_formatted") if has_btu else None)
         p5_grid = [
-            [Paragraph("<b>Firm Name</b>", table_cell_bold), Paragraph(firm_name or NOT_CAPTURED, table_cell_style)],
-            [Paragraph("<b>Premises Address</b>", table_cell_bold), Paragraph(office_addr or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>Firm Name</b>", table_cell_bold), Paragraph(eff_firm_name or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>Premises Address</b>", table_cell_bold), Paragraph(eff_office_addr or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Landmark</b>", table_cell_bold), Paragraph(office.get("landmark") or NOT_CAPTURED, table_cell_style)],
-            [Paragraph("<b>Firm Type</b>", table_cell_bold), Paragraph(office.get("firm_type") or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>Firm Type</b>", table_cell_bold), Paragraph(eff_firm_type or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Premises Ownership</b>", table_cell_bold), Paragraph(office.get("premises_ownership") or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Premises Owner Name</b>", table_cell_bold), Paragraph(office_premises_owner, table_cell_style)],
-            [Paragraph("<b>Established since</b>", table_cell_bold), Paragraph(office.get("established_since") or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>Established since</b>", table_cell_bold), Paragraph(eff_est_since or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Location</b>", table_cell_bold), Paragraph(office.get("location") or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Name board Visibility</b>", table_cell_bold), Paragraph(office.get("nameboard") or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Infrastructure of premises</b>", table_cell_bold), Paragraph(office.get("infrastructure") or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Number of Workers</b>", table_cell_bold), Paragraph(office.get("employees") or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Reg No. / Emp No.</b>", table_cell_bold), Paragraph(resolved_reg_or_emp or office.get("reg_no") or NOT_CAPTURED, table_cell_style)],
-            [Paragraph("<b>Line of Business / Position at Work</b>", table_cell_bold), Paragraph(position or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>Line of Business / Position at Work</b>", table_cell_bold), Paragraph(position or ("Builder / Developer" if has_btu else NOT_CAPTURED), table_cell_style)],
             [Paragraph("<b>Assets Visible</b>", table_cell_bold), Paragraph(office.get("assets") or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Reference</b>", table_cell_bold), Paragraph(office_refs_val, table_cell_style)],
             [Paragraph("<b>Overall Assessment</b>", table_cell_bold), Paragraph(assessment_html, table_cell_style)],
-            [Paragraph("<b>Who meet?</b>", table_cell_bold), Paragraph(office.get("who_meet") or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>Who meet?</b>", table_cell_bold), Paragraph(eff_who_meet or NOT_CAPTURED, table_cell_style)],
         ]
+        if has_btu:
+            btu_pdf_rows = [
+                ("Site / Project Name", btu.get("site_name")),
+                ("Last / Current Project Working", btu.get("last_project_working")),
+                ("Total Projects (Completed & Working)", btu.get("projects_summary")),
+                ("Total Labour Working at Site", btu.get("labour_count")),
+                ("Total Office Staff", btu.get("office_staff_count")),
+                ("Site Type & Total Units Breakdown", btu.get("site_units_summary")),
+            ]
+            for b_lbl, b_val in btu_pdf_rows:
+                clean_b = _strip_regional_script(str(b_val or "").strip())
+                if clean_b:
+                    p5_grid.append([Paragraph(f"<b>{b_lbl}</b>", table_cell_bold), Paragraph(clean_b, table_cell_style)])
     else:
         non_work_label = "Student" if is_student else "Housewife"
         story.append(Paragraph(f"__________Annexure ‘B’__________<br/>Office Verification ({non_work_label})", anx_title_style))

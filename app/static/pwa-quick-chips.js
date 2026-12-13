@@ -593,6 +593,8 @@
     }
   }
 
+  const _pwaPublicMetaCache = {};
+
   function syncCaEnteredIncomeInPwa() {
     try {
       const sel = document.getElementById("pwaCaseSelector");
@@ -600,33 +602,719 @@
       const c = key && typeof caseRegistryPwa !== "undefined" && caseRegistryPwa ? caseRegistryPwa[key] : null;
       if (!c || !c.id) {
         _renderPwaIncomeBannerAndAutofill(null, null);
+        syncBuilderTieUpUiForCase(c, null);
         return;
       }
       const cacheKey = String(c.id);
       if (Object.prototype.hasOwnProperty.call(_pwaIncomeCache, cacheKey)) {
         _renderPwaIncomeBannerAndAutofill(_pwaIncomeCache[cacheKey], c);
+        syncBuilderTieUpUiForCase(c, _pwaPublicMetaCache[cacheKey] || null);
         return;
       }
+      // Show Builder Tie Up UI immediately if caseRegistryPwa already knows loan_type
+      syncBuilderTieUpUiForCase(c, null);
       fetch(`/api/v1/cases/public/${encodeURIComponent(c.id)}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           let inc = null;
+          let btu = null;
           if (data && data.field_form_data) {
             const ff = typeof data.field_form_data === "string" ? JSON.parse(data.field_form_data || "{}") : data.field_form_data;
             if (ff && ff.income_status && typeof ff.income_status === "object") {
               inc = ff.income_status;
             }
+            if (ff && ff.builder_tie_up && typeof ff.builder_tie_up === "object") {
+              btu = ff.builder_tie_up;
+            }
           }
           _pwaIncomeCache[cacheKey] = inc;
+          _pwaPublicMetaCache[cacheKey] = {
+            loan_type: (data && data.loan_type) || "",
+            office_address: (data && data.office_address) || "",
+            builder_tie_up: btu,
+          };
           // Only render if this case is still the selected one
           const curKey = sel ? sel.value : null;
           const curC = curKey && typeof caseRegistryPwa !== "undefined" && caseRegistryPwa ? caseRegistryPwa[curKey] : null;
           if (curC && String(curC.id) === cacheKey) {
             _renderPwaIncomeBannerAndAutofill(inc, curC);
+            syncBuilderTieUpUiForCase(curC, _pwaPublicMetaCache[cacheKey]);
           }
         })
         .catch(() => {});
     } catch (_) {}
+  }
+
+  // ==========================================
+  // BUILDER TIE-UP SPECIAL OFFICE / SITE VERIFICATION QUESTIONNAIRE
+  // Shown ONLY when Loan Facility is "Builder Tie Up" (or case ref contains -BTIE-).
+  // Uses maximum one-tap radio chips, multi-select checkboxes, and dropdowns.
+  // ==========================================
+  const BTU_RADIO_CONFIGS = [
+    {
+      key: "person_met_role",
+      inputId: "btuPersonMetRole",
+      containerId: "btuChipsPersonMetRole",
+      options: [
+        { value: "Sales Executive", gu: "સેલ્સ એક્ઝિક્યુટિવ" },
+        { value: "Site Engineer", gu: "સાઇટ એન્જિનિયર" },
+        { value: "Project Manager", gu: "પ્રોજેક્ટ મેનેજર" },
+        { value: "Site Supervisor", gu: "સુપરવાઇઝર" },
+        { value: "GM", gu: "જી.એમ." },
+        { value: "Partner / Director", gu: "પાર્ટનર / ડિરેક્ટર" },
+        { value: "Accountant", gu: "એકાઉન્ટન્ટ" },
+        { value: "Admin / Receptionist", gu: "એડમિન" },
+      ],
+    },
+    {
+      key: "firm_type",
+      inputId: "btuFirmType",
+      containerId: "btuChipsFirmType",
+      options: [
+        { value: "LLP", gu: "એલએલપી" },
+        { value: "Partnership", gu: "ભાગીદારી" },
+        { value: "Private Limited", gu: "પ્રા. લિ." },
+        { value: "Proprietorship", gu: "માલિકી" },
+        { value: "Public Limited", gu: "પબ્લિક લિ." },
+      ],
+    },
+    {
+      key: "last_project_working",
+      inputId: "btuLastProjectWorking",
+      containerId: "btuChipsLastProjectWorking",
+      options: [
+        { value: "Less than 1 Year", gu: "< ૧ વર્ષ" },
+        { value: "1 Year", gu: "૧ વર્ષ" },
+        { value: "2 Years", gu: "૨ વર્ષ" },
+        { value: "3 Years", gu: "૩ વર્ષ" },
+        { value: "4 Years", gu: "૪ વર્ષ" },
+        { value: "5 Years", gu: "૫ વર્ષ" },
+        { value: "5+ Years", gu: "૫+ વર્ષ" },
+        { value: "10+ Years", gu: "૧૦+ વર્ષ" },
+      ],
+    },
+    {
+      key: "labour_count",
+      inputId: "btuLabourCount",
+      containerId: "btuChipsLabourCount",
+      options: [
+        { value: "10 Plus", gu: "૧૦+" },
+        { value: "20 Plus", gu: "૨૦+" },
+        { value: "30 Plus", gu: "૩૦+" },
+        { value: "50 Plus", gu: "૫૦+" },
+        { value: "75 Plus", gu: "૭૫+" },
+        { value: "100 Plus", gu: "૧૦૦+" },
+        { value: "150 Plus", gu: "૧૫૦+" },
+        { value: "200 Plus", gu: "૨૦૦+" },
+      ],
+    },
+    {
+      key: "office_staff_count",
+      inputId: "btuOfficeStaff",
+      containerId: "btuChipsOfficeStaff",
+      options: [
+        { value: "1-5", gu: "૧-૫" },
+        { value: "5 Plus", gu: "૫+" },
+        { value: "10 Plus", gu: "૧૦+" },
+        { value: "15 Plus", gu: "૧૫+" },
+        { value: "20 Plus", gu: "૨૦+" },
+        { value: "25 Plus", gu: "૨૫+" },
+        { value: "30 Plus", gu: "૩૦+" },
+        { value: "50 Plus", gu: "૫૦+" },
+      ],
+    },
+  ];
+
+  const BTU_SITE_TYPE_OPTIONS = [
+    { value: "Residential", gu: "રહેણાંક" },
+    { value: "Commercial", gu: "વ્યાપારી" },
+    { value: "Plotting / Bungalows", gu: "પ્લોટિંગ / બંગલો" },
+  ];
+
+  const BTU_RES_BHK_OPTIONS = [
+    { value: "1 BHK", gu: "૧ BHK" },
+    { value: "2 BHK", gu: "૨ BHK" },
+    { value: "3 BHK", gu: "૩ BHK" },
+    { value: "4 BHK", gu: "૪ BHK" },
+    { value: "5 BHK", gu: "૫ BHK" },
+    { value: "Penthouse", gu: "પેન્ટહાઉસ" },
+    { value: "Bungalow / Villa", gu: "બંગલો / વિલા" },
+    { value: "Duplex", gu: "ડુપ્લેક્સ" },
+  ];
+
+  const BTU_COMM_TYPE_OPTIONS = [
+    { value: "Shops", gu: "દુકાનો" },
+    { value: "Offices", gu: "ઓફીસ" },
+    { value: "Showrooms", gu: "શોરૂમ" },
+    { value: "Warehouse / Shed", gu: "ગોડાઉન / શેડ" },
+  ];
+
+  const _btuOtherOpen = {};
+  let _btuSiteTypes = [];
+  let _btuResBhks = [];
+  let _btuCommTypes = [];
+  let _btuHydratedCaseKey = null;
+  let _btuHydratedFromServer = false;
+  let _btuStdOfficeExpanded = false;
+
+  function _isBuilderTieUpCase(c, publicMeta) {
+    const parts = [
+      c && c.loan_type,
+      publicMeta && publicMeta.loan_type,
+      c && c.case_no,
+      (document.getElementById("loanTypeDisplay") || {}).textContent,
+    ]
+      .filter(Boolean)
+      .map((s) => String(s).toLowerCase());
+    return parts.some(
+      (s) =>
+        s.includes("builder") ||
+        s.includes("tie up") ||
+        s.includes("tie-up") ||
+        s.includes("tie_up") ||
+        s.includes("-btie-")
+    );
+  }
+
+  function _applyBtuChipStyle(btn, selected) {
+    if (selected) {
+      btn.className =
+        "px-2.5 py-1.5 rounded-lg font-bold flex items-center gap-1 shadow-2xs active:scale-95 transition-all text-left cursor-pointer";
+      btn.style.background = "#d1fae5";
+      btn.style.color = "#064e3b";
+      btn.style.border = "1px solid #34d399";
+      btn.setAttribute("aria-pressed", "true");
+    } else {
+      btn.className =
+        "px-2.5 py-1.5 rounded-lg font-medium flex items-center gap-1 shadow-2xs active:scale-95 transition-all text-left cursor-pointer";
+      btn.style.background = "#ffffff";
+      btn.style.color = "#334155";
+      btn.style.border = "1px solid #cbd5e1";
+      btn.setAttribute("aria-pressed", "false");
+    }
+  }
+
+  function _renderBtuRadioGroup(cfg) {
+    const inputEl = document.getElementById(cfg.inputId);
+    const container = document.getElementById(cfg.containerId);
+    if (!inputEl || !container) return;
+
+    const rawVal = (inputEl.value || "").trim();
+    const normVal = _norm(rawVal);
+    const matched = cfg.options.find((o) => _norm(o.value) === normVal) || null;
+    const isCustom = Boolean(rawVal && !matched);
+    const isOtherOpen = isCustom || Boolean(_btuOtherOpen[cfg.inputId]);
+
+    container.innerHTML = "";
+    cfg.options.forEach((opt) => {
+      const selected = Boolean(matched && matched.value === opt.value && !_btuOtherOpen[cfg.inputId]);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      _applyBtuChipStyle(btn, selected);
+      btn.innerHTML =
+        `<span class="material-symbols-outlined text-[15px]" style="color:${selected ? "#047857" : "#64748b"};${selected ? "font-variation-settings:'FILL' 1;" : ""}">${selected ? "radio_button_checked" : "radio_button_unchecked"}</span>` +
+        `<span class="text-[11px] leading-tight">${opt.value} <span class="text-[10px] opacity-75">(${opt.gu})</span></span>`;
+      btn.addEventListener("click", () => {
+        _btuOtherOpen[cfg.inputId] = false;
+        inputEl.value = selected ? "" : opt.value;
+        _renderBtuRadioGroup(cfg);
+        _onBuilderTieUpChanged();
+      });
+      container.appendChild(btn);
+    });
+
+    const otherBtn = document.createElement("button");
+    otherBtn.type = "button";
+    _applyBtuChipStyle(otherBtn, isOtherOpen);
+    otherBtn.innerHTML =
+      `<span class="material-symbols-outlined text-[15px]" style="color:${isOtherOpen ? "#047857" : "#64748b"};${isOtherOpen ? "font-variation-settings:'FILL' 1;" : ""}">${isOtherOpen ? "radio_button_checked" : "radio_button_unchecked"}</span>` +
+      `<span class="text-[11px] leading-tight">Other <span class="text-[10px] opacity-75">(અન્ય)</span></span>`;
+    otherBtn.addEventListener("click", () => {
+      if (isOtherOpen && !rawVal) {
+        _btuOtherOpen[cfg.inputId] = false;
+        _renderBtuRadioGroup(cfg);
+        return;
+      }
+      _btuOtherOpen[cfg.inputId] = true;
+      if (matched) inputEl.value = "";
+      _renderBtuRadioGroup(cfg);
+      setTimeout(() => { try { inputEl.focus(); } catch (_) {} }, 20);
+    });
+    container.appendChild(otherBtn);
+
+    if (isOtherOpen) inputEl.classList.remove("hidden");
+    else inputEl.classList.add("hidden");
+  }
+
+  function _renderBtuMultiCheckboxGroup(containerId, options, selectedArr, onToggle) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    const normSet = new Set((selectedArr || []).map(_norm));
+    container.innerHTML = "";
+    options.forEach((opt) => {
+      const selected = normSet.has(_norm(opt.value));
+      const btn = document.createElement("button");
+      btn.type = "button";
+      _applyBtuChipStyle(btn, selected);
+      btn.innerHTML =
+        `<span class="material-symbols-outlined text-[15px]" style="color:${selected ? "#047857" : "#64748b"};${selected ? "font-variation-settings:'FILL' 1;" : ""}">${selected ? "check_box" : "check_box_outline_blank"}</span>` +
+        `<span class="text-[11px] leading-tight">${opt.value} <span class="text-[10px] opacity-75">(${opt.gu})</span></span>`;
+      btn.addEventListener("click", () => {
+        onToggle(opt.value);
+      });
+      container.appendChild(btn);
+    });
+  }
+
+  function _renderAllBtuMultiChips() {
+    _renderBtuMultiCheckboxGroup("btuChipsSiteType", BTU_SITE_TYPE_OPTIONS, _btuSiteTypes, (val) => {
+      const idx = _btuSiteTypes.findIndex((x) => _norm(x) === _norm(val));
+      if (idx >= 0) _btuSiteTypes.splice(idx, 1);
+      else _btuSiteTypes.push(val);
+      _renderAllBtuMultiChips();
+      _onBuilderTieUpChanged();
+    });
+    _renderBtuMultiCheckboxGroup("btuChipsResBhk", BTU_RES_BHK_OPTIONS, _btuResBhks, (val) => {
+      const idx = _btuResBhks.findIndex((x) => _norm(x) === _norm(val));
+      if (idx >= 0) _btuResBhks.splice(idx, 1);
+      else _btuResBhks.push(val);
+      _renderAllBtuMultiChips();
+      _onBuilderTieUpChanged();
+    });
+    _renderBtuMultiCheckboxGroup("btuChipsCommType", BTU_COMM_TYPE_OPTIONS, _btuCommTypes, (val) => {
+      const idx = _btuCommTypes.findIndex((x) => _norm(x) === _norm(val));
+      if (idx >= 0) _btuCommTypes.splice(idx, 1);
+      else _btuCommTypes.push(val);
+      _renderAllBtuMultiChips();
+      _onBuilderTieUpChanged();
+    });
+
+    const hasRes = _btuSiteTypes.some((x) => _norm(x) === "residential");
+    const hasComm = _btuSiteTypes.some((x) => _norm(x) === "commercial");
+    const resPanel = document.getElementById("btuResSubPanel");
+    const commPanel = document.getElementById("btuCommSubPanel");
+    if (resPanel) resPanel.classList.toggle("hidden", !hasRes);
+    if (commPanel) commPanel.classList.toggle("hidden", !hasComm);
+  }
+
+  function _getSelectWithOther(selId, otherId) {
+    const sel = document.getElementById(selId);
+    const oth = document.getElementById(otherId);
+    if (!sel) return "";
+    if (sel.value === "__other__") return oth ? oth.value.trim() : "";
+    return (sel.value || "").trim();
+  }
+
+  function _setSelectWithOther(selId, otherId, val) {
+    const sel = document.getElementById(selId);
+    const oth = document.getElementById(otherId);
+    if (!sel) return;
+    const v = String(val == null ? "" : val).trim();
+    if (!v) {
+      sel.value = "";
+      if (oth) { oth.value = ""; oth.classList.add("hidden"); }
+      return;
+    }
+    const opts = Array.from(sel.options).map((o) => o.value);
+    const matched = opts.find((ov) => ov && ov !== "__other__" && _norm(ov) === _norm(v));
+    if (matched) {
+      sel.value = matched;
+      if (oth) { oth.value = ""; oth.classList.add("hidden"); }
+    } else {
+      sel.value = "__other__";
+      if (oth) { oth.value = v; oth.classList.remove("hidden"); }
+    }
+  }
+
+  function _updateBtuSummaries() {
+    const comp = _getSelectWithOther("btuProjectsCompleted", "btuProjectsCompletedOther");
+    const work = _getSelectWithOther("btuProjectsWorking", "btuProjectsWorkingOther");
+    const projPill = document.getElementById("btuProjectsSummaryPill");
+    if (projPill) {
+      const parts = [];
+      if (comp) parts.push(`${comp} Completed`);
+      if (work) parts.push(`${work} Working`);
+      if (parts.length) {
+        projPill.textContent = parts.join(" & ");
+        projPill.classList.remove("hidden");
+      } else {
+        projPill.textContent = "";
+        projPill.classList.add("hidden");
+      }
+    }
+
+    const resUnits = (document.getElementById("btuResUnits") || {}).value ? String(document.getElementById("btuResUnits").value).trim() : "";
+    const commUnits = (document.getElementById("btuCommUnits") || {}).value ? String(document.getElementById("btuCommUnits").value).trim() : "";
+    const totalUnits = (document.getElementById("btuTotalUnits") || {}).value ? String(document.getElementById("btuTotalUnits").value).trim() : "";
+    const summaryEl = document.getElementById("btuUnitsSummaryPreview");
+    if (summaryEl) {
+      const parts = [];
+      if (_btuSiteTypes.length) parts.push(`${_btuSiteTypes.join(" & ")} Site`);
+      if (totalUnits) parts.push(`Total Units: ${totalUnits}`);
+      if (resUnits || _btuResBhks.length) {
+        const bhkStr = _btuResBhks.length ? ` (${_btuResBhks.join(", ")})` : "";
+        parts.push(`Residential: ${resUnits || "-"}${bhkStr}`);
+      }
+      if (commUnits || _btuCommTypes.length) {
+        const ctStr = _btuCommTypes.length ? ` (${_btuCommTypes.join(", ")})` : "";
+        parts.push(`Commercial: ${commUnits || "-"}${ctStr}`);
+      }
+      if (parts.length) {
+        summaryEl.textContent = parts.join(" | ");
+        summaryEl.classList.remove("hidden");
+      } else {
+        summaryEl.textContent = "";
+        summaryEl.classList.add("hidden");
+      }
+    }
+  }
+
+  function collectBuilderTieUpData() {
+    const val = (id) => {
+      const el = document.getElementById(id);
+      return el ? String(el.value || "").trim() : "";
+    };
+    const pName = val("btuPersonMetName");
+    const pPhone = val("btuPersonMetPhone");
+    const pRole = val("btuPersonMetRole");
+    const personMetFormatted = [pName, pPhone, pRole].filter(Boolean).join(" - ");
+
+    const firmName = val("btuFirmName");
+    const firmType = val("btuFirmType");
+    const siteName = val("btuSiteName");
+    const siteAddress = val("btuSiteAddress");
+    const lastProjectWorking = val("btuLastProjectWorking");
+
+    const projCompleted = _getSelectWithOther("btuProjectsCompleted", "btuProjectsCompletedOther");
+    const projWorking = _getSelectWithOther("btuProjectsWorking", "btuProjectsWorkingOther");
+    const projParts = [];
+    if (projCompleted) projParts.push(`${projCompleted} Completed`);
+    if (projWorking) projParts.push(`${projWorking} Working`);
+    const projectsSummary = projParts.join(" & ");
+
+    const labourCount = val("btuLabourCount");
+    const officeStaffCount = val("btuOfficeStaff");
+
+    const ref1Name = val("btuRef1Name");
+    const ref1Role = _getSelectWithOther("btuRef1Role", "btuRef1RoleOther");
+    const ref1Formatted = ref1Name ? (ref1Role ? `${ref1Name} - ${ref1Role}` : ref1Name) : "";
+
+    const ref2Name = val("btuRef2Name");
+    const ref2Role = _getSelectWithOther("btuRef2Role", "btuRef2RoleOther");
+    const ref2Formatted = ref2Name ? (ref2Role ? `${ref2Name} - ${ref2Role}` : ref2Name) : "";
+
+    const siteTypes = _btuSiteTypes.slice();
+    const resUnits = val("btuResUnits");
+    const resBhk = _btuResBhks.slice();
+    const commUnits = val("btuCommUnits");
+    const commTypes = _btuCommTypes.slice();
+    const totalUnits = val("btuTotalUnits");
+
+    const unitParts = [];
+    if (siteTypes.length) unitParts.push(`${siteTypes.join(" & ")} Site`);
+    if (totalUnits) unitParts.push(`Total Units: ${totalUnits}`);
+    if (resUnits || resBhk.length) {
+      unitParts.push(`Residential: ${resUnits || "-"}${resBhk.length ? ` (${resBhk.join(", ")})` : ""}`);
+    }
+    if (commUnits || commTypes.length) {
+      unitParts.push(`Commercial: ${commUnits || "-"}${commTypes.length ? ` (${commTypes.join(", ")})` : ""}`);
+    }
+    const siteUnitsSummary = unitParts.join(" | ");
+
+    return {
+      person_met_name: pName,
+      person_met_phone: pPhone,
+      person_met_role: pRole,
+      person_met_formatted: personMetFormatted,
+      firm_name: firmName,
+      firm_type: firmType,
+      site_name: siteName,
+      site_address: siteAddress,
+      last_project_working: lastProjectWorking,
+      projects_completed: projCompleted,
+      projects_working: projWorking,
+      projects_summary: projectsSummary,
+      labour_count: labourCount,
+      office_staff_count: officeStaffCount,
+      ref1_name: ref1Name,
+      ref1_role: ref1Role,
+      ref1_formatted: ref1Formatted,
+      ref2_name: ref2Name,
+      ref2_role: ref2Role,
+      ref2_formatted: ref2Formatted,
+      site_types: siteTypes,
+      residential_units: resUnits,
+      residential_bhk: resBhk,
+      commercial_units: commUnits,
+      commercial_types: commTypes,
+      total_units: totalUnits,
+      site_units_summary: siteUnitsSummary,
+    };
+  }
+
+  function _hasAnyBuilderTieUpAnswer(b) {
+    if (!b || typeof b !== "object") return false;
+    return Boolean(
+      b.person_met_name ||
+      b.person_met_phone ||
+      b.person_met_role ||
+      b.firm_name ||
+      b.site_name ||
+      b.last_project_working ||
+      b.projects_completed ||
+      b.projects_working ||
+      b.labour_count ||
+      b.office_staff_count ||
+      b.ref1_name ||
+      b.ref2_name ||
+      b.total_units ||
+      b.residential_units ||
+      b.commercial_units ||
+      (Array.isArray(b.site_types) && b.site_types.length)
+    );
+  }
+
+  function _mirrorBuilderTieUpToStandardOffice() {
+    const b = collectBuilderTieUpData();
+    const fOcc = document.getElementById("formOccupation");
+    if (fOcc && (fOcc.value === "Job" || !fOcc.value)) {
+      fOcc.value = "Business";
+    }
+    const fWfh = document.getElementById("formWorkFromHome");
+    if (fWfh) fWfh.value = "No";
+
+    const fDesig = document.getElementById("formDesignation");
+    if (fDesig && !fDesig.value.trim()) fDesig.value = "Builder / Developer";
+
+    const fFirm = document.getElementById("formFirmName");
+    if (fFirm && b.firm_name) fFirm.value = b.firm_name;
+
+    const fFirmType = document.getElementById("formFirmType");
+    if (fFirmType && b.firm_type) {
+      const match = Array.from(fFirmType.options).find((o) => _norm(o.value) === _norm(b.firm_type));
+      fFirmType.value = match ? match.value : "Other";
+    }
+
+    const fAddr = document.getElementById("formOfficeAddress");
+    if (fAddr && b.site_address) fAddr.value = b.site_address;
+
+    const fEst = document.getElementById("formEstablishedSince");
+    if (fEst && b.last_project_working) fEst.value = b.last_project_working;
+
+    const fWorkers = document.getElementById("formNumWorkers");
+    if (fWorkers && (b.labour_count || b.office_staff_count)) {
+      const wp = [];
+      if (b.labour_count) wp.push(`Labour: ${b.labour_count}`);
+      if (b.office_staff_count) wp.push(`Office Staff: ${b.office_staff_count}`);
+      fWorkers.value = wp.join(", ");
+    }
+
+    const fWho = document.getElementById("formOfficeWhoMeet");
+    if (fWho && b.person_met_formatted) fWho.value = b.person_met_formatted;
+
+    const fRefs = document.getElementById("formOfficeReferences");
+    if (fRefs && (b.ref1_formatted || b.ref2_formatted)) {
+      fRefs.value = [b.ref1_formatted, b.ref2_formatted].filter(Boolean).join(", ");
+    }
+  }
+
+  function _onBuilderTieUpChanged() {
+    _updateBtuSummaries();
+    _mirrorBuilderTieUpToStandardOffice();
+    if (typeof window.schedulePwaFormAutoSave === "function") {
+      try { window.schedulePwaFormAutoSave(); } catch (_) {}
+    }
+  }
+
+  function _hydrateBuilderTieUpFields(btu, c, publicMeta) {
+    const b = btu && typeof btu === "object" ? btu : {};
+    const setVal = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.value = v != null ? String(v) : "";
+    };
+    Object.keys(_btuOtherOpen).forEach((k) => { _btuOtherOpen[k] = false; });
+
+    setVal("btuPersonMetName", b.person_met_name || "");
+    setVal("btuPersonMetPhone", b.person_met_phone || "");
+    setVal("btuPersonMetRole", b.person_met_role || "");
+    setVal("btuFirmName", b.firm_name || (document.getElementById("formFirmName") || {}).value || "");
+    setVal("btuFirmType", b.firm_type || (document.getElementById("formFirmType") || {}).value || "");
+    setVal("btuSiteName", b.site_name || "");
+    setVal(
+      "btuSiteAddress",
+      b.site_address ||
+        (document.getElementById("formOfficeAddress") || {}).value ||
+        (publicMeta && publicMeta.office_address) ||
+        (c && c.office_address) ||
+        ""
+    );
+    setVal("btuLastProjectWorking", b.last_project_working || "");
+    _setSelectWithOther("btuProjectsCompleted", "btuProjectsCompletedOther", b.projects_completed || "");
+    _setSelectWithOther("btuProjectsWorking", "btuProjectsWorkingOther", b.projects_working || "");
+    setVal("btuLabourCount", b.labour_count || "");
+    setVal("btuOfficeStaff", b.office_staff_count || "");
+    setVal("btuRef1Name", b.ref1_name || "");
+    _setSelectWithOther("btuRef1Role", "btuRef1RoleOther", b.ref1_role || "");
+    setVal("btuRef2Name", b.ref2_name || "");
+    _setSelectWithOther("btuRef2Role", "btuRef2RoleOther", b.ref2_role || "");
+
+    _btuSiteTypes = Array.isArray(b.site_types) ? b.site_types.slice() : [];
+    _btuResBhks = Array.isArray(b.residential_bhk) ? b.residential_bhk.slice() : [];
+    _btuCommTypes = Array.isArray(b.commercial_types) ? b.commercial_types.slice() : [];
+    setVal("btuResUnits", b.residential_units || "");
+    setVal("btuCommUnits", b.commercial_units || "");
+    setVal("btuTotalUnits", b.total_units || "");
+
+    BTU_RADIO_CONFIGS.forEach(_renderBtuRadioGroup);
+    _renderAllBtuMultiChips();
+    _updateBtuSummaries();
+  }
+
+  function _bindBuilderTieUpListeners() {
+    const sec = document.getElementById("builderTieUpOfficeSection");
+    if (!sec || sec._btuBound) return;
+    sec._btuBound = true;
+
+    const textIds = [
+      "btuPersonMetName",
+      "btuPersonMetPhone",
+      "btuPersonMetRole",
+      "btuFirmName",
+      "btuFirmType",
+      "btuSiteName",
+      "btuSiteAddress",
+      "btuLastProjectWorking",
+      "btuProjectsCompletedOther",
+      "btuProjectsWorkingOther",
+      "btuLabourCount",
+      "btuOfficeStaff",
+      "btuRef1Name",
+      "btuRef1RoleOther",
+      "btuRef2Name",
+      "btuRef2RoleOther",
+      "btuTotalUnits",
+    ];
+    textIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("input", _onBuilderTieUpChanged);
+    });
+
+    const autoSumTotal = () => {
+      const rVal = parseInt((document.getElementById("btuResUnits") || {}).value || "", 10);
+      const cVal = parseInt((document.getElementById("btuCommUnits") || {}).value || "", 10);
+      const totEl = document.getElementById("btuTotalUnits");
+      if (totEl && (!isNaN(rVal) || !isNaN(cVal))) {
+        totEl.value = String((isNaN(rVal) ? 0 : rVal) + (isNaN(cVal) ? 0 : cVal));
+      }
+      _onBuilderTieUpChanged();
+    };
+    const rEl = document.getElementById("btuResUnits");
+    const cEl = document.getElementById("btuCommUnits");
+    if (rEl) rEl.addEventListener("input", autoSumTotal);
+    if (cEl) cEl.addEventListener("input", autoSumTotal);
+
+    const selPairs = [
+      ["btuProjectsCompleted", "btuProjectsCompletedOther"],
+      ["btuProjectsWorking", "btuProjectsWorkingOther"],
+      ["btuRef1Role", "btuRef1RoleOther"],
+      ["btuRef2Role", "btuRef2RoleOther"],
+    ];
+    selPairs.forEach(([sid, oid]) => {
+      const sel = document.getElementById(sid);
+      const oth = document.getElementById(oid);
+      if (sel) {
+        sel.addEventListener("change", () => {
+          if (oth) {
+            if (sel.value === "__other__") {
+              oth.classList.remove("hidden");
+              setTimeout(() => { try { oth.focus(); } catch (_) {} }, 20);
+            } else {
+              oth.classList.add("hidden");
+            }
+          }
+          _onBuilderTieUpChanged();
+        });
+      }
+    });
+
+    const toggleBtn = document.getElementById("btuToggleStdOfficeBtn");
+    if (toggleBtn) {
+      toggleBtn.addEventListener("click", () => {
+        _btuStdOfficeExpanded = !_btuStdOfficeExpanded;
+        const stdWrap = document.getElementById("officeFieldsWrap");
+        const lbl = document.getElementById("btuToggleStdOfficeLabel");
+        if (stdWrap) stdWrap.classList.toggle("hidden", !_btuStdOfficeExpanded);
+        if (lbl) {
+          lbl.textContent = _btuStdOfficeExpanded
+            ? "Hide Extra Standard Office Fields ▴"
+            : "Show Extra Standard Office Fields (Landmark / Ownership / Assets / Remarks) ▾";
+        }
+      });
+    }
+  }
+
+  function syncBuilderTieUpUiForCase(c, publicMeta) {
+    _bindBuilderTieUpListeners();
+    const sec = document.getElementById("builderTieUpOfficeSection");
+    const stdWrap = document.getElementById("officeFieldsWrap");
+    if (!sec) return;
+
+    const isBtu = _isBuilderTieUpCase(c, publicMeta);
+    if (!isBtu) {
+      sec.classList.add("hidden");
+      _btuHydratedCaseKey = null;
+      _btuHydratedFromServer = false;
+      // Restore standard officeFieldsWrap visibility per normal Occupation setting
+      if (stdWrap) {
+        const fOcc = document.getElementById("formOccupation");
+        const isHw = fOcc && fOcc.value === "House Wife";
+        stdWrap.classList.toggle("hidden", Boolean(isHw));
+      }
+      return;
+    }
+
+    sec.classList.remove("hidden");
+    const caseKey = c ? String(c.id || c.case_no || "") : "";
+    const isNewCase = caseKey !== _btuHydratedCaseKey;
+    const serverBtu = publicMeta && publicMeta.builder_tie_up ? publicMeta.builder_tie_up : null;
+
+    if (isNewCase) {
+      _btuHydratedCaseKey = caseKey;
+      _btuHydratedFromServer = Boolean(publicMeta);
+      _btuStdOfficeExpanded = false;
+      // Check local draft first so offline/unsaved edits survive reloads
+      let localBtu = null;
+      if (c && typeof window.loadPwaFormDraftLocally === "function") {
+        try {
+          const ld = window.loadPwaFormDraftLocally(c.id, c.case_no);
+          if (ld && ld.builder_tie_up && _hasAnyBuilderTieUpAnswer(ld.builder_tie_up)) {
+            localBtu = ld.builder_tie_up;
+          }
+        } catch (_) {}
+      }
+      _hydrateBuilderTieUpFields(localBtu || serverBtu || {}, c, publicMeta);
+      const lbl = document.getElementById("btuToggleStdOfficeLabel");
+      if (lbl) {
+        lbl.textContent = "Show Extra Standard Office Fields (Landmark / Ownership / Assets / Remarks) ▾";
+      }
+    } else if (publicMeta && !_btuHydratedFromServer) {
+      _btuHydratedFromServer = true;
+      // Only hydrate from server if agent hasn't already started typing locally
+      if (!_hasAnyBuilderTieUpAnswer(collectBuilderTieUpData()) && serverBtu) {
+        _hydrateBuilderTieUpFields(serverBtu, c, publicMeta);
+      } else if (publicMeta.office_address) {
+        const sa = document.getElementById("btuSiteAddress");
+        if (sa && !sa.value.trim()) sa.value = publicMeta.office_address;
+      }
+    }
+
+    if (stdWrap) {
+      stdWrap.classList.toggle("hidden", !_btuStdOfficeExpanded);
+    }
+    const fOcc = document.getElementById("formOccupation");
+    if (fOcc && (fOcc.value === "Job" || !fOcc.value)) {
+      fOcc.value = "Business";
+    }
   }
 
   function syncCaEnteredOccupationInPwa() {
@@ -713,6 +1401,43 @@
               payload.amended_co_applicant_address = curCoRes;
             }
           }
+          const btuSec = document.getElementById("builderTieUpOfficeSection");
+          if (btuSec && !btuSec.classList.contains("hidden")) {
+            const btuData = collectBuilderTieUpData();
+            if (_hasAnyBuilderTieUpAnswer(btuData)) {
+              payload.builder_tie_up = btuData;
+              if (!payload.office_details || typeof payload.office_details !== "object") {
+                payload.office_details = {};
+              }
+              if (btuData.firm_name && !payload.office_details.firm_name) {
+                payload.office_details.firm_name = btuData.firm_name;
+              }
+              if (btuData.firm_type && !payload.office_details.firm_type) {
+                payload.office_details.firm_type = btuData.firm_type;
+              }
+              if (btuData.site_address && !payload.office_details.address) {
+                payload.office_details.address = btuData.site_address;
+              }
+              if (btuData.last_project_working && !payload.office_details.established_since) {
+                payload.office_details.established_since = btuData.last_project_working;
+              }
+              if (btuData.person_met_formatted && !payload.office_details.who_meet) {
+                payload.office_details.who_meet = btuData.person_met_formatted;
+              }
+              if (btuData.ref1_formatted && !payload.office_details.reference_1) {
+                payload.office_details.reference_1 = btuData.ref1_formatted;
+              }
+              if (btuData.ref2_formatted && !payload.office_details.reference_2) {
+                payload.office_details.reference_2 = btuData.ref2_formatted;
+              }
+              if ((btuData.labour_count || btuData.office_staff_count) && !payload.office_details.employees) {
+                const wp = [];
+                if (btuData.labour_count) wp.push(`Labour: ${btuData.labour_count}`);
+                if (btuData.office_staff_count) wp.push(`Office Staff: ${btuData.office_staff_count}`);
+                payload.office_details.employees = wp.join(", ");
+              }
+            }
+          }
         } catch (_) {}
         return payload;
       };
@@ -720,14 +1445,19 @@
       window.collectPwaDueDiligencePayload = wrappedCollect;
     }
 
-    // 2. Wrap isMeaningfulPwaFormDraft so amending an address alone is saved immediately
+    // 2. Wrap isMeaningfulPwaFormDraft so amending an address or filling Builder Tie Up alone is saved immediately
     if (
       typeof window.isMeaningfulPwaFormDraft === "function" &&
       !window.isMeaningfulPwaFormDraft._addrAmendWrapped
     ) {
       const origMeaningful = window.isMeaningfulPwaFormDraft;
       const wrappedMeaningful = function (p) {
-        if (p && (p.amended_target_address || p.amended_co_applicant_address)) {
+        if (
+          p &&
+          (p.amended_target_address ||
+            p.amended_co_applicant_address ||
+            _hasAnyBuilderTieUpAnswer(p.builder_tie_up))
+        ) {
           return true;
         }
         return origMeaningful.apply(this, arguments);

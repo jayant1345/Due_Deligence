@@ -454,7 +454,7 @@ def _fill_residence(t_premises, t_details, res: Dict[str, Any]) -> None:
     _set_cell_or_na(_ucells(t_details, 10)[-1], met.get("relation"))
 
 
-def _fill_office(table, person: Dict[str, Any]) -> None:
+def _fill_office(table, person: Dict[str, Any], builder_tie_up: Optional[Dict[str, Any]] = None) -> None:
     o = person.get("office") or {}
     _set_or_na(table, 0, 1, person.get("display_name"))
     _set_or_na(table, 1, 1, o.get("firm_name"))
@@ -491,6 +491,32 @@ def _fill_office(table, person: Dict[str, Any]) -> None:
     _set_cell_or_na(_ucells(table, 19)[-1], met.get("name"))
     _set_cell_or_na(_ucells(table, 20)[-1], met.get("contact"))
     _set_cell_or_na(_ucells(table, 21)[-1], met.get("relation"))
+
+    # Builder Tie-Up special project/site verification rows (appended ONLY when populated)
+    if isinstance(builder_tie_up, dict):
+        btu_rows = []
+        if builder_tie_up.get("site_name"):
+            btu_rows.append(("Site / Project Name", builder_tie_up["site_name"]))
+        if builder_tie_up.get("last_project_working"):
+            btu_rows.append(("Last / Current Project Working", builder_tie_up["last_project_working"]))
+        if builder_tie_up.get("projects_summary"):
+            btu_rows.append(("Total Projects (Completed & Working)", builder_tie_up["projects_summary"]))
+        if builder_tie_up.get("labour_count"):
+            btu_rows.append(("Total Labour Working at Site", builder_tie_up["labour_count"]))
+        if builder_tie_up.get("office_staff_count"):
+            btu_rows.append(("Total Office Staff", builder_tie_up["office_staff_count"]))
+        if builder_tie_up.get("site_units_summary"):
+            btu_rows.append(("Site Type & Total Units Breakdown", builder_tie_up["site_units_summary"]))
+        if btu_rows and len(table.rows) > 10:
+            proto_tr = table.rows[10]._tr
+            for lbl, val in btu_rows:
+                new_tr = copy.deepcopy(proto_tr)
+                table._tbl.append(new_tr)
+                new_idx = len(table.rows) - 1
+                cells = _ucells(table, new_idx)
+                if len(cells) >= 2:
+                    _set_cell(cells[0], lbl)
+                    _set_cell(cells[-1], val)
 
 
 def _fill_itr(table, rows: List[Dict[str, Any]]) -> None:
@@ -763,7 +789,7 @@ def build_cpv_report(data: Dict[str, Any], output_path: str) -> Dict[str, Any]:
             if len(offices_pars) > 1 and offices_pars[1]._p.getparent() is not None:
                 offices_pars[1]._p.getparent().remove(offices_pars[1]._p)
         else:
-            _fill_office(T[8], applicant)
+            _fill_office(T[8], applicant, builder_tie_up=data.get("builder_tie_up"))
             _fill_office(T[9], co)
 
         app_has_itr = bool(applicant.get("itr"))
@@ -781,7 +807,7 @@ def build_cpv_report(data: Dict[str, Any], output_path: str) -> Dict[str, Any]:
     else:
         _fill_identity(T[3], applicant)
         family_t, prem_t, det_t = T[4], T[5], T[6]
-        _fill_office(T[7], applicant)
+        _fill_office(T[7], applicant, builder_tie_up=data.get("builder_tie_up"))
         _fill_itr(T[8], applicant.get("itr") or [])
         _fill_bank(T[9], applicant.get("bank") or {})
     _fill_family(family_t, data.get("family") or [])

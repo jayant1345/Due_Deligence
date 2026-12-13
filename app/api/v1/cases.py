@@ -120,6 +120,12 @@ def _has_meaningful_field_form_answers(ff: Any) -> bool:
         return False
     if ff.get("form_person_name") or ff.get("_forms_merged_count") or ff.get("amended_target_address") or ff.get("amended_co_applicant_address"):
         return True
+    btu = ff.get("builder_tie_up")
+    if isinstance(btu, dict) and any(
+        (isinstance(v, list) and len(v) > 0) or (not isinstance(v, list) and str(v or "").strip())
+        for v in btu.values()
+    ):
+        return True
     for k in (
         "person_met",
         "period_of_stay",
@@ -244,6 +250,7 @@ async def _compute_and_heal_case_visit_telemetry(db: AsyncSession, cases: List[L
         "original_office_address",
         "original_co_applicant_address",
         "original_co_applicant_office_address",
+        "builder_tie_up",
     )
 
     for c in cases:

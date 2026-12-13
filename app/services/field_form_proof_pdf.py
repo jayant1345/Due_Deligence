@@ -556,6 +556,28 @@ def build_field_agent_submitted_form_pdf(
     story.append(_kv_grid(mod3_pairs, two_col=True))
     story.append(Spacer(1, 7))
 
+    # Builder Tie-Up special questionnaire block (rendered ONLY when populated)
+    btu = ff.get("builder_tie_up") if isinstance(ff.get("builder_tie_up"), dict) else None
+    if btu and any((isinstance(v, list) and len(v) > 0) or (not isinstance(v, list) and str(v or "").strip()) for v in btu.values()):
+        story.append(_section_banner("E2. BUILDER TIE-UP — SITE & OFFICE VERIFICATION QUESTIONNAIRE (AS FILLED)"))
+        story.append(Spacer(1, 3))
+        btu_pairs = [
+            ("1. Person Met (Name / Phone / Role)", btu.get("person_met_formatted")),
+            ("2. Firm / Builder Name", btu.get("firm_name")),
+            ("2B. Firm Entity Type", btu.get("firm_type")),
+            ("3. Site / Project Name", btu.get("site_name")),
+            ("3B. Site / Office Address", btu.get("site_address")),
+            ("4. Last / Current Project Working", btu.get("last_project_working")),
+            ("5. Projects (Completed & Working)", btu.get("projects_summary")),
+            ("6. Total Labour Working at Site", btu.get("labour_count")),
+            ("7. Total Office Staff", btu.get("office_staff_count")),
+            ("8A. Site / Office Reference 1", btu.get("ref1_formatted")),
+            ("8B. Site / Office Reference 2", btu.get("ref2_formatted")),
+            ("9. Site Type & Total Units Breakdown", btu.get("site_units_summary")),
+        ]
+        story.append(_kv_grid(btu_pairs, two_col=True))
+        story.append(Spacer(1, 7))
+
     # -------------------------------------------------------------------------
     # 7. CO-APPLICANT (APPLICANT 2) & ADDITIONAL CO-APPLICANTS (3..5)
     # -------------------------------------------------------------------------

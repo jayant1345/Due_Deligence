@@ -959,6 +959,33 @@ async def assemble_cpv_report_data(
     # occupation such as "Business".
     applicant_office_form = dict(form.get("office_details") or {})
     applicant_office_form.setdefault("occupation", form.get("occupation"))
+    btu_raw = form.get("builder_tie_up") if isinstance(form.get("builder_tie_up"), dict) else None
+    if btu_raw:
+        if btu_raw.get("firm_name") and not applicant_office_form.get("firm_name"):
+            applicant_office_form["firm_name"] = btu_raw["firm_name"]
+        if btu_raw.get("firm_type") and not applicant_office_form.get("firm_type"):
+            applicant_office_form["firm_type"] = btu_raw["firm_type"]
+        if btu_raw.get("site_address") and not applicant_office_form.get("address"):
+            applicant_office_form["address"] = btu_raw["site_address"]
+        if btu_raw.get("last_project_working") and not applicant_office_form.get("established_since"):
+            applicant_office_form["established_since"] = btu_raw["last_project_working"]
+        if btu_raw.get("person_met_formatted") and not applicant_office_form.get("who_meet"):
+            applicant_office_form["who_meet"] = btu_raw["person_met_formatted"]
+        if btu_raw.get("ref1_formatted") and not applicant_office_form.get("reference_1"):
+            applicant_office_form["reference_1"] = btu_raw["ref1_formatted"]
+        if btu_raw.get("ref2_formatted") and not applicant_office_form.get("reference_2"):
+            applicant_office_form["reference_2"] = btu_raw["ref2_formatted"]
+        if (btu_raw.get("labour_count") or btu_raw.get("office_staff_count")) and not applicant_office_form.get("employees"):
+            wp = []
+            if btu_raw.get("labour_count"):
+                wp.append(f"Labour: {btu_raw['labour_count']}")
+            if btu_raw.get("office_staff_count"):
+                wp.append(f"Office Staff: {btu_raw['office_staff_count']}")
+            applicant_office_form["employees"] = ", ".join(wp)
+        if not applicant_office_form.get("occupation"):
+            applicant_office_form["occupation"] = "Business"
+        if not applicant_office_form.get("position") and not applicant_office_form.get("designation"):
+            applicant_office_form["position"] = "Builder / Developer"
     if form.get("age_community") or form.get("age"):
         applicant_office_form.setdefault("age", form.get("age_community") or form.get("age"))
 
@@ -1603,4 +1630,5 @@ async def assemble_cpv_report_data(
         "place": "Ahmedabad",
         "signature_path": sig_path,
         "cross_check": summary,
+        "builder_tie_up": btu_raw,
     })

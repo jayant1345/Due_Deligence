@@ -175,6 +175,7 @@ async def submit_field_visit_form(
         "original_office_address",
         "original_co_applicant_address",
         "original_co_applicant_office_address",
+        "builder_tie_up",
     )
     merged_ff = dict(existing_ff)
     merged_ff.update(incoming_ff)

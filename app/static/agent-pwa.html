@@ -837,6 +837,232 @@
           </div>
         </div>
 
+        <!-- SPECIAL QUESTIONNAIRE: BUILDER TIE UP OFFICE / SITE VERIFICATION
+             Automatically shown ONLY when the active case's Loan Facility is "Builder Tie Up".
+             Uses maximum one-tap radio chips, checkboxes, and dropdowns to speed up field agent work. -->
+        <div id="builderTieUpOfficeSection" class="hidden space-y-3 rounded-xl p-3" style="background:#fffbeb;border:1.5px solid #f59e0b;">
+          <div class="flex items-center justify-between gap-2 flex-wrap pb-2" style="border-bottom:1px solid #fde68a;">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[20px]" style="color:#b45309;">apartment</span>
+              <div>
+                <div class="font-headline font-bold text-xs sm:text-sm" style="color:#78350f;">Builder Tie-Up — Site &amp; Office Verification</div>
+                <div class="font-mono text-[10px]" style="color:#92400e;">બિલ્ડર ટાઈ-અપ સાઇટ તપાસ પ્રશ્નાવલી (Tap Chips / Dropdowns)</div>
+              </div>
+            </div>
+            <span class="font-mono text-[9px] px-2 py-0.5 rounded-full font-bold uppercase" style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;">Builder Tie Up</span>
+          </div>
+
+          <!-- 1. Person Met at Site (Name - Contact - Designation) -->
+          <div class="p-2.5 rounded-lg bg-white space-y-2" style="border:1px solid #fde68a;">
+            <label class="font-mono text-[10px] font-bold block" style="color:#78350f;">1. Person Met at Site (કોને મળ્યા — નામ, નંબર અને હોદ્દો)*</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <input id="btuPersonMetName" type="text" placeholder="Person Name (e.g. Muskan Shaikh)" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+              <input id="btuPersonMetPhone" type="tel" inputmode="numeric" placeholder="Mobile Number (e.g. 9879002770)" class="w-full text-xs font-mono font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+            </div>
+            <div>
+              <span class="font-mono text-[10px] text-outline block mb-1">Designation / Role (હોદ્દો પસંદ કરો):</span>
+              <div id="btuChipsPersonMetRole" class="flex flex-wrap gap-1.5"></div>
+              <input id="btuPersonMetRole" type="text" placeholder="Type custom designation..." class="hidden mt-1.5 w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+            </div>
+          </div>
+
+          <!-- 2. Firm / Builder Name & Entity Type + 3. Site Name & Address -->
+          <div class="p-2.5 rounded-lg bg-white space-y-2.5" style="border:1px solid #fde68a;">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div>
+                <label class="font-mono text-[10px] font-bold block mb-1" style="color:#78350f;">2. Firm / Builder Name (ફર્મ / કંપનીનું નામ)*</label>
+                <input id="btuFirmName" type="text" placeholder="e.g. SKJ HOME BUILDERS LLP" class="w-full text-xs font-bold rounded-lg border border-outline-variant bg-white p-2 text-primary-container"/>
+              </div>
+              <div>
+                <label class="font-mono text-[10px] font-bold block mb-1" style="color:#78350f;">3. Site / Project Name (સાઇટ / પ્રોજેક્ટનું નામ)*</label>
+                <input id="btuSiteName" type="text" placeholder="e.g. Siddharth Vrundavan" class="w-full text-xs font-bold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+              </div>
+            </div>
+            <div>
+              <span class="font-mono text-[10px] text-outline block mb-1">Firm Entity Type (કંપની નો પ્રકાર):</span>
+              <div id="btuChipsFirmType" class="flex flex-wrap gap-1.5"></div>
+              <input id="btuFirmType" type="text" placeholder="Type entity type..." class="hidden mt-1.5 w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+            </div>
+            <div>
+              <label class="font-mono text-[10px] text-outline block mb-1">Site / Office Address (સાઇટ / ઓફીસનું સરનામું — Editable)</label>
+              <input id="btuSiteAddress" type="text" placeholder="Site / Builder Office Address" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+            </div>
+          </div>
+
+          <!-- 4. Last / Current Project Working Duration -->
+          <div class="p-2.5 rounded-lg bg-white space-y-1.5" style="border:1px solid #fde68a;">
+            <label class="font-mono text-[10px] font-bold block" style="color:#78350f;">4. Last / Current Project Working Since (છેલ્લો / ચાલુ પ્રોજેક્ટ કેટલા વર્ષથી ચાલે છે)*</label>
+            <div id="btuChipsLastProjectWorking" class="flex flex-wrap gap-1.5"></div>
+            <input id="btuLastProjectWorking" type="text" placeholder="e.g. 3 Years" class="hidden mt-1.5 w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+          </div>
+
+          <!-- 5. Total Projects Completed & Working -->
+          <div class="p-2.5 rounded-lg bg-white space-y-2" style="border:1px solid #fde68a;">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <label class="font-mono text-[10px] font-bold" style="color:#78350f;">5. Total Projects Completed &amp; Ongoing / Working (કુલ પૂર્ણ અને ચાલુ પ્રોજેક્ટ)*</label>
+              <span id="btuProjectsSummaryPill" class="hidden font-mono text-[10px] font-bold px-2 py-0.5 rounded-full" style="background:#ecfdf5;color:#065f46;border:1px solid #6ee7b7;"></span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <label class="font-mono text-[10px] text-outline block mb-1">Completed Projects (પૂર્ણ)</label>
+                <select id="btuProjectsCompleted" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface">
+                  <option value="">-- Select --</option>
+                  <option value="0">0 Completed</option>
+                  <option value="1">1 Completed</option>
+                  <option value="2">2 Completed</option>
+                  <option value="3">3 Completed</option>
+                  <option value="4">4 Completed</option>
+                  <option value="5">5 Completed</option>
+                  <option value="6">6 Completed</option>
+                  <option value="7">7 Completed</option>
+                  <option value="8">8 Completed</option>
+                  <option value="9">9 Completed</option>
+                  <option value="10">10 Completed</option>
+                  <option value="10+">10+ Completed</option>
+                  <option value="15+">15+ Completed</option>
+                  <option value="20+">20+ Completed</option>
+                  <option value="25+">25+ Completed</option>
+                  <option value="__other__">Other (Type)...</option>
+                </select>
+                <input id="btuProjectsCompletedOther" type="text" placeholder="Enter count" class="hidden mt-1 w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-1.5 text-on-surface"/>
+              </div>
+              <div>
+                <label class="font-mono text-[10px] text-outline block mb-1">Working / Ongoing (ચાલુ)</label>
+                <select id="btuProjectsWorking" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface">
+                  <option value="">-- Select --</option>
+                  <option value="0">0 Working</option>
+                  <option value="1">1 Working</option>
+                  <option value="2">2 Working</option>
+                  <option value="3">3 Working</option>
+                  <option value="4">4 Working</option>
+                  <option value="5">5 Working</option>
+                  <option value="6">6 Working</option>
+                  <option value="7">7 Working</option>
+                  <option value="8">8 Working</option>
+                  <option value="9">9 Working</option>
+                  <option value="10">10 Working</option>
+                  <option value="10+">10+ Working</option>
+                  <option value="__other__">Other (Type)...</option>
+                </select>
+                <input id="btuProjectsWorkingOther" type="text" placeholder="Enter count" class="hidden mt-1 w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-1.5 text-on-surface"/>
+              </div>
+            </div>
+          </div>
+
+          <!-- 6. Total Labour Work + 7. Total Office Staff -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div class="p-2.5 rounded-lg bg-white space-y-1.5" style="border:1px solid #fde68a;">
+              <label class="font-mono text-[10px] font-bold block" style="color:#78350f;">6. Total Labour Working at Site (સાઇટ પર કુલ મજૂર)*</label>
+              <div id="btuChipsLabourCount" class="flex flex-wrap gap-1.5"></div>
+              <input id="btuLabourCount" type="text" placeholder="e.g. 50 Plus" class="hidden mt-1.5 w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+            </div>
+            <div class="p-2.5 rounded-lg bg-white space-y-1.5" style="border:1px solid #fde68a;">
+              <label class="font-mono text-[10px] font-bold block" style="color:#78350f;">7. Total Office Staff (કુલ ઓફીસ સ્ટાફ)*</label>
+              <div id="btuChipsOfficeStaff" class="flex flex-wrap gap-1.5"></div>
+              <input id="btuOfficeStaff" type="text" placeholder="e.g. 15 Plus" class="hidden mt-1.5 w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+            </div>
+          </div>
+
+          <!-- 8. References (2 Site / Office References) -->
+          <div class="p-2.5 rounded-lg bg-white space-y-2" style="border:1px solid #fde68a;">
+            <label class="font-mono text-[10px] font-bold block" style="color:#78350f;">8. Site / Office References (2 રેફરન્સ — નામ અને હોદ્દો)*</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <div class="p-2 rounded-lg space-y-1.5" style="background:#f8fafc;border:1px solid #e2e8f0;">
+                <span class="font-mono text-[10px] font-bold text-outline">Reference 1</span>
+                <input id="btuRef1Name" type="text" placeholder="Name (e.g. Dhyanit Patel)" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+                <select id="btuRef1Role" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface">
+                  <option value="">-- Select Designation --</option>
+                  <option value="GM">GM (General Manager)</option>
+                  <option value="Sales Executive">Sales Executive</option>
+                  <option value="Site Engineer">Site Engineer</option>
+                  <option value="Project Manager">Project Manager</option>
+                  <option value="Site Supervisor">Site Supervisor</option>
+                  <option value="Partner / Director">Partner / Director</option>
+                  <option value="Accountant">Accountant</option>
+                  <option value="Admin / Receptionist">Admin / Receptionist</option>
+                  <option value="Broker / Channel Partner">Broker / Channel Partner</option>
+                  <option value="__other__">Other (Type)...</option>
+                </select>
+                <input id="btuRef1RoleOther" type="text" placeholder="Enter role" class="hidden w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-1.5 text-on-surface"/>
+              </div>
+              <div class="p-2 rounded-lg space-y-1.5" style="background:#f8fafc;border:1px solid #e2e8f0;">
+                <span class="font-mono text-[10px] font-bold text-outline">Reference 2</span>
+                <input id="btuRef2Name" type="text" placeholder="Name (e.g. Rashmi Jadeja)" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+                <select id="btuRef2Role" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface">
+                  <option value="">-- Select Designation --</option>
+                  <option value="Sales Executive">Sales Executive</option>
+                  <option value="GM">GM (General Manager)</option>
+                  <option value="Site Engineer">Site Engineer</option>
+                  <option value="Project Manager">Project Manager</option>
+                  <option value="Site Supervisor">Site Supervisor</option>
+                  <option value="Partner / Director">Partner / Director</option>
+                  <option value="Accountant">Accountant</option>
+                  <option value="Admin / Receptionist">Admin / Receptionist</option>
+                  <option value="Broker / Channel Partner">Broker / Channel Partner</option>
+                  <option value="__other__">Other (Type)...</option>
+                </select>
+                <input id="btuRef2RoleOther" type="text" placeholder="Enter role" class="hidden w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-1.5 text-on-surface"/>
+              </div>
+            </div>
+          </div>
+
+          <!-- 9. Commercial & Residential Site Type + Total Units Breakdown -->
+          <div class="p-2.5 rounded-lg bg-white space-y-2.5" style="border:1px solid #fde68a;">
+            <label class="font-mono text-[10px] font-bold block" style="color:#78350f;">9. Site Type &amp; Total Units Breakdown (સાઇટ પ્રકાર અને કુલ યુનિટ વિગત)*</label>
+            <div>
+              <span class="font-mono text-[10px] text-outline block mb-1">Select Site Type (Multi-Select Checkboxes — એક અથવા બંને પસંદ કરો):</span>
+              <div id="btuChipsSiteType" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <!-- Residential Sub-Panel -->
+            <div id="btuResSubPanel" class="hidden p-2.5 rounded-lg space-y-2" style="background:#eff6ff;border:1px solid #bfdbfe;">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="font-mono text-[10px] font-bold" style="color:#1e40af;">🏠 Residential Units (રહેણાંક યુનિટ)</span>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-mono text-[10px] text-outline">Units:</span>
+                  <input id="btuResUnits" type="number" min="0" inputmode="numeric" placeholder="e.g. 154" class="w-24 text-xs font-mono font-bold rounded-lg border border-outline-variant bg-white px-2 py-1 text-on-surface"/>
+                </div>
+              </div>
+              <div>
+                <span class="font-mono text-[10px] text-outline block mb-1">Flat / House Configuration (BHK Checkboxes):</span>
+                <div id="btuChipsResBhk" class="flex flex-wrap gap-1.5"></div>
+              </div>
+            </div>
+
+            <!-- Commercial Sub-Panel -->
+            <div id="btuCommSubPanel" class="hidden p-2.5 rounded-lg space-y-2" style="background:#f5f3ff;border:1px solid #ddd6fe;">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="font-mono text-[10px] font-bold" style="color:#5b21b6;">🏬 Commercial Units (વ્યાપારી યુનિટ)</span>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-mono text-[10px] text-outline">Units:</span>
+                  <input id="btuCommUnits" type="number" min="0" inputmode="numeric" placeholder="e.g. 43" class="w-24 text-xs font-mono font-bold rounded-lg border border-outline-variant bg-white px-2 py-1 text-on-surface"/>
+                </div>
+              </div>
+              <div>
+                <span class="font-mono text-[10px] text-outline block mb-1">Commercial Type (Checkboxes):</span>
+                <div id="btuChipsCommType" class="flex flex-wrap gap-1.5"></div>
+              </div>
+            </div>
+
+            <!-- Total Units Auto-Sum + Live Summary -->
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 pt-1">
+              <div class="flex items-center gap-2">
+                <label class="font-mono text-[10px] font-bold text-on-surface whitespace-nowrap">Total Units (કુલ યુનિટ):</label>
+                <input id="btuTotalUnits" type="number" min="0" inputmode="numeric" placeholder="e.g. 197" class="w-28 text-xs font-mono font-bold rounded-lg border border-outline-variant bg-white px-2 py-1.5 text-primary-container"/>
+              </div>
+              <div id="btuUnitsSummaryPreview" class="hidden flex-1 text-[11px] font-mono font-semibold px-2.5 py-1.5 rounded-lg" style="background:#ecfdf5;color:#065f46;border:1px solid #6ee7b7;"></div>
+            </div>
+          </div>
+
+          <!-- Optional Toggle to expand/collapse extra standard office fields -->
+          <div class="pt-0.5">
+            <button type="button" id="btuToggleStdOfficeBtn" class="cursor-pointer w-full py-1.5 px-3 rounded-lg text-[11px] font-mono font-bold flex items-center justify-center gap-1" style="background:#ffffff;color:#475569;border:1px dashed #94a3b8;">
+              <span class="material-symbols-outlined text-[15px]">tune</span>
+              <span id="btuToggleStdOfficeLabel">Show Extra Standard Office Fields (Landmark / Ownership / Assets / Remarks) ▾</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Hidden entirely when Occupation = House Wife (toggled by handleOccupationChange) -
              a home maker has no workplace, so asking for a firm name, office address, premises
              ownership etc. was confusing noise that didn't apply to her. -->
@@ -2327,7 +2553,7 @@
 
   <!-- Interactive JavaScript Engine -->
   <script src="/static/agent-pwa.js?v=20"></script>
-  <script src="/static/pwa-quick-chips.js?v=7"></script>
+  <script src="/static/pwa-quick-chips.js?v=8"></script>
 
   <!-- FIELD AGENT AUTHENTICATION MODAL -->
   <div id="agentLoginModal" class="hidden fixed inset-0 z-50 bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-4">
