@@ -1087,6 +1087,7 @@ async def export_monthly_bill(
     from datetime import datetime, timezone, timedelta
     from fastapi.responses import Response
     from sqlalchemy import func
+    from app.models.loan_case import VisitRecord
     from app.models.report import CertifiedReport
     from app.services.monthly_bill_export import (
         build_monthly_bill_row,
