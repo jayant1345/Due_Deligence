@@ -1808,7 +1808,11 @@
             <button type="button" id="mgmtTabActive" onclick="switchMgmtView('active')" class="px-3 py-1 rounded-full transition-all font-bold bg-primary-container text-white">Active Cases</button>
             <button type="button" id="mgmtTabCompleted" onclick="switchMgmtView('completed')" class="px-3 py-1 rounded-full transition-all font-medium text-on-surface-variant">Completed Cases</button>
           </div>
-          <button onclick="exportManagementCsv()" class="px-2.5 py-1 rounded bg-surface-container hover:bg-surface-container-high border border-outline-variant text-[11px] font-bold text-on-surface flex items-center gap-1 transition-colors">
+          <button type="button" id="btnExportMonthlyBillXlsx" onclick="exportMonthlyBillFile('xlsx')" style="background:#047857;color:#ffffff;border:1px solid #065f46;" class="px-2.5 py-1 rounded text-[11px] font-bold flex items-center gap-1 shadow-2xs transition-opacity hover:opacity-90 cursor-pointer" title="Download Monthly Bill Excel (.xlsx) — exact 29-column CA Office format">
+            <span class="material-symbols-outlined text-[15px]">table_view</span>
+            <span>Export Excel (.xlsx)</span>
+          </button>
+          <button onclick="exportManagementCsv()" class="px-2.5 py-1 rounded bg-surface-container hover:bg-surface-container-high border border-outline-variant text-[11px] font-bold text-on-surface flex items-center gap-1 transition-colors cursor-pointer" title="Download Monthly Bill CSV — exact 29-column CA Office format">
             <span class="material-symbols-outlined text-[15px]">download</span>
             <span>Export CSV</span>
           </button>
@@ -2241,6 +2245,11 @@
           <div id="tabNcIncomeCheckWrapper" class="pt-2 border-t border-outline-variant/80">
             <div id="tabNcIncomeCheckContainer"></div>
           </div>
+
+          <!-- MONTHLY BILL & REGISTER EXTRA COLUMNS (Optional — matches Monthly Bill Excel/CSV) -->
+          <div id="tabNcBillingTrackerWrapper" class="pt-2 border-t border-outline-variant/80">
+            <div id="tabNcBillingTrackerContainer"></div>
+          </div>
         </div>
       </div>
 
@@ -2597,7 +2606,7 @@
   </div>
 
   <script src="/static/ca-portal.js?v=42"></script>
-  <script src="/static/active-sessions.js?v=25"></script>
+  <script src="/static/active-sessions.js?v=26"></script>
 
   <!-- HIGH RESOLUTION DOCUMENT INSPECTION LIGHTBOX MODAL WITH ZOOM & 3D FLIP -->
   <div id="docZoomModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
@@ -3941,6 +3950,11 @@
         <!-- Applicant-Wise Income / Earning Checkbox & Office / WFH (Visible in Mobile PWA) -->
         <div id="ecIncomeCheckWrapper" class="pt-1">
           <div id="ecIncomeCheckContainer"></div>
+        </div>
+
+        <!-- Monthly Bill & Register Extra Columns (Syncs 1:1 with Excel / CSV Export) -->
+        <div id="ecBillingTrackerWrapper" class="pt-1">
+          <div id="ecBillingTrackerContainer"></div>
         </div>
 
         <div class="pt-2 flex items-center justify-between gap-2 border-t border-outline-variant">

@@ -251,6 +251,7 @@ async def _compute_and_heal_case_visit_telemetry(db: AsyncSession, cases: List[L
         "original_co_applicant_address",
         "original_co_applicant_office_address",
         "builder_tie_up",
+        "billing_tracker",
     )
 
     for c in cases:
@@ -1065,6 +1066,203 @@ async def get_document_thumbnail(u: str, w: int = 180):
     )
 
 
+@router.get("/export-monthly-bill")
+async def export_monthly_bill(
+    format: str = Query("xlsx", pattern="^(xlsx|csv)$"),
+    view_mode: str = Query("all"),
+    bank: Optional[str] = Query(None),
+    branch: Optional[str] = Query(None),
+    loan_type: Optional[str] = Query(None),
+    agent_id: Optional[str] = Query(None),
+    status_filter: Optional[str] = Query(None, alias="status"),
+    search: Optional[str] = Query(None),
+    case_ids: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_ca_user),
+):
+    """
+    Export cases in the exact 29-column CA Office Monthly Bill format
+    (matching DEC26 MONTHLY BILL.xlsx column-for-column) as .xlsx or .csv.
+    """
+    from datetime import datetime, timezone, timedelta
+    from fastapi.responses import Response
+    from sqlalchemy import func
+    from app.models.report import CertifiedReport
+    from app.services.monthly_bill_export import (
+        build_monthly_bill_row,
+        generate_monthly_bill_csv_bytes,
+        generate_monthly_bill_xlsx_bytes,
+    )
+
+    query = select(LoanCase).order_by(LoanCase.created_at.asc())
+    if current_user.role == UserRole.FIELD_AGENT:
+        query = query.where(LoanCase.assigned_agent_id == current_user.id)
+
+    id_tokens = [tok.strip() for tok in (case_ids or "").split(",") if tok.strip()]
+    if id_tokens:
+        parsed_uuids = []
+        case_nos = []
+        for tok in id_tokens:
+            try:
+                parsed_uuids.append(uuid.UUID(tok))
+            except ValueError:
+                case_nos.append(tok)
+        if parsed_uuids and case_nos:
+            from sqlalchemy import or_
+            query = query.where(or_(LoanCase.id.in_(parsed_uuids), LoanCase.case_no.in_(case_nos)))
+        elif parsed_uuids:
+            query = query.where(LoanCase.id.in_(parsed_uuids))
+        elif case_nos:
+            query = query.where(LoanCase.case_no.in_(case_nos))
+    else:
+        vm = (view_mode or "all").strip().lower()
+        if vm == "active":
+            query = query.where(LoanCase.status != CaseStatus.CERTIFIED)
+        elif vm == "completed":
+            query = query.where(LoanCase.status == CaseStatus.CERTIFIED)
+        if bank and bank.upper() != "ALL":
+            query = query.where(LoanCase.bank_name.ilike(f"%{bank.strip()}%"))
+        if branch and branch.upper() != "ALL":
+            query = query.where(LoanCase.branch.ilike(f"%{branch.strip()}%"))
+        if loan_type and loan_type.upper() != "ALL":
+            query = query.where(LoanCase.loan_type.ilike(f"%{loan_type.strip()}%"))
+        if status_filter and status_filter.upper() != "ALL":
+            st_norm = status_filter.strip().upper()
+            if st_norm == "ASSIGNED_TO_FIELD":
+                st_norm = "ASSIGNED"
+            try:
+                query = query.where(LoanCase.status == CaseStatus(st_norm))
+            except ValueError:
+                pass
+        if agent_id and agent_id.upper() != "ALL":
+            try:
+                query = query.where(LoanCase.assigned_agent_id == uuid.UUID(agent_id.strip()))
+            except ValueError:
+                pass
+
+    cases_res = await db.execute(query)
+    cases = list(cases_res.scalars().all())
+
+    if search and search.strip() and not id_tokens:
+        q_low = search.strip().lower()
+        cases = [
+            c for c in cases
+            if any(
+                q_low in str(v or "").lower()
+                for v in (
+                    c.case_no,
+                    c.applicant_name,
+                    c.co_applicant_name,
+                    c.applicant_phone,
+                    c.bank_name,
+                    c.branch,
+                    c.target_address,
+                    c.office_address,
+                    c.loan_type,
+                )
+            )
+        ]
+
+    # Batch-fetch Users (agents), Visit dates, Assignment audit dates, and CertifiedReport dates
+    case_id_list = [c.id for c in cases]
+    users_res = await db.execute(select(User.id, User.full_name))
+    user_map = {uid: uname for uid, uname in users_res.all()}
+
+    visit_date_map = {}
+    allotted_date_map = {}
+    submission_date_map = {}
+
+    if case_id_list:
+        v_res = await db.execute(
+            select(VisitRecord.case_id, func.max(VisitRecord.check_in_time))
+            .where(VisitRecord.case_id.in_(case_id_list))
+            .group_by(VisitRecord.case_id)
+        )
+        for cid, dt in v_res.all():
+            if dt:
+                visit_date_map[cid] = dt
+
+        # Fallback visit date from site photo capture timestamps when no VisitRecord exists
+        d_res = await db.execute(
+            select(CaseDocument.case_id, func.max(CaseDocument.captured_at))
+            .where(
+                CaseDocument.case_id.in_(case_id_list),
+                CaseDocument.doc_type.in_(ALL_FIELD_VISIT_DOC_TYPES),
+            )
+            .group_by(CaseDocument.case_id)
+        )
+        for cid, dt in d_res.all():
+            if dt and cid not in visit_date_map:
+                visit_date_map[cid] = dt
+
+        # Earliest assignment/handover audit timestamp as automatic Visit Allotted Date
+        a_res = await db.execute(
+            select(AuditLog.case_id, func.min(AuditLog.timestamp))
+            .where(
+                AuditLog.case_id.in_(case_id_list),
+                AuditLog.action.in_(["AGENT_ASSIGNED", "CASE_ASSIGNED", "CASE_HANDOVER"]),
+            )
+            .group_by(AuditLog.case_id)
+        )
+        for cid, dt in a_res.all():
+            if dt:
+                allotted_date_map[cid] = dt
+
+        # Latest certified report timestamp as automatic Date of Submission
+        r_res = await db.execute(
+            select(CertifiedReport.case_id, func.max(CertifiedReport.created_at))
+            .where(CertifiedReport.case_id.in_(case_id_list))
+            .group_by(CertifiedReport.case_id)
+        )
+        for cid, dt in r_res.all():
+            if dt:
+                submission_date_map[cid] = dt
+
+    is_excel = format.lower() == "xlsx"
+    rows = []
+    for idx, c in enumerate(cases, start=1):
+        ag_name = user_map.get(c.assigned_agent_id) if c.assigned_agent_id else None
+        allot_dt = allotted_date_map.get(c.id) or (c.created_at if c.assigned_agent_id else None)
+        rows.append(
+            build_monthly_bill_row(
+                sr_no=idx,
+                case_obj=c,
+                agent_name=ag_name,
+                allotted_date_auto=allot_dt,
+                visit_date_auto=visit_date_map.get(c.id),
+                submission_date_auto=submission_date_map.get(c.id),
+                for_excel=is_excel,
+            )
+        )
+
+    ist_now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    month_tag = ist_now.strftime("%b%y").upper()
+    date_tag = ist_now.strftime("%Y-%m-%d")
+
+    if is_excel:
+        payload = await run_in_threadpool(generate_monthly_bill_xlsx_bytes, rows, f"{month_tag} MONTHLY BILL")
+        fname = f"{month_tag}_MONTHLY_BILL_{date_tag}.xlsx"
+        return Response(
+            content=payload,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={
+                "Content-Disposition": f'attachment; filename="{fname}"',
+                "Cache-Control": "no-store, max-age=0",
+            },
+        )
+    else:
+        payload = generate_monthly_bill_csv_bytes(rows)
+        fname = f"{month_tag}_MONTHLY_BILL_{date_tag}.csv"
+        return Response(
+            content=payload,
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{fname}"',
+                "Cache-Control": "no-store, max-age=0",
+            },
+        )
+
+
 @router.get("/{case_id}", response_model=CaseResponse)
 async def get_case_detail(
     case_id: uuid.UUID,
@@ -1240,10 +1438,13 @@ async def patch_report_fields(
         field_form = {}
 
     for key, val in (req or {}).items():
-        if key in ("office_details", "office_details_co") and isinstance(val, dict):
+        if key in ("office_details", "office_details_co", "billing_tracker") and isinstance(val, dict):
             nested = field_form.get(key) if isinstance(field_form.get(key), dict) else {}
             nested.update(val)
             field_form[key] = nested
+            if key == "billing_tracker" and str(val.get("draft_by") or "").strip():
+                field_form["ca_dealing_clerk"] = str(val["draft_by"]).strip()
+                field_form["dealing_clerk"] = str(val["draft_by"]).strip()
         else:
             field_form[key] = val
 

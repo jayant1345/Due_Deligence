@@ -5149,6 +5149,383 @@
   }
   installCaseAllottedByHooks();
 
+  // ───────────────────────────────────────────────────────────────────────────
+  // MONTHLY BILL & EXCEL REGISTER EXTRA COLUMNS (1:1 MATCH WITH DEC26 MONTHLY BILL.xlsx)
+  // Captures optional extra billing/register columns during Case Creation & Edit Case,
+  // stores under field_form_data.billing_tracker, and powers both Export Excel (.xlsx)
+  // and Export CSV (exact 29-column Monthly Bill format). Zero edits to ca-portal.js.
+  // ───────────────────────────────────────────────────────────────────────────
+  const BT_FIELD_KEYS = [
+    "bill_status",
+    "rec_date",
+    "documents_note",
+    "visit_allotted_date",
+    "visit_date",
+    "date_of_submission",
+    "billed_branch",
+    "bill_amt",
+    "conveyance",
+    "print_status",
+    "invoice_no",
+    "dispatch",
+    "query",
+    "draft_by",
+  ];
+
+  function _btId(prefix, key) {
+    return `${prefix}_${key}`;
+  }
+
+  function _renderBillingTrackerHtml(prefix, collapsible) {
+    const bodyId = `${prefix}_body`;
+    const chevId = `${prefix}_chev`;
+    const bodyHidden = collapsible ? " hidden" : "";
+    const toggleAttr = collapsible
+      ? `onclick="(function(){var b=document.getElementById('${bodyId}');var c=document.getElementById('${chevId}');if(b){b.classList.toggle('hidden');if(c)c.textContent=b.classList.contains('hidden')?'expand_more':'expand_less';}})()" style="cursor:pointer;background:#f0fdf4;border-bottom:1px solid #bbf7d0;"`
+      : `style="background:#f0fdf4;border-bottom:1px solid #bbf7d0;"`;
+    return `
+      <div class="rounded-xl overflow-hidden" data-bt-root="${prefix}" style="border:1px solid #86efac;background:#ffffff;">
+        <div class="px-3 py-2 flex items-center justify-between gap-2" ${toggleAttr}>
+          <div class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[16px]" style="color:#047857;">table_view</span>
+            <div>
+              <div class="font-headline font-bold text-xs" style="color:#064e3b;">Monthly Bill &amp; Excel Register Fields (Optional)</div>
+              <div class="font-mono text-[9px]" style="color:#047857;">Matches CA Monthly Bill Excel/CSV columns 1:1 (Billed Branch, Bill Amt, Conveyance, Invoice, Dispatch, Query...)</div>
+            </div>
+          </div>
+          ${
+            collapsible
+              ? `<span class="material-symbols-outlined text-[18px]" id="${chevId}" style="color:#047857;">expand_more</span>`
+              : `<span class="font-mono text-[9px] px-2 py-0.5 rounded-full font-bold" style="background:#dcfce7;color:#065f46;border:1px solid #86efac;">29-Col Excel Sync</span>`
+          }
+        </div>
+        <div id="${bodyId}" class="p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs${bodyHidden}">
+          <div>
+            <label class="block font-mono text-[9px] font-bold uppercase mb-1" style="color:#334155;">Status (Excel Override)</label>
+            <select id="${_btId(prefix, "bill_status")}" class="w-full text-xs font-semibold bg-surface-container-low border border-outline-variant rounded-lg p-1.5">
+              <option value="">Auto (from Case Status)</option>
+              <option value="REPORT DONE">REPORT DONE</option>
+              <option value="REPORT PENDING">REPORT PENDING</option>
+              <option value="VISIT PENDING">VISIT PENDING</option>
+              <option value="CANCELLED">CANCELLED</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-mono text-[9px] font-bold uppercase mb-1" style="color:#334155;">Rec Date (Optional Override)</label>
+            <input id="${_btId(prefix, "rec_date")}" type="date" class="w-full text-xs font-mono bg-surface-container-low border border-outline-variant rounded-lg p-1.5"/>
+          </div>
+          <div>
+            <label class="block font-mono text-[9px] font-bold uppercase mb-1" style="color:#334155;">Visit Allotted Date</label>
+            <input id="${_btId(prefix, "visit_allotted_date")}" type="date" class="w-full text-xs font-mono bg-surface-container-low border border-outline-variant rounded-lg p-1.5"/>
+          </div>
+          <div>
+            <label class="block font-mono text-[9px] font-bold uppercase mb-1" style="color:#334155;">Visit Date (Date or Note)</label>
+            <input id="${_btId(prefix, "visit_date")}" type="text" autocomplete="off" placeholder="YYYY-MM-DD or e.g. ALREADY DONE IN SEP" class="w-full text-xs font-semibold bg-surface-container-low border border-outline-variant rounded-lg p-1.5"/>
+          </div>
+          <div>
+            <label class="block font-mono text-[9px] font-bold uppercase mb-1" style="color:#334155;">Date of Submission</label>
+            <input id="${_btId(prefix, "date_of_submission")}" type="date" class="w-full text-xs font-mono bg-surface-container-low border border-outline-variant rounded-lg p-1.5"/>
+          </div>
+          <div>
+            <label class="block font-mono text-[9px] font-bold uppercase mb-1" style="color:#334155;">Billed Branch</label>
+            <input id="${_btId(prefix, "billed_branch")}" type="text" list="btBilledBranchList" autocomplete="off" placeholder="e.g. GRLP, BODAKDEV, Ahmedabad RLP" class="w-full text-xs font-semibold bg-surface-container-low border border-outline-variant rounded-lg p-1.5"/>
+          </div>
+          <div>
+            <label class="block font-mono text-[9px] font-bold uppercase mb-1" style="color:#334155;">Bill Amt (₹)</label>
+            <input id="${_btId(prefix, "bill_amt")}" type="number" min="0" step="any" placeholder="e.g. 900" class="w-full text-xs font-mono font-bold bg-surface-container-low border border-outline-variant rounded-lg p-1.5"/>
+          </div>
+          <div>
+            <label class="block font-mono text-[9px] font-bold uppercase mb-1" style="color:#334155;">Conveyance (₹)</label>
+            <input id="${_btId(prefix, "conveyance")}" type="number" min="0" step="any" placeholder="e.g. 400 or 0" class="w-full text-xs font-mono font-bold bg-surface-container-low border border-outline-variant rounded-lg p-1.5"/>
+          </div>
+          <div>
+            <label class="block font-mono text-[9px] font-bold uppercase mb-1" style="color:#334155;">Print Status</label>
+            <select id="${_btId(prefix, "print_status")}" class="w-full text-xs font-semibold bg-surface-container-low border border-outline-variant rounded-lg p-1.5">
+              <option value="">-- Select --</option>
+              <option value="REPORT DONE">REPORT DONE</option>
+              <option value="PRINTED">PRINTED</option>
+              <option value="PENDING">PENDING</option>
+              <option value="SIGNED">SIGNED</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-mono text-[9px] font-bold uppercase mb-1" style="color:#334155;">Invoice No.</label>
+            <input id="${_btId(prefix, "invoice_no")}" type="text" autocomplete="off" placeholder="e.g. INV-DEC-001" class="w-full text-xs font-mono font-semibold bg-surface-container-low border border-outline-variant rounded-lg p-1.5"/>
+          </div>
+          <div>
+            <label class="block font-mono text-[9px] font-bold uppercase mb-1" style="color:#334155;">Dispatch</label>
+            <input id="${_btId(prefix, "dispatch")}" type="text" list="btDispatchList" autocomplete="off" placeholder="e.g. Dispatched, Hand Delivery, Pending" class="w-full text-xs font-semibold bg-surface-container-low border border-outline-variant rounded-lg p-1.5"/>
+          </div>
+          <div>
+            <label class="block font-mono text-[9px] font-bold uppercase mb-1" style="color:#334155;">Draft By (CA Staff)</label>
+            <input id="${_btId(prefix, "draft_by")}" type="text" autocomplete="off" placeholder="e.g. NILESH" class="w-full text-xs font-semibold bg-surface-container-low border border-outline-variant rounded-lg p-1.5"/>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-mono text-[9px] font-bold uppercase mb-1" style="color:#334155;">Documents Column Note (Optional — auto-uses Document Checklist if blank)</label>
+            <input id="${_btId(prefix, "documents_note")}" type="text" autocomplete="off" placeholder="Leave blank to auto-fill from Document Checklist, or type custom status" class="w-full text-xs font-semibold bg-surface-container-low border border-outline-variant rounded-lg p-1.5"/>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-mono text-[9px] font-bold uppercase mb-1" style="color:#334155;">Query / Remarks</label>
+            <input id="${_btId(prefix, "query")}" type="text" autocomplete="off" placeholder="e.g. NIL, ONLY RESIDENCE, DOC PENDING CONTACT WITH CUSTOMER" class="w-full text-xs font-semibold bg-surface-container-low border border-outline-variant rounded-lg p-1.5"/>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function _ensureBillingTrackerDatalists() {
+    if (!document.getElementById("btBilledBranchList")) {
+      const dl = document.createElement("datalist");
+      dl.id = "btBilledBranchList";
+      ["GRLP", "Ahmedabad RLP", "BODAKDEV", "Sector-17", "Chandkheda", "Sabarmati", "Zundal", "Dudheshwar", "Bopal", "Gota", "Navrangpura", "Shela"].forEach((b) => {
+        const o = document.createElement("option");
+        o.value = b;
+        dl.appendChild(o);
+      });
+      document.body.appendChild(dl);
+    }
+    if (!document.getElementById("btDispatchList")) {
+      const dl = document.createElement("datalist");
+      dl.id = "btDispatchList";
+      ["Pending", "Dispatched", "Hand Delivery", "Email Sent", "Courier"].forEach((d) => {
+        const o = document.createElement("option");
+        o.value = d;
+        dl.appendChild(o);
+      });
+      document.body.appendChild(dl);
+    }
+  }
+
+  function _mountBillingTrackerContainers() {
+    _ensureBillingTrackerDatalists();
+    const tabC = document.getElementById("tabNcBillingTrackerContainer");
+    if (tabC && !tabC.querySelector("[data-bt-root='tabNcBt']")) {
+      tabC.innerHTML = _renderBillingTrackerHtml("tabNcBt", true);
+    }
+    const ecC = document.getElementById("ecBillingTrackerContainer");
+    if (ecC && !ecC.querySelector("[data-bt-root='ecBt']")) {
+      ecC.innerHTML = _renderBillingTrackerHtml("ecBt", false);
+    }
+  }
+
+  function _readBillingTrackerFromDom(prefix) {
+    const out = {};
+    let hasAny = false;
+    BT_FIELD_KEYS.forEach((k) => {
+      const el = document.getElementById(_btId(prefix, k));
+      const v = el ? String(el.value || "").trim() : "";
+      out[k] = v;
+      if (v) hasAny = true;
+    });
+    return { data: out, hasAny };
+  }
+
+  function _writeBillingTrackerToDom(prefix, c) {
+    let ff = {};
+    if (c && c.field_form_data) {
+      try {
+        ff = typeof c.field_form_data === "string" ? JSON.parse(c.field_form_data || "{}") : c.field_form_data;
+      } catch (_) {}
+    }
+    const bt = ff && typeof ff.billing_tracker === "object" && ff.billing_tracker ? ff.billing_tracker : {};
+    BT_FIELD_KEYS.forEach((k) => {
+      const el = document.getElementById(_btId(prefix, k));
+      if (!el) return;
+      let val = bt[k] != null ? String(bt[k]) : "";
+      if (k === "draft_by" && !val) {
+        val = String((ff && (ff.ca_dealing_clerk || ff.dealing_clerk)) || "");
+      }
+      el.value = val;
+    });
+  }
+
+  function _resetBillingTrackerDom(prefix) {
+    BT_FIELD_KEYS.forEach((k) => {
+      const el = document.getElementById(_btId(prefix, k));
+      if (el) el.value = "";
+    });
+  }
+
+  async function exportMonthlyBillFile(fmt) {
+    const format = fmt === "csv" ? "csv" : "xlsx";
+    const btn = document.getElementById("btnExportMonthlyBillXlsx");
+    const origHtml = btn && format === "xlsx" ? btn.innerHTML : null;
+    if (btn && format === "xlsx") {
+      btn.disabled = true;
+      btn.innerHTML = `<span class="material-symbols-outlined text-[15px] animate-spin">autorenew</span><span>Exporting...</span>`;
+    }
+    try {
+      const params = new URLSearchParams();
+      params.set("format", format);
+
+      const bankSel = document.getElementById("mgmtFilterBank");
+      const branchSel = document.getElementById("mgmtFilterBranch");
+      const ltSel = document.getElementById("mgmtFilterLoanType");
+      const agentSel = document.getElementById("mgmtFilterAgent");
+      const statusSel = document.getElementById("mgmtFilterStatus");
+      const searchInp = document.getElementById("mgmtSearchInput");
+      const agingSel = document.getElementById("mgmtFilterAging");
+
+      const bankVal = bankSel ? bankSel.value : "ALL";
+      const branchVal = branchSel ? branchSel.value : "ALL";
+      const ltVal = ltSel ? ltSel.value : "ALL";
+      const agentVal = agentSel ? agentSel.value : "ALL";
+      const statusVal = statusSel ? statusSel.value : "ALL";
+      const searchVal = searchInp ? searchInp.value.trim() : "";
+      const agingVal = agingSel ? agingSel.value : "ALL";
+
+      // If an aging filter is explicitly active, export the exact filtered case IDs shown in the table
+      if (agingVal && agingVal !== "ALL") {
+        const visibleIds = [];
+        document.querySelectorAll("#mgmtTableBody tr[data-case-id], #mgmtTableBody button[onclick*='openEditCaseModal']").forEach((el) => {
+          const cid = el.getAttribute("data-case-id");
+          if (cid) {
+            visibleIds.push(cid);
+          } else {
+            const m = String(el.getAttribute("onclick") || "").match(/openEditCaseModal\(['"]([^'"]+)['"]\)/);
+            if (m && m[1]) visibleIds.push(m[1]);
+          }
+        });
+        if (visibleIds.length > 0) {
+          params.set("case_ids", Array.from(new Set(visibleIds)).join(","));
+        }
+      } else {
+        const tabComp = document.getElementById("mgmtTabCompleted");
+        const isCompletedTab = tabComp && tabComp.className.includes("bg-primary-container");
+        // On Completed tab export Completed; on Active tab export ALL (Active + Completed) when Status=ALL
+        // so CA Office gets their complete Monthly Bill sheet in 1 click (matching DEC26 MONTHLY BILL.xlsx)
+        params.set("view_mode", isCompletedTab ? "completed" : "all");
+        if (bankVal && bankVal !== "ALL") params.set("bank", bankVal);
+        if (branchVal && branchVal !== "ALL") params.set("branch", branchVal);
+        if (ltVal && ltVal !== "ALL") params.set("loan_type", ltVal);
+        if (agentVal && agentVal !== "ALL") params.set("agent_id", agentVal);
+        if (statusVal && statusVal !== "ALL") params.set("status", statusVal);
+        if (searchVal) params.set("search", searchVal);
+      }
+
+      const res = await fetch(`/api/v1/cases/export-monthly-bill?${params.toString()}`, {
+        headers: _getAuthHeaders(),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      const blob = await res.blob();
+      const cd = res.headers.get("Content-Disposition") || "";
+      const fnMatch = cd.match(/filename="?([^"]+)"?/i);
+      const today = new Date().toISOString().slice(0, 10);
+      const filename = (fnMatch && fnMatch[1]) || `MONTHLY_BILL_${today}.${format}`;
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+    } catch (err) {
+      alert(`Export failed: ${err.message}`);
+    } finally {
+      if (btn && origHtml !== null) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
+  function installCaseBillingTrackerHooks() {
+    _mountBillingTrackerContainers();
+
+    // Upgrade Export CSV button to download the exact 29-column Monthly Bill CSV format
+    if (typeof window.exportManagementCsv === "function" && !window.exportManagementCsv._monthlyBillEnhanced) {
+      const wrappedCsv = function () {
+        return exportMonthlyBillFile("csv");
+      };
+      wrappedCsv._monthlyBillEnhanced = true;
+      window.exportManagementCsv = wrappedCsv;
+    }
+
+    if (
+      typeof window.executeNewCaseCreationAndAiScan === "function" &&
+      !window.executeNewCaseCreationAndAiScan._billingTrackerEnhanced
+    ) {
+      const origCreate = window.executeNewCaseCreationAndAiScan;
+      const wrappedCreate = async function () {
+        const prevActiveId = typeof activeCaseId !== "undefined" ? activeCaseId : null;
+        const snap = _readBillingTrackerFromDom("tabNcBt");
+        const clerkInp = document.getElementById("tabNcCaDealingClerk");
+        if (!snap.data.draft_by && clerkInp && clerkInp.value.trim()) {
+          snap.data.draft_by = clerkInp.value.trim();
+          snap.hasAny = true;
+        }
+        const result = await origCreate.apply(this, arguments);
+        try {
+          const newId = typeof activeCaseId !== "undefined" ? activeCaseId : null;
+          if (newId && newId !== prevActiveId) {
+            if (snap.hasAny) {
+              await _saveOccPostToServer(newId, { billing_tracker: snap.data });
+            }
+            _resetBillingTrackerDom("tabNcBt");
+          }
+        } catch (err) {
+          console.warn("Saving new case billing_tracker warning:", err);
+        }
+        return result;
+      };
+      wrappedCreate._billingTrackerEnhanced = true;
+      window.executeNewCaseCreationAndAiScan = wrappedCreate;
+    }
+
+    if (typeof window.openEditCaseModal === "function" && !window.openEditCaseModal._billingTrackerEnhanced) {
+      const origOpen = window.openEditCaseModal;
+      const wrappedOpen = async function (caseId) {
+        const r = await origOpen.apply(this, arguments);
+        try {
+          _mountBillingTrackerContainers();
+          let c = caseId && typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[caseId] : null;
+          if ((!c || !c.field_form_data) && caseId) {
+            try {
+              const resp = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}`, { headers: _getAuthHeaders() });
+              if (resp.ok) {
+                const fresh = await resp.json();
+                if (fresh && fresh.field_form_data && c) c.field_form_data = fresh.field_form_data;
+                if (!c) c = fresh;
+              }
+            } catch (_) {}
+          }
+          _writeBillingTrackerToDom("ecBt", c);
+        } catch (err) {
+          console.warn("Populating Edit Case billing_tracker warning:", err);
+        }
+        return r;
+      };
+      wrappedOpen._billingTrackerEnhanced = true;
+      window.openEditCaseModal = wrappedOpen;
+    }
+
+    if (typeof window.handleSaveCaseEdit === "function" && !window.handleSaveCaseEdit._billingTrackerEnhanced) {
+      const origSave = window.handleSaveCaseEdit;
+      const wrappedSave = async function (e) {
+        if (e) e.preventDefault();
+        const cId = document.getElementById("ecCaseId") ? document.getElementById("ecCaseId").value : "";
+        const snap = _readBillingTrackerFromDom("ecBt");
+        try {
+          if (cId) {
+            await _saveOccPostToServer(cId, { billing_tracker: snap.data });
+          }
+        } catch (err) {
+          console.warn("Saving Edit Case billing_tracker warning:", err);
+        }
+        return await origSave.apply(this, arguments);
+      };
+      wrappedSave._billingTrackerEnhanced = true;
+      window.handleSaveCaseEdit = wrappedSave;
+    }
+  }
+  installCaseBillingTrackerHooks();
+
+  window.exportMonthlyBillFile = exportMonthlyBillFile;
   window.appendTabNcAllottedBySuffix = appendTabNcAllottedBySuffix;
   window.onCaIncomeToggleChanged = onCaIncomeToggleChanged;
   window.onCaIncomeModeChanged = onCaIncomeModeChanged;
@@ -5186,6 +5563,7 @@
     installCaseOccPostHooks();
     installCaseIncomeHooks();
     installCaseAllottedByHooks();
+    installCaseBillingTrackerHooks();
     installReportReviewStageHook();
     _updateScrutinyAgingPill();
     _updateScrutinyDocChecklistPill();
