@@ -1211,7 +1211,7 @@ async def export_monthly_bill(
 
         # Latest certified report timestamp as automatic Date of Submission
         r_res = await db.execute(
-            select(CertifiedReport.case_id, func.max(CertifiedReport.created_at))
+            select(CertifiedReport.case_id, func.max(CertifiedReport.generated_at))
             .where(CertifiedReport.case_id.in_(case_id_list))
             .group_by(CertifiedReport.case_id)
         )
