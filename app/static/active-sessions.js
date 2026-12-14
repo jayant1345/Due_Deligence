@@ -2946,6 +2946,28 @@
         }
         if (!rowDbId && c) rowDbId = c.db_id || c.id || null;
 
+        // Make the Case Ref text in Column 1 directly clickable to open the case for action
+        if (td0 && td0.firstElementChild && (rowDbId || td0.firstElementChild.textContent.trim())) {
+          const refEl = td0.firstElementChild;
+          const targetIdOrNo = rowDbId || refEl.textContent.trim();
+          refEl.style.cursor = "pointer";
+          refEl.style.textDecoration = "underline";
+          refEl.style.textDecorationStyle = "dotted";
+          refEl.style.textUnderlineOffset = "2px";
+          refEl.title = "Click to open case in Scrutiny Desk for action";
+          refEl.dataset.clickableCaseId = targetIdOrNo;
+          if (!refEl._caseClickBound) {
+            refEl._caseClickBound = true;
+            refEl.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              const idVal = refEl.dataset.clickableCaseId || refEl.textContent.trim();
+              if (typeof window.openCaseByIdOrNo === "function") {
+                window.openCaseByIdOrNo(idVal);
+              }
+            });
+          }
+        }
+
         const info = _computeCaseAgingInfo(c);
         td0.querySelectorAll(".case-aging-meta").forEach((el) => el.remove());
 
@@ -5781,7 +5803,10 @@
         return `
           <tr class="hover:bg-slate-50 transition-colors">
             <td class="py-2.5 px-3 align-top">
-              <div class="font-mono font-bold text-xs" style="color:#1e40af;">${_escCrm(c.case_no)}</div>
+              <button type="button" onclick="openCaseFromCrmForScrutiny('${_escCrm(c.id)}')" style="color:#1e40af;background:transparent;border:0;padding:0;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px;" class="font-mono font-bold text-xs text-left cursor-pointer inline-flex items-center gap-1 hover:opacity-80" title="Click to open ${_escCrm(c.case_no)} for Scrutiny &amp; Action">
+                <span>${_escCrm(c.case_no)}</span>
+                <span class="material-symbols-outlined text-[13px]" style="opacity:0.75;">open_in_new</span>
+              </button>
               <div class="font-mono text-[10px] mt-0.5" style="color:#64748b;">${_escCrm(c.rec_date_disp)}</div>
               <div class="flex items-center gap-1 flex-wrap mt-1">${_agingBadgeHtmlCrm(c.aging_days, c.is_open_pending)} ${cfTag}</div>
             </td>
@@ -6258,6 +6283,132 @@
   }
   installCrmDashboardHooks();
 
+  // ───────────────────────────────────────────────────────────────────────────
+  // UNIVERSAL CLICKABLE CASE ID / CASE REF ACROSS ALL PORTAL PAGES & MODALS
+  // Makes every Case Ref (e.g. UBI-GRLP-VL-2) shown on CRM Dashboard, Management,
+  // Monthly Archive, Document Vault, Activity Log, Agent Activity Log, and Date-Wise
+  // Report clickable to immediately open that case in Scrutiny Desk for action.
+  // ───────────────────────────────────────────────────────────────────────────
+  const CASE_REF_REGEX = /^[A-Z]{2,5}-[A-Z0-9][A-Z0-9-]{1,36}-\d+[A-Z]?$/;
+
+  function _closeOpenPortalModalsForCaseNav() {
+    [
+      "modalActivityLog",
+      "agentActivityModal",
+      "dateWiseCaseReportModal",
+      "caCancelCaseModal",
+      "editCaseModal",
+      "selfieModal",
+    ].forEach((mid) => {
+      const m = document.getElementById(mid);
+      if (m) {
+        m.classList.add("hidden");
+        if (m.style && m.style.display === "flex") m.style.display = "none";
+      }
+    });
+  }
+
+  async function openCaseByIdOrNo(idOrCaseNo) {
+    const raw = String(idOrCaseNo || "").trim();
+    if (!raw) return;
+    _closeOpenPortalModalsForCaseNav();
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw);
+    if (isUuid) {
+      await openCaseFromCrmForScrutiny(raw);
+      return;
+    }
+
+    const upper = raw.toUpperCase();
+    // 1. Search caseRegistry
+    if (typeof caseRegistry !== "undefined" && caseRegistry) {
+      for (const [k, c] of Object.entries(caseRegistry)) {
+        if (c && String(c.case_no || "").trim().toUpperCase() === upper) {
+          await openCaseFromCrmForScrutiny(c.db_id || c.id || k);
+          return;
+        }
+      }
+    }
+    // 2. Search loaded CRM cases
+    const inCrm = (_crmState.cases || []).find((c) => String(c.case_no || "").trim().toUpperCase() === upper);
+    if (inCrm && inCrm.id) {
+      await openCaseFromCrmForScrutiny(inCrm.id);
+      return;
+    }
+    // 3. Fallback: resolve via overall CRM summary (includes older/certified/archive cases)
+    try {
+      const res = await fetch(`/api/v1/cases/crm-summary?scope=overall&include_pre_nov16=true`, {
+        headers: _getAuthHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const found = (data.cases || []).find((c) => String(c.case_no || "").trim().toUpperCase() === upper);
+        if (found && found.id) {
+          await openCaseFromCrmForScrutiny(found.id);
+          return;
+        }
+      }
+    } catch (_) {}
+  }
+
+  function _decorateClickableCaseRefsIn(root) {
+    if (!root || !root.querySelectorAll) return;
+    const candidates = root.querySelectorAll("td, div, span, strong, code, b");
+    candidates.forEach((el) => {
+      if (el.dataset.clickableCaseBound === "1") return;
+      if (el.children.length > 0) return;
+      if (el.closest("button, a, input, select, option, textarea")) return;
+      const txt = (el.textContent || "").trim();
+      if (!txt || txt.length > 42 || !CASE_REF_REGEX.test(txt)) return;
+
+      el.dataset.clickableCaseBound = "1";
+      el.dataset.clickableCaseRef = txt;
+      el.style.cursor = "pointer";
+      el.style.textDecoration = "underline";
+      el.style.textDecorationStyle = "dotted";
+      el.style.textUnderlineOffset = "2px";
+      if (!el.style.color) el.style.color = "#1e40af";
+      el.title = `Click to open ${txt} in Scrutiny Desk for action`;
+      el.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        openCaseByIdOrNo(el.dataset.clickableCaseRef || txt);
+      });
+    });
+  }
+
+  function installGlobalClickableCaseIds() {
+    if (window._globalClickableCaseIdsInstalled) return;
+    window._globalClickableCaseIdsInstalled = true;
+
+    const watchIds = [
+      "mgmtTableBody",
+      "viewMonthlyArchive",
+      "viewDocumentVault",
+      "modalActivityLog",
+      "agentActivityModal",
+      "dateWiseCaseReportModal",
+    ];
+    const runScan = () => {
+      watchIds.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) _decorateClickableCaseRefsIn(el);
+      });
+    };
+    runScan();
+
+    let scanTimer = null;
+    const obs = new MutationObserver(() => {
+      if (scanTimer) clearTimeout(scanTimer);
+      scanTimer = setTimeout(runScan, 180);
+    });
+    watchIds.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) obs.observe(el, { childList: true, subtree: true });
+    });
+  }
+
+  window.openCaseByIdOrNo = openCaseByIdOrNo;
   window.loadCrmDashboardData = loadCrmDashboardData;
   window.onCrmScopeDropdownChanged = onCrmScopeDropdownChanged;
   window.onCrmMonthSelected = onCrmMonthSelected;
@@ -6315,6 +6466,7 @@
     installCaseAllottedByHooks();
     installCaseBillingTrackerHooks();
     installCrmDashboardHooks();
+    installGlobalClickableCaseIds();
     installReportReviewStageHook();
     if (!_crmState.userNavigatedManually && typeof window.switchMainPortalView === "function") {
       try {
