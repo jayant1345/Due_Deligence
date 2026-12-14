@@ -6182,7 +6182,40 @@
     }
   }
 
+  // COLLAPSIBLE ACTIVE CASE & SCRUTINY MODE RIBBON (Hidden by default on Dashboard so all 8 tiles fit without scrolling)
+  function _syncDossierRibbonToggleUi() {
+    const ribbon = document.getElementById("dossierSubHeaderRibbon");
+    const txt = document.getElementById("btnToggleDossierRibbonText");
+    const ico = document.getElementById("btnToggleDossierRibbonIcon");
+    const mini = document.getElementById("dossierToggleMiniSummary");
+    if (!ribbon) return;
+    const isHidden = ribbon.classList.contains("hidden");
+    if (txt) txt.textContent = isHidden ? "Show Case Bar" : "Hide Case Bar";
+    if (ico) ico.textContent = isHidden ? "expand_more" : "expand_less";
+    if (mini) {
+      const ref = (document.getElementById("dispCaseRef") || {}).textContent || "";
+      const app = (document.getElementById("dispApplicantName") || {}).textContent || "";
+      const st = (document.getElementById("dispCaseStatus") || {}).textContent || "";
+      mini.textContent = ref ? `${ref.trim()} • ${app.trim()} (${st.trim()})` : "Click to expand case details & scrutiny mode";
+    }
+  }
+
+  function setDossierRibbonExpanded(expanded) {
+    const ribbon = document.getElementById("dossierSubHeaderRibbon");
+    if (!ribbon) return;
+    ribbon.classList.toggle("hidden", !expanded);
+    _syncDossierRibbonToggleUi();
+  }
+
+  function toggleDossierRibbonBar() {
+    const ribbon = document.getElementById("dossierSubHeaderRibbon");
+    if (!ribbon) return;
+    ribbon.classList.toggle("hidden");
+    _syncDossierRibbonToggleUi();
+  }
+
   function _updateGlobalBackBarForView(view) {
+    setDossierRibbonExpanded(view === "scrutiny");
     const bar = document.getElementById("globalBackToCrmBar");
     const ctxEl = document.getElementById("globalBackToCrmContext");
     const bucketBtn = document.getElementById("btnBackToCrmBucketFromView");
@@ -6408,6 +6441,8 @@
     });
   }
 
+  window.toggleDossierRibbonBar = toggleDossierRibbonBar;
+  window.setDossierRibbonExpanded = setDossierRibbonExpanded;
   window.openCaseByIdOrNo = openCaseByIdOrNo;
   window.loadCrmDashboardData = loadCrmDashboardData;
   window.onCrmScopeDropdownChanged = onCrmScopeDropdownChanged;
@@ -6467,6 +6502,7 @@
     installCaseBillingTrackerHooks();
     installCrmDashboardHooks();
     installGlobalClickableCaseIds();
+    _syncDossierRibbonToggleUi();
     installReportReviewStageHook();
     if (!_crmState.userNavigatedManually && typeof window.switchMainPortalView === "function") {
       try {

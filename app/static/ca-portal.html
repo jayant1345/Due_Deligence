@@ -306,8 +306,23 @@
     </section>
   </div>
 
+  <!-- COLLAPSIBLE DROPDOWN TOGGLE STRIP FOR SELECTED CASE & SCRUTINY MODE RIBBON -->
+  <div id="dossierRibbonToggleBar" class="w-full border-b" style="background:#f8fafc;border-color:#e2e8f0;">
+    <div class="max-w-[1440px] mx-auto px-4 lg:px-8 py-1 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 font-mono text-[10px] truncate" style="color:#475569;">
+        <span class="material-symbols-outlined text-[14px]" style="color:#1e40af;">badge</span>
+        <span>Active Case Bar:</span>
+        <strong id="dossierToggleMiniSummary" style="color:#1e40af;">Click to expand case telemetry &amp; scrutiny mode</strong>
+      </div>
+      <button type="button" id="btnToggleDossierRibbon" onclick="toggleDossierRibbonBar()" style="background:#eff6ff;color:#1e40af;border:1px solid #bfdbfe;" class="px-2.5 py-0.5 rounded-md font-mono text-[10px] font-bold flex items-center gap-1 shrink-0 cursor-pointer hover:opacity-90">
+        <span id="btnToggleDossierRibbonText">Show Case Bar</span>
+        <span id="btnToggleDossierRibbonIcon" class="material-symbols-outlined text-[14px]">expand_more</span>
+      </button>
+    </div>
+  </div>
+
   <!-- SUB-HEADER DOSSIER RIBBON (SELECTED CASE DETAILS) -->
-  <section class="bg-surface-container-lowest border-b border-outline-variant py-2.5 shadow-sm">
+  <section id="dossierSubHeaderRibbon" class="hidden bg-surface-container-lowest border-b border-outline-variant py-2.5 shadow-sm">
     <div class="max-w-[1440px] mx-auto px-4 lg:px-8 flex flex-wrap items-center justify-between gap-y-2 gap-x-6">
       <!-- Case Reference & Status Pill -->
       <div class="flex items-center gap-3">
@@ -418,12 +433,12 @@
   </div>
 
   <!-- VIEW 0: CA OFFICE CRM DASHBOARD (DEFAULT ENTRY SCREEN) -->
-  <div id="viewCrmDashboard" class="hidden w-full max-w-[1440px] mx-auto p-4 lg:p-6 space-y-5">
+  <div id="viewCrmDashboard" class="hidden w-full max-w-[1440px] mx-auto px-4 lg:px-6 py-3 space-y-3.5">
 
     <!-- CRM SUB-VIEW A: 7-TILE KPI DASHBOARD HOME -->
-    <div id="crmTilesHomeView" class="space-y-5">
+    <div id="crmTilesHomeView" class="space-y-3.5">
       <!-- Top Action & Period Control Bar -->
-      <div class="rounded-2xl p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3" style="background:#ffffff;border:1px solid #cbd5e1;">
+      <div class="rounded-2xl px-4 py-3 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-2.5" style="background:#ffffff;border:1px solid #cbd5e1;">
         <!-- Left: + Add Case Button (like screenshot) + Title + Refresh -->
         <div class="flex items-center gap-3 flex-wrap">
           <button type="button" onclick="switchMainPortalView('newcase')" style="background:#2563eb;color:#ffffff;" class="px-3.5 py-2.5 rounded-xl font-headline font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm hover:opacity-95 active:scale-95 transition-all cursor-pointer" title="Create New Loan Case (નવો કેસ ઉમેરો)">
@@ -491,7 +506,7 @@
       <!-- 8 Bold CRM Action Tiles (7 CA Office Status Push-Buttons + Total Summary Card) -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <!-- 1. File Not Allotted -->
-        <button type="button" onclick="openCrmBucketPage('not_allotted')" style="background:#dc2626;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+        <button type="button" onclick="openCrmBucketPage('not_allotted')" style="background:#dc2626;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[108px]">
           <div class="flex items-start justify-between gap-2">
             <span id="crmCount_not_allotted" class="font-headline font-bold text-4xl tracking-tight leading-none">—</span>
             <span class="material-symbols-outlined text-[28px] opacity-85">person_off</span>
@@ -503,7 +518,7 @@
         </button>
 
         <!-- 2. Visit Pending -->
-        <button type="button" onclick="openCrmBucketPage('visit_pending')" style="background:#7c3aed;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+        <button type="button" onclick="openCrmBucketPage('visit_pending')" style="background:#7c3aed;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[108px]">
           <div class="flex items-start justify-between gap-2">
             <span id="crmCount_visit_pending" class="font-headline font-bold text-4xl tracking-tight leading-none">—</span>
             <span class="material-symbols-outlined text-[28px] opacity-85">directions_walk</span>
@@ -515,7 +530,7 @@
         </button>
 
         <!-- 3. Report Pending -->
-        <button type="button" onclick="openCrmBucketPage('report_pending')" style="background:#0284c7;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+        <button type="button" onclick="openCrmBucketPage('report_pending')" style="background:#0284c7;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[108px]">
           <div class="flex items-start justify-between gap-2">
             <span id="crmCount_report_pending" class="font-headline font-bold text-4xl tracking-tight leading-none">—</span>
             <span class="material-symbols-outlined text-[28px] opacity-85">pending_actions</span>
@@ -527,7 +542,7 @@
         </button>
 
         <!-- 4. Completed / Submitted -->
-        <button type="button" onclick="openCrmBucketPage('completed')" style="background:#059669;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+        <button type="button" onclick="openCrmBucketPage('completed')" style="background:#059669;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[108px]">
           <div class="flex items-start justify-between gap-2">
             <span id="crmCount_completed" class="font-headline font-bold text-4xl tracking-tight leading-none">—</span>
             <span class="material-symbols-outlined text-[28px] opacity-85">verified</span>
@@ -539,7 +554,7 @@
         </button>
 
         <!-- 5. Document Pending -->
-        <button type="button" onclick="openCrmBucketPage('document_pending')" style="background:#2563eb;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+        <button type="button" onclick="openCrmBucketPage('document_pending')" style="background:#2563eb;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[108px]">
           <div class="flex items-start justify-between gap-2">
             <span id="crmCount_document_pending" class="font-headline font-bold text-4xl tracking-tight leading-none">—</span>
             <span class="material-symbols-outlined text-[28px] opacity-85">folder_off</span>
@@ -551,7 +566,7 @@
         </button>
 
         <!-- 6. Dispatched -->
-        <button type="button" onclick="openCrmBucketPage('dispatched')" style="background:#0d9488;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+        <button type="button" onclick="openCrmBucketPage('dispatched')" style="background:#0d9488;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[108px]">
           <div class="flex items-start justify-between gap-2">
             <span id="crmCount_dispatched" class="font-headline font-bold text-4xl tracking-tight leading-none">—</span>
             <span class="material-symbols-outlined text-[28px] opacity-85">local_shipping</span>
@@ -563,7 +578,7 @@
         </button>
 
         <!-- 7. Cancelled -->
-        <button type="button" onclick="openCrmBucketPage('cancelled')" style="background:#475569;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+        <button type="button" onclick="openCrmBucketPage('cancelled')" style="background:#475569;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[108px]">
           <div class="flex items-start justify-between gap-2">
             <span id="crmCount_cancelled" class="font-headline font-bold text-4xl tracking-tight leading-none">—</span>
             <span class="material-symbols-outlined text-[28px] opacity-85">cancel</span>
@@ -575,7 +590,7 @@
         </button>
 
         <!-- 8. Total Cases -->
-        <button type="button" onclick="openCrmBucketPage('all')" style="background:#ffffff;color:#0f172a;border:2px solid #cbd5e1;" class="rounded-xl p-5 text-left shadow-sm hover:shadow-md active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+        <button type="button" onclick="openCrmBucketPage('all')" style="background:#ffffff;color:#0f172a;border:2px solid #cbd5e1;" class="rounded-xl p-5 text-left shadow-sm hover:shadow-md active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[108px]">
           <div class="flex items-start justify-between gap-2">
             <span id="crmCount_total" class="font-headline font-bold text-4xl tracking-tight leading-none" style="color:#0f172a;">—</span>
             <span class="material-symbols-outlined text-[28px]" style="color:#1e40af;">summarize</span>
@@ -2879,7 +2894,7 @@
   </div>
 
   <script src="/static/ca-portal.js?v=42"></script>
-  <script src="/static/active-sessions.js?v=28"></script>
+  <script src="/static/active-sessions.js?v=29"></script>
 
   <!-- HIGH RESOLUTION DOCUMENT INSPECTION LIGHTBOX MODAL WITH ZOOM & 3D FLIP -->
   <div id="docZoomModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
