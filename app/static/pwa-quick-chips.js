@@ -609,15 +609,18 @@
       if (Object.prototype.hasOwnProperty.call(_pwaIncomeCache, cacheKey)) {
         _renderPwaIncomeBannerAndAutofill(_pwaIncomeCache[cacheKey], c);
         syncBuilderTieUpUiForCase(c, _pwaPublicMetaCache[cacheKey] || null);
+        syncPwaCancelBanner(c, _pwaPublicMetaCache[cacheKey] || null);
         return;
       }
       // Show Builder Tie Up UI immediately if caseRegistryPwa already knows loan_type
       syncBuilderTieUpUiForCase(c, null);
+      syncPwaCancelBanner(c, null);
       fetch(`/api/v1/cases/public/${encodeURIComponent(c.id)}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           let inc = null;
           let btu = null;
+          let canc = null;
           if (data && data.field_form_data) {
             const ff = typeof data.field_form_data === "string" ? JSON.parse(data.field_form_data || "{}") : data.field_form_data;
             if (ff && ff.income_status && typeof ff.income_status === "object") {
@@ -626,12 +629,17 @@
             if (ff && ff.builder_tie_up && typeof ff.builder_tie_up === "object") {
               btu = ff.builder_tie_up;
             }
+            if (ff && ff.cancellation && typeof ff.cancellation === "object") {
+              canc = ff.cancellation;
+            }
           }
           _pwaIncomeCache[cacheKey] = inc;
           _pwaPublicMetaCache[cacheKey] = {
             loan_type: (data && data.loan_type) || "",
             office_address: (data && data.office_address) || "",
+            status: (data && data.status) || "",
             builder_tie_up: btu,
+            cancellation: canc,
           };
           // Only render if this case is still the selected one
           const curKey = sel ? sel.value : null;
@@ -639,6 +647,7 @@
           if (curC && String(curC.id) === cacheKey) {
             _renderPwaIncomeBannerAndAutofill(inc, curC);
             syncBuilderTieUpUiForCase(curC, _pwaPublicMetaCache[cacheKey]);
+            syncPwaCancelBanner(curC, _pwaPublicMetaCache[cacheKey]);
           }
         })
         .catch(() => {});
@@ -1500,6 +1509,129 @@
       });
     }
   }
+
+  // ==========================================
+  // FIELD AGENT ONE-TAP CANCEL CASE (APPLICANT DECLINED / REFUSED VISIT)
+  // ==========================================
+  const PWA_CANCEL_REASONS = [
+    { value: "Applicant Does Not Want Loan / Refused Visit", gu: "અરજદારને લોન નથી જોઈતી / વિઝિટની ના પાડી" },
+    { value: "Cancelled by Bank / Branch", gu: "બેંક / બ્રાન્ચ દ્વારા રદ" },
+    { value: "Applicant Not Reachable / Wrong Contact", gu: "ફોન લાગતો નથી / ખોટો નંબર" },
+    { value: "Address Not Traceable / Applicant Shifted", gu: "સરનામું મળતું નથી" },
+    { value: "Duplicate Case Entry", gu: "ડુપ્લિકેટ કેસ" },
+    { value: "Other", gu: "અન્ય કારણ" },
+  ];
+  let _pwaSelectedCancelReason = PWA_CANCEL_REASONS[0].value;
+
+  function syncPwaCancelBanner(c, meta) {
+    const banner = document.getElementById("pwaCancelledBanner");
+    const reasonEl = document.getElementById("pwaCancelledReasonText");
+    const row = document.getElementById("pwaCancelCaseRow");
+    const st = String((meta && meta.status) || (c && c.status) || "").toUpperCase();
+    const canc = meta && meta.cancellation ? meta.cancellation : null;
+    const isCancelled = st === "REJECTED" || st === "CANCELLED" || Boolean(canc && canc.is_cancelled);
+    const isCertified = st === "CERTIFIED";
+
+    if (banner) {
+      if (isCancelled) {
+        banner.classList.remove("hidden");
+        if (reasonEl) {
+          const rTxt = canc && canc.reason ? canc.reason : "Marked Cancelled";
+          const byTxt = canc && canc.cancelled_by ? ` • By: ${canc.cancelled_by}` : "";
+          reasonEl.textContent = `${rTxt}${byTxt} — No field visit required.`;
+        }
+      } else {
+        banner.classList.add("hidden");
+      }
+    }
+    if (row) {
+      row.classList.toggle("hidden", !c || !c.id || isCancelled || isCertified);
+    }
+  }
+
+  function _renderPwaCancelReasonChips() {
+    const wrap = document.getElementById("pwaCancelReasonChips");
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    PWA_CANCEL_REASONS.forEach((opt) => {
+      const sel = _pwaSelectedCancelReason === opt.value;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "px-2.5 py-1.5 rounded-lg text-left text-[11px] cursor-pointer";
+      btn.style.background = sel ? "#fee2e2" : "#f8fafc";
+      btn.style.color = sel ? "#991b1b" : "#334155";
+      btn.style.border = sel ? "1.5px solid #ef4444" : "1px solid #cbd5e1";
+      btn.style.fontWeight = sel ? "700" : "500";
+      btn.innerHTML = `${sel ? "✓ " : ""}${opt.value} <span style="opacity:0.75;font-size:10px;">(${opt.gu})</span>`;
+      btn.addEventListener("click", () => {
+        _pwaSelectedCancelReason = opt.value;
+        _renderPwaCancelReasonChips();
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
+  function openPwaCancelCaseModal() {
+    const c = _getActivePwaCaseEntry();
+    if (!c || !c.id) {
+      alert("Please select an active case first.");
+      return;
+    }
+    const modal = document.getElementById("pwaCancelCaseModal");
+    if (!modal) return;
+    const sub = document.getElementById("pwaCancelCaseSubtitle");
+    const rem = document.getElementById("pwaCancelRemarks");
+    if (sub) sub.textContent = `[${c.case_no || ""}] ${c.applicant || ""}`;
+    if (rem) rem.value = "";
+    _pwaSelectedCancelReason = PWA_CANCEL_REASONS[0].value;
+    _renderPwaCancelReasonChips();
+    modal.classList.remove("hidden");
+  }
+
+  function closePwaCancelCaseModal() {
+    const modal = document.getElementById("pwaCancelCaseModal");
+    if (modal) modal.classList.add("hidden");
+  }
+
+  async function confirmPwaCancelCase() {
+    const c = _getActivePwaCaseEntry();
+    if (!c || !c.id) return;
+    const btn = document.getElementById("btnConfirmPwaCancel");
+    const remarks = document.getElementById("pwaCancelRemarks") ? document.getElementById("pwaCancelRemarks").value.trim() : "";
+    if (btn) btn.disabled = true;
+    try {
+      const headers = { "Content-Type": "application/json" };
+      const tok = localStorage.getItem("pwa_access_token") || localStorage.getItem("valuex_agent_token") || localStorage.getItem("access_token");
+      if (tok) headers["Authorization"] = `Bearer ${tok}`;
+      const res = await fetch(`/api/v1/visits/cases/${encodeURIComponent(c.id)}/cancel`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ reason: _pwaSelectedCancelReason, remarks }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      c.status = "REJECTED";
+      const cacheKey = String(c.id);
+      _pwaPublicMetaCache[cacheKey] = Object.assign({}, _pwaPublicMetaCache[cacheKey] || {}, {
+        status: "REJECTED",
+        cancellation: data.cancellation || { is_cancelled: true, reason: _pwaSelectedCancelReason },
+      });
+      syncPwaCancelBanner(c, _pwaPublicMetaCache[cacheKey]);
+      closePwaCancelCaseModal();
+      alert("Case marked CANCELLED and updated on CA Office Dashboard.");
+    } catch (err) {
+      alert(`Could not cancel case: ${err.message}`);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  window.openPwaCancelCaseModal = openPwaCancelCaseModal;
+  window.closePwaCancelCaseModal = closePwaCancelCaseModal;
+  window.confirmPwaCancelCase = confirmPwaCancelCase;
 
   function _syncAllChips() {
     syncAllPwaPropertyObservationChips();

@@ -177,6 +177,7 @@ async def submit_field_visit_form(
         "original_co_applicant_office_address",
         "builder_tie_up",
         "billing_tracker",
+        "cancellation",
     )
     merged_ff = dict(existing_ff)
     merged_ff.update(incoming_ff)
@@ -755,3 +756,76 @@ async def check_out_site(
     await db.commit()
     await db.refresh(visit)
     return visit
+
+
+@router.post("/cases/{case_id}/cancel")
+async def cancel_case_by_field_agent(
+    case_id: uuid.UUID,
+    req: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
+):
+    """
+    Allows a Field Agent on the Mobile PWA to mark a case as CANCELLED when the applicant
+    declines the loan / refuses site visit (or bank cancels the case).
+    Guardrail: Field agents cannot cancel an already CERTIFIED case.
+    """
+    import json
+    from datetime import timedelta
+
+    res = await db.execute(select(LoanCase).where(LoanCase.id == case_id))
+    loan_case = res.scalar_one_or_none()
+    if not loan_case:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loan case not found")
+
+    if loan_case.status == CaseStatus.CERTIFIED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Certified cases cannot be cancelled by field staff. Please contact CA Office.",
+        )
+
+    acting_user = await _resolve_agent_or_default(db, current_user, loan_case)
+    reason = str((req or {}).get("reason") or "Applicant Does Not Want Loan / Refused Visit").strip()
+    remarks = str((req or {}).get("remarks") or "").strip()
+
+    try:
+        ff = json.loads(loan_case.field_form_data or "{}")
+        if not isinstance(ff, dict):
+            ff = {}
+    except Exception:
+        ff = {}
+
+    prev_status = loan_case.status.value if hasattr(loan_case.status, "value") else str(loan_case.status or "ASSIGNED")
+    if prev_status == "REJECTED" and isinstance(ff.get("cancellation"), dict) and ff["cancellation"].get("previous_status"):
+        prev_status = ff["cancellation"]["previous_status"]
+
+    ist_now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    canc_info = {
+        "is_cancelled": True,
+        "reason": reason,
+        "remarks": remarks,
+        "cancelled_by": acting_user.full_name or acting_user.email,
+        "cancelled_role": "FIELD_AGENT",
+        "cancelled_at": ist_now.strftime("%d-%b-%Y %I:%M %p IST"),
+        "previous_status": prev_status,
+    }
+    ff["cancellation"] = canc_info
+
+    bt = ff.get("billing_tracker") if isinstance(ff.get("billing_tracker"), dict) else {}
+    bt["bill_status"] = "CANCELLED"
+    note_summary = f"CANCELLED: {reason}" + (f" — {remarks}" if remarks else "") + f" ({canc_info['cancelled_by']})"
+    if not str(bt.get("query") or "").strip():
+        bt["query"] = note_summary
+    ff["billing_tracker"] = bt
+
+    loan_case.status = CaseStatus.REJECTED
+    loan_case.field_form_data = json.dumps(ff)
+
+    db.add(AuditLog(
+        case_id=loan_case.id,
+        user_id=acting_user.id,
+        action="CASE_CANCELLED",
+        extra_metadata={"reason": reason, "remarks": remarks, "cancelled_by": canc_info["cancelled_by"], "role": "FIELD_AGENT"},
+    ))
+    await db.commit()
+    return {"status": "CANCELLED", "case_id": str(loan_case.id), "cancellation": canc_info}

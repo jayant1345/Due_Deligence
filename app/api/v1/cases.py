@@ -252,6 +252,7 @@ async def _compute_and_heal_case_visit_telemetry(db: AsyncSession, cases: List[L
         "original_co_applicant_office_address",
         "builder_tie_up",
         "billing_tracker",
+        "cancellation",
     )
 
     for c in cases:
@@ -1262,6 +1263,372 @@ async def export_monthly_bill(
                 "Cache-Control": "no-store, max-age=0",
             },
         )
+
+
+@router.get("/crm-summary")
+async def get_crm_dashboard_summary(
+    scope: str = Query("month", pattern="^(month|overall)$"),
+    month: Optional[str] = Query(None),
+    include_carry_forward: bool = Query(True),
+    include_pre_nov16: bool = Query(False),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_ca_user),
+):
+    """
+    CRM Dashboard summary & actionable case list powering the 7 clickable CA Office tiles:
+      - not_allotted      (File Not Allotted)
+      - visit_pending     (Visit Pending)
+      - report_pending    (Report Pending)
+      - completed         (Completed / Submitted)
+      - document_pending  (Document Pending)
+      - dispatched        (Dispatched)
+      - cancelled         (Cancelled)
+    Supports Overall vs. Monthly selection (with optional Month + Carry-Forward Pending).
+    """
+    import json
+    from datetime import datetime, timezone, timedelta, date
+    from sqlalchemy import func
+    from app.models.report import CertifiedReport
+    from app.services.monthly_bill_export import _to_ist_date, _summarize_documents_checklist, _short_agent_name
+
+    IST = timezone(timedelta(hours=5, minutes=30))
+    now_ist = datetime.now(IST)
+    today_ist = now_ist.date()
+    cur_ym = now_ist.strftime("%Y-%m")
+    sel_ym = (month or cur_ym).strip()[:7]
+    if not re.match(r"^\d{4}-\d{2}$", sel_ym):
+        sel_ym = cur_ym
+    NOV16_DATE = date(2026, 11, 16)
+
+    q = select(LoanCase).order_by(desc(LoanCase.created_at))
+    if current_user.role == UserRole.FIELD_AGENT:
+        q = q.where(LoanCase.assigned_agent_id == current_user.id)
+    all_cases = list((await db.execute(q)).scalars().all())
+
+    users_res = await db.execute(select(User.id, User.full_name))
+    user_map = {uid: _short_agent_name(uname) for uid, uname in users_res.all()}
+
+    case_ids = [c.id for c in all_cases]
+    scanned_count_map = {}
+    cert_date_map = {}
+    if case_ids:
+        # Count non-field-visit (KYC/bank scanned) documents per case
+        doc_res = await db.execute(
+            select(CaseDocument.case_id, func.count(CaseDocument.id))
+            .where(
+                CaseDocument.case_id.in_(case_ids),
+                ~CaseDocument.doc_type.in_(ALL_FIELD_VISIT_DOC_TYPES),
+            )
+            .group_by(CaseDocument.case_id)
+        )
+        for cid, cnt in doc_res.all():
+            scanned_count_map[cid] = int(cnt or 0)
+
+        rep_res = await db.execute(
+            select(CertifiedReport.case_id, func.max(CertifiedReport.generated_at))
+            .where(CertifiedReport.case_id.in_(case_ids))
+            .group_by(CertifiedReport.case_id)
+        )
+        for cid, dt in rep_res.all():
+            if dt:
+                cert_date_map[cid] = _to_ist_date(dt)
+
+    def _classify_case(c: LoanCase):
+        ff = {}
+        if c.field_form_data:
+            try:
+                p = json.loads(c.field_form_data)
+                if isinstance(p, dict):
+                    ff = p
+            except Exception:
+                ff = {}
+        bt = ff.get("billing_tracker") if isinstance(ff.get("billing_tracker"), dict) else {}
+        canc = ff.get("cancellation") if isinstance(ff.get("cancellation"), dict) else {}
+        st_raw = (c.status.value if hasattr(c.status, "value") else str(c.status or "")).strip().upper()
+        bt_status = str(bt.get("bill_status") or "").strip().upper()
+
+        rec_dt = _to_ist_date(bt.get("rec_date")) or _to_ist_date(c.created_at) or today_ist
+        ym = rec_dt.strftime("%Y-%m")
+        cert_dt = _to_ist_date(bt.get("date_of_submission")) or cert_date_map.get(c.id)
+        cert_ym = cert_dt.strftime("%Y-%m") if cert_dt else None
+
+        is_cancelled = (
+            st_raw == "REJECTED"
+            or bt_status == "CANCELLED"
+            or bool(canc.get("is_cancelled"))
+        )
+        is_completed = (not is_cancelled) and (
+            st_raw in ("CERTIFIED", "APPROVED") or bt_status == "REPORT DONE"
+        )
+        is_report_pending = (not is_cancelled) and (not is_completed) and (
+            st_raw in ("PENDING_CA_REVIEW", "FLAGGED") or bt_status == "REPORT PENDING"
+        )
+        is_not_allotted = (
+            (not is_cancelled)
+            and (not is_completed)
+            and (not is_report_pending)
+            and (c.assigned_agent_id is None)
+        )
+        is_visit_pending = (
+            (not is_cancelled)
+            and (not is_completed)
+            and (not is_report_pending)
+            and (c.assigned_agent_id is not None)
+        )
+
+        # Document Pending operational cross-check
+        dc = ff.get("document_checklist") if isinstance(ff.get("document_checklist"), dict) else None
+        has_unchecked_dc = False
+        if dc and isinstance(dc.get("applicants"), dict) and dc["applicants"]:
+            for app_row in dc["applicants"].values():
+                if isinstance(app_row, dict) and any(not app_row.get(k) for k in ("kyc", "residence", "office", "bank")):
+                    has_unchecked_dc = True
+                    break
+        query_low = str(bt.get("query") or "").lower()
+        has_doc_query = ("doc pending" in query_low) or ("document pending" in query_low) or ("docs pending" in query_low)
+        scanned_cnt = scanned_count_map.get(c.id, 0)
+        is_doc_pending = (not is_cancelled) and (not is_completed) and (
+            has_unchecked_dc or has_doc_query or scanned_cnt == 0
+        )
+
+        # Dispatched operational check
+        disp_val = str(bt.get("dispatch") or "").strip()
+        is_dispatched = (not is_cancelled) and bool(disp_val) and disp_val.lower() not in ("pending", "no", "na", "n/a", "none", "-", "not dispatched")
+
+        buckets = []
+        if is_not_allotted:
+            buckets.append("not_allotted")
+        if is_visit_pending:
+            buckets.append("visit_pending")
+        if is_report_pending:
+            buckets.append("report_pending")
+        if is_completed:
+            buckets.append("completed")
+        if is_doc_pending:
+            buckets.append("document_pending")
+        if is_dispatched:
+            buckets.append("dispatched")
+        if is_cancelled:
+            buckets.append("cancelled")
+
+        is_open_pending = (not is_completed) and (not is_cancelled)
+        aging_days = max(0, (today_ist - rec_dt).days) if is_open_pending else 0
+
+        return {
+            "id": str(c.id),
+            "case_no": c.case_no,
+            "rec_date": rec_dt.strftime("%Y-%m-%d"),
+            "rec_date_disp": rec_dt.strftime("%d %b %Y"),
+            "ym": ym,
+            "cert_ym": cert_ym,
+            "is_pre_nov16": rec_dt < NOV16_DATE,
+            "is_open_pending": is_open_pending,
+            "aging_days": aging_days,
+            "applicant_name": c.applicant_name or "",
+            "applicant_phone": c.applicant_phone or "",
+            "co_applicant_name": c.co_applicant_name or "",
+            "bank_name": c.bank_name or "",
+            "branch": c.branch or "",
+            "loan_type": c.loan_type or "",
+            "loan_amount": c.loan_amount or 0,
+            "status": "CANCELLED" if is_cancelled else st_raw,
+            "raw_status": st_raw,
+            "assigned_agent_id": str(c.assigned_agent_id) if c.assigned_agent_id else None,
+            "assigned_agent_name": user_map.get(c.assigned_agent_id, "") if c.assigned_agent_id else "",
+            "file_allotted_by": str(ff.get("file_allotted_by") or ff.get("allotted_by") or "").strip(),
+            "doc_checklist_summary": _summarize_documents_checklist(ff),
+            "scanned_docs_count": scanned_cnt,
+            "dispatch": disp_val,
+            "query": str(bt.get("query") or "").strip(),
+            "cancellation": {
+                "reason": str(canc.get("reason") or "").strip(),
+                "remarks": str(canc.get("remarks") or "").strip(),
+                "cancelled_by": str(canc.get("cancelled_by") or "").strip(),
+                "cancelled_role": str(canc.get("cancelled_role") or "").strip(),
+                "cancelled_at": str(canc.get("cancelled_at") or "").strip(),
+            } if is_cancelled else None,
+            "buckets": buckets,
+        }
+
+    classified = [_classify_case(c) for c in all_cases]
+    if not include_pre_nov16:
+        classified = [x for x in classified if not x["is_pre_nov16"]]
+
+    # Build available months list dynamically (newest first, always including current month)
+    ym_set = {cur_ym}
+    for x in classified:
+        if x["ym"]:
+            ym_set.add(x["ym"])
+    available_months = []
+    for ym_code in sorted(ym_set, reverse=True):
+        try:
+            dt_m = datetime.strptime(ym_code + "-01", "%Y-%m-%d")
+            lbl = dt_m.strftime("%b %Y")
+        except ValueError:
+            lbl = ym_code
+        m_cases = sum(1 for x in classified if x["ym"] == ym_code)
+        cf_pend = sum(1 for x in classified if x["ym"] < ym_code and x["is_open_pending"])
+        available_months.append({
+            "ym": ym_code,
+            "label": lbl,
+            "month_cases": m_cases,
+            "carry_forward_pending": cf_pend,
+        })
+
+    # Apply scope (overall vs. month + carry-forward pending)
+    scoped = []
+    carry_forward_count = 0
+    for x in classified:
+        if scope == "overall":
+            item = dict(x, is_carry_forward=False)
+            scoped.append(item)
+        else:
+            in_month = (x["ym"] == sel_ym)
+            is_cf = include_carry_forward and (x["ym"] < sel_ym) and (
+                x["is_open_pending"] or (x["cert_ym"] == sel_ym)
+            )
+            if in_month or is_cf:
+                item = dict(x, is_carry_forward=bool(is_cf and not in_month))
+                if item["is_carry_forward"]:
+                    carry_forward_count += 1
+                scoped.append(item)
+
+    counts = {
+        "not_allotted": 0,
+        "visit_pending": 0,
+        "report_pending": 0,
+        "completed": 0,
+        "document_pending": 0,
+        "dispatched": 0,
+        "cancelled": 0,
+        "total": len(scoped),
+        "carry_forward_count": carry_forward_count,
+    }
+    for item in scoped:
+        for b in item["buckets"]:
+            if b in counts:
+                counts[b] += 1
+
+    return {
+        "scope": scope,
+        "selected_month": sel_ym,
+        "current_month": cur_ym,
+        "include_carry_forward": include_carry_forward,
+        "include_pre_nov16": include_pre_nov16,
+        "refreshed_at_ist": now_ist.strftime("%d/%m/%Y, %I:%M %p IST"),
+        "available_months": available_months,
+        "counts": counts,
+        "cases": scoped,
+    }
+
+
+@router.post("/{case_id}/cancel")
+async def cancel_case_by_ca(
+    case_id: str,
+    req: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_ca_user),
+):
+    """Convert a case into CANCELLED status (with reason, audit trail & Monthly Bill sync)."""
+    import json
+    from datetime import datetime, timezone, timedelta
+
+    loan_case = await resolve_loan_case(db, str(case_id))
+    if not loan_case:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+
+    reason = str((req or {}).get("reason") or "Cancelled by CA Office").strip()
+    remarks = str((req or {}).get("remarks") or "").strip()
+
+    try:
+        ff = json.loads(loan_case.field_form_data or "{}")
+        if not isinstance(ff, dict):
+            ff = {}
+    except Exception:
+        ff = {}
+
+    prev_status = loan_case.status.value if hasattr(loan_case.status, "value") else str(loan_case.status or "ASSIGNED")
+    if prev_status == "REJECTED" and isinstance(ff.get("cancellation"), dict) and ff["cancellation"].get("previous_status"):
+        prev_status = ff["cancellation"]["previous_status"]
+
+    ist_now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    canc_info = {
+        "is_cancelled": True,
+        "reason": reason,
+        "remarks": remarks,
+        "cancelled_by": current_user.full_name or current_user.email,
+        "cancelled_role": "CA_OFFICE",
+        "cancelled_at": ist_now.strftime("%d-%b-%Y %I:%M %p IST"),
+        "previous_status": prev_status,
+    }
+    ff["cancellation"] = canc_info
+
+    bt = ff.get("billing_tracker") if isinstance(ff.get("billing_tracker"), dict) else {}
+    bt["bill_status"] = "CANCELLED"
+    note_summary = f"CANCELLED: {reason}" + (f" — {remarks}" if remarks else "") + f" ({canc_info['cancelled_by']})"
+    if not str(bt.get("query") or "").strip():
+        bt["query"] = note_summary
+    ff["billing_tracker"] = bt
+
+    loan_case.status = CaseStatus.REJECTED
+    loan_case.field_form_data = json.dumps(ff)
+
+    db.add(AuditLog(
+        case_id=loan_case.id,
+        user_id=current_user.id,
+        action="CASE_CANCELLED",
+        extra_metadata={"reason": reason, "remarks": remarks, "cancelled_by": canc_info["cancelled_by"], "role": "CA_OFFICE"},
+    ))
+    await db.commit()
+    return {"status": "CANCELLED", "case_id": str(loan_case.id), "cancellation": canc_info}
+
+
+@router.post("/{case_id}/restore")
+async def restore_cancelled_case(
+    case_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_ca_user),
+):
+    """Restore a previously CANCELLED case back to its prior active workflow status."""
+    import json
+
+    loan_case = await resolve_loan_case(db, str(case_id))
+    if not loan_case:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+
+    try:
+        ff = json.loads(loan_case.field_form_data or "{}")
+        if not isinstance(ff, dict):
+            ff = {}
+    except Exception:
+        ff = {}
+
+    canc = ff.get("cancellation") if isinstance(ff.get("cancellation"), dict) else {}
+    prev_str = str(canc.get("previous_status") or "").strip().upper()
+    fallback_status = CaseStatus.ASSIGNED if loan_case.assigned_agent_id else CaseStatus.DRAFT
+    try:
+        restored_status = CaseStatus(prev_str) if prev_str and prev_str != "REJECTED" else fallback_status
+    except ValueError:
+        restored_status = fallback_status
+
+    canc["is_cancelled"] = False
+    ff["cancellation"] = canc
+    bt = ff.get("billing_tracker") if isinstance(ff.get("billing_tracker"), dict) else {}
+    if str(bt.get("bill_status") or "").strip().upper() == "CANCELLED":
+        bt["bill_status"] = ""
+    ff["billing_tracker"] = bt
+
+    loan_case.status = restored_status
+    loan_case.field_form_data = json.dumps(ff)
+
+    db.add(AuditLog(
+        case_id=loan_case.id,
+        user_id=current_user.id,
+        action="CASE_RESTORED",
+        extra_metadata={"restored_status": restored_status.value, "restored_by": current_user.full_name or current_user.email},
+    ))
+    await db.commit()
+    return {"status": restored_status.value, "case_id": str(loan_case.id)}
 
 
 @router.get("/{case_id}", response_model=CaseResponse)

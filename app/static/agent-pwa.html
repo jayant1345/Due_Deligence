@@ -182,6 +182,23 @@
           </div>
         </div>
       </div>
+
+      <!-- CANCELLED CASE STATUS BANNER (Shown when case has been marked Cancelled) -->
+      <div id="pwaCancelledBanner" class="hidden mt-2.5 p-2.5 rounded-lg text-xs flex items-start gap-2" style="background:#fef2f2;border:1.5px solid #ef4444;color:#991b1b;">
+        <span class="material-symbols-outlined text-[18px] shrink-0 mt-0.5" style="color:#dc2626;">cancel</span>
+        <div class="space-y-0.5">
+          <div class="font-headline font-bold text-xs">CASE CANCELLED (કેસ રદ થયેલ છે)</div>
+          <div id="pwaCancelledReasonText" class="font-mono text-[10px]">No field visit required.</div>
+        </div>
+      </div>
+
+      <!-- FIELD AGENT ONE-TAP CANCEL CASE ACTION (When Applicant Declines Loan / Visit Not Possible) -->
+      <div id="pwaCancelCaseRow" class="mt-2.5 flex items-center justify-end">
+        <button type="button" onclick="openPwaCancelCaseModal()" style="background:#fff1f2;color:#be123c;border:1px solid #fda4af;" class="px-3 py-1.5 rounded-lg font-headline font-bold text-[11px] flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer">
+          <span class="material-symbols-outlined text-[15px]">cancel</span>
+          <span>Applicant Declined / Cancel Case (કેસ રદ કરો)</span>
+        </button>
+      </div>
     </section>
 
     <!-- Case Documents Provided by CA Office Section (Hidden on Field Agent PWA per CA Office confidentiality & data security policy) -->
@@ -2553,7 +2570,7 @@
 
   <!-- Interactive JavaScript Engine -->
   <script src="/static/agent-pwa.js?v=20"></script>
-  <script src="/static/pwa-quick-chips.js?v=8"></script>
+  <script src="/static/pwa-quick-chips.js?v=9"></script>
 
   <!-- FIELD AGENT AUTHENTICATION MODAL -->
   <div id="agentLoginModal" class="hidden fixed inset-0 z-50 bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-4">
@@ -2757,6 +2774,42 @@
       <button onclick="document.getElementById('pwaCompletionModal').classList.add('hidden')" class="w-full py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-headline text-xs font-bold shadow transition-all">
         Close & Continue Field Duties
       </button>
+    </div>
+  </div>
+
+  <!-- FIELD AGENT CANCEL CASE MODAL (Applicant Declined Loan / Refused Visit) -->
+  <div id="pwaCancelCaseModal" style="z-index: 9998; background: rgba(15, 23, 42, 0.8);" class="hidden fixed inset-0 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closePwaCancelCaseModal()">
+    <div class="rounded-2xl max-w-md w-full shadow-2xl overflow-hidden" style="background:#ffffff;border:1px solid #cbd5e1;">
+      <div class="px-4 py-3 flex items-center justify-between gap-2" style="background:linear-gradient(90deg,#991b1b,#b91c1c);color:#ffffff;">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-[20px]">cancel</span>
+          <div>
+            <h3 class="font-headline font-bold text-sm" style="color:#ffffff;">Cancel Visit / Case (કેસ રદ કરો)</h3>
+            <p id="pwaCancelCaseSubtitle" class="font-mono text-[10px]" style="color:#fecaca;">Case details</p>
+          </div>
+        </div>
+        <button type="button" onclick="closePwaCancelCaseModal()" style="background:#7f1d1d;color:#ffffff;" class="px-2 py-1 rounded-lg font-mono text-xs font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div>
+          <label class="block font-mono text-[10px] font-bold uppercase mb-1.5" style="color:#334155;">Select Reason (કારણ પસંદ કરો):</label>
+          <div id="pwaCancelReasonChips" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div>
+          <label class="block font-mono text-[10px] font-bold uppercase mb-1" style="color:#334155;">Remarks / Call Notes (નોંધ — વૈકલ્પિક):</label>
+          <textarea id="pwaCancelRemarks" rows="2" placeholder="e.g. Applicant said on call they no longer want loan..." class="w-full text-xs rounded-lg border border-slate-300 bg-slate-50 p-2"></textarea>
+        </div>
+        <div class="p-2 rounded-lg font-mono text-[10px]" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">
+          This case will immediately be marked <b>CANCELLED</b> on the CA Office Dashboard &amp; Monthly Bill sheet.
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+          <button type="button" onclick="closePwaCancelCaseModal()" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;" class="px-3 py-2 rounded-lg font-headline font-bold text-xs cursor-pointer">Back</button>
+          <button type="button" id="btnConfirmPwaCancel" onclick="confirmPwaCancelCase()" style="background:#dc2626;color:#ffffff;" class="px-3.5 py-2 rounded-lg font-headline font-bold text-xs flex items-center gap-1 shadow-sm cursor-pointer">
+            <span class="material-symbols-outlined text-[15px]">cancel</span>
+            <span>Confirm Cancel</span>
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 

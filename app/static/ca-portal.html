@@ -125,6 +125,13 @@
 
         <!-- Navigation Links with Interactive View Switcher Tabs -->
         <nav class="flex items-center gap-1.5 text-xs flex-nowrap shrink min-w-0 overflow-x-auto overscroll-x-contain py-1" style="scrollbar-width: thin;">
+          <button type="button" id="navQuickPlusAddCase" onclick="switchMainPortalView('newcase')" style="background:#2563eb;color:#ffffff;" class="w-8 h-8 rounded-lg font-headline font-bold text-base flex items-center justify-center shadow-xs hover:opacity-90 active:scale-95 transition-all shrink-0 cursor-pointer" title="Quick Add New Case (નવો કેસ ઉમેરો)">
+            <span class="material-symbols-outlined text-[20px]">add</span>
+          </button>
+          <button id="navTabCrmDashboard" onclick="switchMainPortalView('crm')" style="background:#1e40af;color:#ffffff;" class="px-2.5 py-1.5 rounded-lg font-headline font-bold text-xs flex items-center gap-1 shadow-xs transition-all whitespace-nowrap cursor-pointer" title="CRM Dashboard (મુખ્ય ડેશબોર્ડ)">
+            <span class="material-symbols-outlined text-[16px]">dashboard</span>
+            <span>Dashboard</span>
+          </button>
           <button id="navTabScrutiny" onclick="switchMainPortalView('scrutiny')" class="px-2.5 py-1.5 rounded-lg font-headline font-bold text-xs flex items-center gap-1 bg-primary-container text-white shadow-xs transition-all whitespace-nowrap" title="Current Scrutiny (ચકાસણી ડેસ્ક)">
             <span class="material-symbols-outlined text-[16px]">visibility</span>
             <span>Scrutiny Desk</span>
@@ -382,6 +389,272 @@
       </div>
     </div>
   </section>
+
+  <!-- GLOBAL BACK TO CRM DASHBOARD BAR (Shown automatically on Scrutiny, + New Case, Management, Archive, Vault) -->
+  <div id="globalBackToCrmBar" class="hidden w-full border-b" style="background:#f8fafc;border-color:#e2e8f0;">
+    <div class="max-w-[1440px] mx-auto px-4 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <button type="button" onclick="switchMainPortalView('crm')" style="background:#1e3a8a;color:#ffffff;" class="px-3 py-1.5 rounded-lg font-headline font-bold text-xs flex items-center gap-1.5 shadow-2xs hover:opacity-90 active:scale-95 transition-all cursor-pointer">
+          <span class="material-symbols-outlined text-[16px]">arrow_back</span>
+          <span>Back to Dashboard</span>
+        </button>
+        <button type="button" id="btnBackToCrmBucketFromView" onclick="returnToLastCrmBucketPage()" style="background:#eff6ff;color:#1e40af;border:1px solid #93c5fd;" class="hidden px-2.5 py-1.5 rounded-lg font-mono font-bold text-[11px] flex items-center gap-1 hover:opacity-90 cursor-pointer">
+          <span class="material-symbols-outlined text-[14px]">list_alt</span>
+          <span id="btnBackToCrmBucketText">Back to Case List</span>
+        </button>
+        <span id="globalBackToCrmContext" class="font-mono text-[11px] font-semibold" style="color:#475569;"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="openCaCancelCaseModal(typeof activeCaseId !== 'undefined' ? activeCaseId : '')" id="btnGlobalCancelActiveCase" style="background:#fff1f2;color:#be123c;border:1px solid #fda4af;" class="hidden px-2.5 py-1.5 rounded-lg font-headline font-bold text-xs flex items-center gap-1 hover:opacity-90 cursor-pointer" title="Mark current active case as Cancelled">
+          <span class="material-symbols-outlined text-[15px]">cancel</span>
+          <span>Cancel Case</span>
+        </button>
+        <button type="button" onclick="switchMainPortalView('newcase')" style="background:#2563eb;color:#ffffff;" class="px-2.5 py-1.5 rounded-lg font-headline font-bold text-xs flex items-center gap-1 shadow-2xs hover:opacity-90 cursor-pointer">
+          <span class="material-symbols-outlined text-[15px]">add</span>
+          <span>Add Case</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 0: CA OFFICE CRM DASHBOARD (DEFAULT ENTRY SCREEN) -->
+  <div id="viewCrmDashboard" class="hidden w-full max-w-[1440px] mx-auto p-4 lg:p-6 space-y-5">
+
+    <!-- CRM SUB-VIEW A: 7-TILE KPI DASHBOARD HOME -->
+    <div id="crmTilesHomeView" class="space-y-5">
+      <!-- Top Action & Period Control Bar -->
+      <div class="rounded-2xl p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3" style="background:#ffffff;border:1px solid #cbd5e1;">
+        <!-- Left: + Add Case Button (like screenshot) + Title + Refresh -->
+        <div class="flex items-center gap-3 flex-wrap">
+          <button type="button" onclick="switchMainPortalView('newcase')" style="background:#2563eb;color:#ffffff;" class="px-3.5 py-2.5 rounded-xl font-headline font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm hover:opacity-95 active:scale-95 transition-all cursor-pointer" title="Create New Loan Case (નવો કેસ ઉમેરો)">
+            <span class="material-symbols-outlined text-[20px]">add</span>
+            <span>Add New Case</span>
+          </button>
+          <div>
+            <h1 class="font-headline font-bold text-base sm:text-lg leading-tight" style="color:#0f172a;">CA Office CRM Dashboard</h1>
+            <div class="font-mono text-[11px] flex items-center gap-2 flex-wrap" style="color:#64748b;">
+              <span>Last Refreshed: <strong id="crmLastRefreshedText" style="color:#334155;">Loading…</strong></span>
+              <span id="crmActivePeriodBadge" class="px-2 py-0.5 rounded-full font-bold text-[10px]" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">Current Month</span>
+            </div>
+          </div>
+          <button type="button" id="btnCrmRefresh" onclick="loadCrmDashboardData(true)" style="background:#1d4ed8;color:#ffffff;" class="px-3 py-1.5 rounded-lg font-headline font-bold text-xs flex items-center gap-1 shadow-2xs hover:opacity-90 active:scale-95 transition-all cursor-pointer">
+            <span class="material-symbols-outlined text-[15px]">refresh</span>
+            <span>Refresh Dashboard</span>
+          </button>
+        </div>
+
+        <!-- Right: Overall / Monthly Dropdown + Month Slider (Default Current Month + Carry-Forward Pending) -->
+        <div class="flex flex-col items-start lg:items-end gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <!-- Overall vs Monthly Dropdown -->
+            <div class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5" style="background:#f8fafc;border:1px solid #94a3b8;">
+              <span class="material-symbols-outlined text-[16px]" style="color:#1e40af;">calendar_month</span>
+              <select id="crmScopeSelect" onchange="onCrmScopeDropdownChanged(this.value)" class="text-xs font-bold bg-transparent border-0 p-0 pr-5 focus:ring-0 cursor-pointer" style="color:#0f172a;">
+                <option value="month" selected>Monthly View (Current Month)</option>
+                <option value="overall">Overall (All Months)</option>
+              </select>
+            </div>
+
+            <!-- Month Quick Dropdown (shown in Monthly mode) -->
+            <div id="crmMonthDropdownWrap" class="flex items-center gap-1 rounded-lg px-2 py-1.5" style="background:#eff6ff;border:1px solid #93c5fd;">
+              <select id="crmMonthSelect" onchange="onCrmMonthSelected(this.value)" class="text-xs font-mono font-bold bg-transparent border-0 p-0 pr-5 focus:ring-0 cursor-pointer" style="color:#1e3a8a;">
+                <option value="">Loading months…</option>
+              </select>
+            </div>
+
+            <!-- Carry-Forward Pending Toggle -->
+            <button type="button" id="crmCarryForwardBtn" onclick="toggleCrmCarryForward()" style="background:#ecfdf5;color:#065f46;border:1px solid #6ee7b7;" class="px-2.5 py-1.5 rounded-lg font-mono text-[11px] font-bold flex items-center gap-1 cursor-pointer" title="Include open pending cases from prior months along with selected month's cases">
+              <span class="material-symbols-outlined text-[14px]">check_box</span>
+              <span>+ Pending Carry-Forward</span>
+            </button>
+
+            <!-- Optional Include Pre-16 Nov Test Cases Toggle -->
+            <label class="flex items-center gap-1 font-mono text-[10px] cursor-pointer px-2 py-1 rounded-lg" style="background:#f8fafc;border:1px solid #cbd5e1;color:#475569;" title="Include earlier demo/test cases created before 16 Nov 2026">
+              <input type="checkbox" id="crmIncludePreNov16" onchange="loadCrmDashboardData(true)" class="rounded border-slate-300"/>
+              <span>Incl. Pre-16 Nov</span>
+            </label>
+          </div>
+
+          <!-- Top-Right Horizontal Month Slider (Default Current Month + All Months with Cases + Pending) -->
+          <div id="crmMonthSliderBar" class="flex items-center gap-1.5 max-w-full overflow-x-auto py-0.5">
+            <button type="button" onclick="stepCrmMonthSlider(1)" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;" class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 cursor-pointer" title="Older Month">
+              <span class="material-symbols-outlined text-[16px]">chevron_left</span>
+            </button>
+            <div id="crmMonthSliderPills" class="flex items-center gap-1.5 overflow-x-auto" style="scrollbar-width:thin;"></div>
+            <button type="button" onclick="stepCrmMonthSlider(-1)" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;" class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 cursor-pointer" title="Newer Month">
+              <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8 Bold CRM Action Tiles (7 CA Office Status Push-Buttons + Total Summary Card) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- 1. File Not Allotted -->
+        <button type="button" onclick="openCrmBucketPage('not_allotted')" style="background:#dc2626;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+          <div class="flex items-start justify-between gap-2">
+            <span id="crmCount_not_allotted" class="font-headline font-bold text-4xl tracking-tight leading-none">—</span>
+            <span class="material-symbols-outlined text-[28px] opacity-85">person_off</span>
+          </div>
+          <div class="mt-4">
+            <div class="font-headline font-bold text-sm">File Not Allotted</div>
+            <div class="font-mono text-[10px] opacity-85 mt-0.5">Click to open &amp; allot field staff →</div>
+          </div>
+        </button>
+
+        <!-- 2. Visit Pending -->
+        <button type="button" onclick="openCrmBucketPage('visit_pending')" style="background:#7c3aed;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+          <div class="flex items-start justify-between gap-2">
+            <span id="crmCount_visit_pending" class="font-headline font-bold text-4xl tracking-tight leading-none">—</span>
+            <span class="material-symbols-outlined text-[28px] opacity-85">directions_walk</span>
+          </div>
+          <div class="mt-4">
+            <div class="font-headline font-bold text-sm">Visit Pending</div>
+            <div class="font-mono text-[10px] opacity-85 mt-0.5">Allotted — awaiting site visit →</div>
+          </div>
+        </button>
+
+        <!-- 3. Report Pending -->
+        <button type="button" onclick="openCrmBucketPage('report_pending')" style="background:#0284c7;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+          <div class="flex items-start justify-between gap-2">
+            <span id="crmCount_report_pending" class="font-headline font-bold text-4xl tracking-tight leading-none">—</span>
+            <span class="material-symbols-outlined text-[28px] opacity-85">pending_actions</span>
+          </div>
+          <div class="mt-4">
+            <div class="font-headline font-bold text-sm">Report Pending</div>
+            <div class="font-mono text-[10px] opacity-85 mt-0.5">Visit done — open for scrutiny &amp; report →</div>
+          </div>
+        </button>
+
+        <!-- 4. Completed / Submitted -->
+        <button type="button" onclick="openCrmBucketPage('completed')" style="background:#059669;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+          <div class="flex items-start justify-between gap-2">
+            <span id="crmCount_completed" class="font-headline font-bold text-4xl tracking-tight leading-none">—</span>
+            <span class="material-symbols-outlined text-[28px] opacity-85">verified</span>
+          </div>
+          <div class="mt-4">
+            <div class="font-headline font-bold text-sm">Completed / Submitted</div>
+            <div class="font-mono text-[10px] opacity-85 mt-0.5">Certified reports ready to view/download →</div>
+          </div>
+        </button>
+
+        <!-- 5. Document Pending -->
+        <button type="button" onclick="openCrmBucketPage('document_pending')" style="background:#2563eb;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+          <div class="flex items-start justify-between gap-2">
+            <span id="crmCount_document_pending" class="font-headline font-bold text-4xl tracking-tight leading-none">—</span>
+            <span class="material-symbols-outlined text-[28px] opacity-85">folder_off</span>
+          </div>
+          <div class="mt-4">
+            <div class="font-headline font-bold text-sm">Document Pending</div>
+            <div class="font-mono text-[10px] opacity-85 mt-0.5">Unchecked KYC/Res/Off/Bank or unscanned →</div>
+          </div>
+        </button>
+
+        <!-- 6. Dispatched -->
+        <button type="button" onclick="openCrmBucketPage('dispatched')" style="background:#0d9488;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+          <div class="flex items-start justify-between gap-2">
+            <span id="crmCount_dispatched" class="font-headline font-bold text-4xl tracking-tight leading-none">—</span>
+            <span class="material-symbols-outlined text-[28px] opacity-85">local_shipping</span>
+          </div>
+          <div class="mt-4">
+            <div class="font-headline font-bold text-sm">Dispatched</div>
+            <div class="font-mono text-[10px] opacity-85 mt-0.5">Delivered / handed over to bank →</div>
+          </div>
+        </button>
+
+        <!-- 7. Cancelled -->
+        <button type="button" onclick="openCrmBucketPage('cancelled')" style="background:#475569;color:#ffffff;" class="rounded-xl p-5 text-left shadow-md hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+          <div class="flex items-start justify-between gap-2">
+            <span id="crmCount_cancelled" class="font-headline font-bold text-4xl tracking-tight leading-none">—</span>
+            <span class="material-symbols-outlined text-[28px] opacity-85">cancel</span>
+          </div>
+          <div class="mt-4">
+            <div class="font-headline font-bold text-sm">Cancelled</div>
+            <div class="font-mono text-[10px] opacity-85 mt-0.5">Applicant declined / Bank cancelled (Restorable) →</div>
+          </div>
+        </button>
+
+        <!-- 8. Total Cases -->
+        <button type="button" onclick="openCrmBucketPage('all')" style="background:#ffffff;color:#0f172a;border:2px solid #cbd5e1;" class="rounded-xl p-5 text-left shadow-sm hover:shadow-md active:scale-[0.98] transition-all cursor-pointer flex flex-col justify-between min-h-[128px]">
+          <div class="flex items-start justify-between gap-2">
+            <span id="crmCount_total" class="font-headline font-bold text-4xl tracking-tight leading-none" style="color:#0f172a;">—</span>
+            <span class="material-symbols-outlined text-[28px]" style="color:#1e40af;">summarize</span>
+          </div>
+          <div class="mt-4">
+            <div class="font-headline font-bold text-sm" style="color:#0f172a;">Total Cases</div>
+            <div id="crmCarryForwardSubtitle" class="font-mono text-[10px] mt-0.5" style="color:#475569;">All unique cases in selected period →</div>
+          </div>
+        </button>
+      </div>
+    </div>
+
+    <!-- CRM SUB-VIEW B: DEDICATED BUCKET CASE LIST PAGE (Opens on any tile click, with Back to Dashboard button) -->
+    <div id="crmBucketPageView" class="hidden space-y-4">
+      <!-- Dedicated Page Header with Back to Dashboard Button -->
+      <div class="rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3" style="background:#ffffff;border:1px solid #cbd5e1;">
+        <div class="flex items-center gap-3 flex-wrap">
+          <button type="button" onclick="backToCrmDashboardHome()" style="background:#1e3a8a;color:#ffffff;" class="px-3.5 py-2 rounded-xl font-headline font-bold text-xs flex items-center gap-1.5 shadow-sm hover:opacity-95 active:scale-95 transition-all cursor-pointer">
+            <span class="material-symbols-outlined text-[17px]">arrow_back</span>
+            <span>Back to Dashboard</span>
+          </button>
+          <span id="crmBucketPagePill" class="px-3 py-1 rounded-full font-headline font-bold text-xs" style="background:#1e40af;color:#ffffff;">Cases</span>
+          <span id="crmBucketPageMeta" class="font-mono text-xs font-semibold" style="color:#475569;"></span>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button type="button" onclick="switchMainPortalView('newcase')" style="background:#2563eb;color:#ffffff;" class="px-3 py-1.5 rounded-lg font-headline font-bold text-xs flex items-center gap-1 shadow-2xs cursor-pointer">
+            <span class="material-symbols-outlined text-[15px]">add</span>
+            <span>Add Case</span>
+          </button>
+          <button type="button" onclick="exportCrmBucketExcel()" style="background:#047857;color:#ffffff;" class="px-3 py-1.5 rounded-lg font-headline font-bold text-xs flex items-center gap-1 shadow-2xs cursor-pointer">
+            <span class="material-symbols-outlined text-[15px]">table_view</span>
+            <span>Export Excel (.xlsx)</span>
+          </button>
+          <button type="button" onclick="loadCrmDashboardData(true)" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;" class="px-2.5 py-1.5 rounded-lg font-mono font-bold text-xs flex items-center gap-1 cursor-pointer">
+            <span class="material-symbols-outlined text-[15px]">refresh</span>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Filter Bar Inside Bucket Page -->
+      <div class="rounded-xl p-3 flex flex-wrap items-center gap-2.5" style="background:#ffffff;border:1px solid #cbd5e1;">
+        <div class="flex-1 min-w-[220px] flex items-center gap-1.5 rounded-lg px-2.5 py-1.5" style="background:#f8fafc;border:1px solid #cbd5e1;">
+          <span class="material-symbols-outlined text-[16px]" style="color:#64748b;">search</span>
+          <input id="crmBucketSearchInput" type="text" oninput="renderCrmBucketTable()" placeholder="Search Case Ref, Applicant, Phone, Branch, Agent..." class="w-full text-xs bg-transparent border-0 p-0 focus:ring-0"/>
+        </div>
+        <select id="crmBucketBranchFilter" onchange="renderCrmBucketTable()" class="text-xs font-semibold rounded-lg px-2.5 py-1.5" style="background:#f8fafc;border:1px solid #cbd5e1;">
+          <option value="ALL">All Branches</option>
+        </select>
+        <select id="crmBucketLoanFilter" onchange="renderCrmBucketTable()" class="text-xs font-semibold rounded-lg px-2.5 py-1.5" style="background:#f8fafc;border:1px solid #cbd5e1;">
+          <option value="ALL">All Loan Types</option>
+        </select>
+        <select id="crmBucketAgentFilter" onchange="renderCrmBucketTable()" class="text-xs font-semibold rounded-lg px-2.5 py-1.5" style="background:#f8fafc;border:1px solid #cbd5e1;">
+          <option value="ALL">All Field Staff</option>
+        </select>
+      </div>
+
+      <!-- Actionable Case List Table -->
+      <div class="rounded-2xl overflow-hidden shadow-xs" style="background:#ffffff;border:1px solid #cbd5e1;">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr style="background:#f1f5f9;border-bottom:1px solid #cbd5e1;color:#475569;" class="font-mono text-[10px] uppercase tracking-wider">
+                <th class="py-2.5 px-3">Case Ref, Date &amp; Aging</th>
+                <th class="py-2.5 px-3">Applicant &amp; Contact</th>
+                <th class="py-2.5 px-3">Branch &amp; Loan Facility</th>
+                <th class="py-2.5 px-3">Field Staff &amp; Allotted By</th>
+                <th class="py-2.5 px-3">Status / Docs / Dispatch</th>
+                <th class="py-2.5 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="crmBucketTableBody" class="divide-y divide-slate-200 text-xs">
+              <tr><td colspan="6" class="py-10 text-center font-mono text-xs text-slate-500">Select a dashboard tile to view cases.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- VIEW 1: MAIN 3-COLUMN SCRUTINY WORKSPACE -->
   <div id="viewScrutinyDesk" class="w-full transition-all">
@@ -2606,7 +2879,7 @@
   </div>
 
   <script src="/static/ca-portal.js?v=42"></script>
-  <script src="/static/active-sessions.js?v=26"></script>
+  <script src="/static/active-sessions.js?v=27"></script>
 
   <!-- HIGH RESOLUTION DOCUMENT INSPECTION LIGHTBOX MODAL WITH ZOOM & 3D FLIP -->
   <div id="docZoomModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
@@ -4249,6 +4522,42 @@
             <span>Download DOCX</span>
           </a>
           <button type="button" onclick="closeReportReviewEditStage()" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;" class="px-3 py-2 rounded-lg font-mono font-bold text-xs cursor-pointer">✕ Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- CA OFFICE CANCEL CASE MODAL (Converts case to CANCELLED with reason & audit trail) -->
+  <div id="caCancelCaseModal" style="z-index: 9998; background: rgba(15, 23, 42, 0.78);" class="hidden fixed inset-0 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeCaCancelCaseModal()">
+    <div class="rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden" style="background:#ffffff;border:1px solid #cbd5e1;">
+      <div class="px-5 py-3.5 flex items-center justify-between gap-2" style="background:linear-gradient(90deg,#991b1b,#b91c1c);color:#ffffff;">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-[20px]">cancel</span>
+          <div>
+            <h3 class="font-headline font-bold text-sm" style="color:#ffffff;">Convert Case to CANCELLED</h3>
+            <p id="caCancelCaseSubtitle" class="font-mono text-[10px]" style="color:#fecaca;">Case details</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeCaCancelCaseModal()" style="background:#7f1d1d;color:#ffffff;" class="px-2.5 py-1 rounded-lg font-mono text-xs font-bold cursor-pointer">✕ Close</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <input type="hidden" id="caCancelCaseId" value=""/>
+        <div>
+          <label class="block font-mono text-[10px] font-bold uppercase mb-1.5" style="color:#334155;">Select Cancellation Reason (One-Tap):</label>
+          <div id="caCancelReasonChips" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div>
+          <label class="block font-mono text-[10px] font-bold uppercase mb-1" style="color:#334155;">Reason / Additional Remarks:</label>
+          <textarea id="caCancelRemarks" rows="2" placeholder="Optional details (e.g. Applicant confirmed on call that loan is dropped, or cancelled by Branch Manager)..." class="w-full text-xs rounded-lg border border-slate-300 bg-slate-50 p-2"></textarea>
+        </div>
+        <div class="p-2.5 rounded-lg font-mono text-[10px]" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">
+          Note: Case will move to the <b>Cancelled</b> tile &amp; export as <b>CANCELLED</b> in Monthly Bill Excel/CSV. CA Office can restore it anytime with 1 click.
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+          <button type="button" onclick="closeCaCancelCaseModal()" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;" class="px-3.5 py-2 rounded-lg font-headline font-bold text-xs cursor-pointer">Keep Active</button>
+          <button type="button" id="btnConfirmCaCancel" onclick="confirmCaCancelCase()" style="background:#dc2626;color:#ffffff;" class="px-4 py-2 rounded-lg font-headline font-bold text-xs flex items-center gap-1 shadow-sm cursor-pointer">
+            <span class="material-symbols-outlined text-[16px]">cancel</span>
+            <span>Confirm Cancel Case</span>
+          </button>
         </div>
       </div>
     </div>

@@ -5527,6 +5527,756 @@
 
   window.exportMonthlyBillFile = exportMonthlyBillFile;
   window.appendTabNcAllottedBySuffix = appendTabNcAllottedBySuffix;
+  // ───────────────────────────────────────────────────────────────────────────
+  // CA OFFICE CRM DASHBOARD (7 CLICKABLE STATUS TILES + MONTH SLIDER + CANCEL/RESTORE)
+  // Default entry view on /portal with 0 edits to ca-portal.js.
+  // Clicking any tile opens a dedicated full-page case list with a "Back to Dashboard" button,
+  // and every other view (Scrutiny, + New Case, Management, Archive, Vault) also displays a
+  // prominent "Back to Dashboard" button.
+  // ───────────────────────────────────────────────────────────────────────────
+  const CRM_BUCKET_META = {
+    not_allotted: { label: "File Not Allotted", color: "#dc2626" },
+    visit_pending: { label: "Visit Pending", color: "#7c3aed" },
+    report_pending: { label: "Report Pending", color: "#0284c7" },
+    completed: { label: "Completed / Submitted", color: "#059669" },
+    document_pending: { label: "Document Pending", color: "#2563eb" },
+    dispatched: { label: "Dispatched", color: "#0d9488" },
+    cancelled: { label: "Cancelled", color: "#475569" },
+    all: { label: "Total Cases", color: "#1e3a8a" },
+  };
+
+  const CA_CANCEL_REASONS = [
+    "Applicant Does Not Want Loan / Refused Visit",
+    "Cancelled by Bank / Branch",
+    "Applicant Not Reachable / Wrong Contact",
+    "Address Not Traceable / Applicant Shifted",
+    "Duplicate Case Entry",
+    "Other",
+  ];
+
+  const _crmState = {
+    scope: "month",
+    selectedMonth: "",
+    currentMonth: "",
+    includeCarryForward: true,
+    availableMonths: [],
+    counts: {},
+    cases: [],
+    activeBucket: null,
+    lastBucket: null,
+    userNavigatedManually: false,
+    loadedOnce: false,
+    selectedCancelReason: CA_CANCEL_REASONS[0],
+  };
+
+  function _escCrm(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function _formatLacsCrm(amt) {
+    const n = Number(amt || 0);
+    if (!n || n <= 0) return "";
+    const lacs = n / 100000;
+    return `₹${Math.abs(lacs - Math.round(lacs)) < 0.005 ? Math.round(lacs) : lacs.toFixed(2)} Lacs`;
+  }
+
+  function _renderCrmMonthSliderAndDropdown() {
+    const months = _crmState.availableMonths || [];
+    const selEl = document.getElementById("crmMonthSelect");
+    const pillsEl = document.getElementById("crmMonthSliderPills");
+    const dropWrap = document.getElementById("crmMonthDropdownWrap");
+    const sliderBar = document.getElementById("crmMonthSliderBar");
+    const cfBtn = document.getElementById("crmCarryForwardBtn");
+    const periodBadge = document.getElementById("crmActivePeriodBadge");
+
+    const isMonth = _crmState.scope === "month";
+    if (dropWrap) dropWrap.classList.toggle("hidden", !isMonth);
+    if (sliderBar) sliderBar.classList.toggle("hidden", !isMonth);
+    if (cfBtn) {
+      cfBtn.classList.toggle("hidden", !isMonth);
+      if (_crmState.includeCarryForward) {
+        cfBtn.style.background = "#ecfdf5";
+        cfBtn.style.color = "#065f46";
+        cfBtn.style.border = "1px solid #6ee7b7";
+        cfBtn.innerHTML = `<span class="material-symbols-outlined text-[14px]">check_box</span><span>+ Pending Carry-Forward</span>`;
+      } else {
+        cfBtn.style.background = "#f8fafc";
+        cfBtn.style.color = "#475569";
+        cfBtn.style.border = "1px solid #cbd5e1";
+        cfBtn.innerHTML = `<span class="material-symbols-outlined text-[14px]">check_box_outline_blank</span><span>Month Only (Strict)</span>`;
+      }
+    }
+
+    if (selEl) {
+      selEl.innerHTML = months
+        .map((m) => {
+          const tag = m.ym === _crmState.currentMonth ? " (Current)" : "";
+          const cfTag = m.carry_forward_pending ? ` + ${m.carry_forward_pending} pend` : "";
+          return `<option value="${_escCrm(m.ym)}"${m.ym === _crmState.selectedMonth ? " selected" : ""}>${_escCrm(m.label)}${tag} — ${m.month_cases}${cfTag}</option>`;
+        })
+        .join("");
+    }
+
+    if (pillsEl) {
+      pillsEl.innerHTML = months
+        .map((m) => {
+          const active = m.ym === _crmState.selectedMonth;
+          const isCur = m.ym === _crmState.currentMonth;
+          const sty = active
+            ? "background:#1e40af;color:#ffffff;border:1px solid #1e3a8a;"
+            : "background:#f8fafc;color:#334155;border:1px solid #cbd5e1;";
+          const sub = _crmState.includeCarryForward && m.carry_forward_pending > 0
+            ? `${m.month_cases}+${m.carry_forward_pending}p`
+            : `${m.month_cases}`;
+          return (
+            `<button type="button" onclick="onCrmMonthSelected('${_escCrm(m.ym)}')" style="${sty}" class="px-2.5 py-1 rounded-lg font-mono text-[10px] font-bold whitespace-nowrap cursor-pointer transition-all">` +
+            `${_escCrm(m.label)}${isCur ? " ★" : ""} <span style="opacity:0.85;">(${sub})</span>` +
+            `</button>`
+          );
+        })
+        .join("");
+    }
+
+    if (periodBadge) {
+      if (!isMonth) {
+        periodBadge.textContent = "Overall (All Months)";
+      } else {
+        const curObj = months.find((m) => m.ym === _crmState.selectedMonth);
+        const lbl = curObj ? curObj.label : _crmState.selectedMonth;
+        periodBadge.textContent = _crmState.includeCarryForward
+          ? `${lbl} + Carry-Forward Pending`
+          : `${lbl} (Month Only)`;
+      }
+    }
+  }
+
+  function _renderCrmTiles() {
+    const c = _crmState.counts || {};
+    ["not_allotted", "visit_pending", "report_pending", "completed", "document_pending", "dispatched", "cancelled", "total"].forEach((k) => {
+      const el = document.getElementById(`crmCount_${k}`);
+      if (el) el.textContent = c[k] != null ? String(c[k]) : "0";
+    });
+    const cfSub = document.getElementById("crmCarryForwardSubtitle");
+    if (cfSub) {
+      if (_crmState.scope === "month" && _crmState.includeCarryForward && Number(c.carry_forward_count || 0) > 0) {
+        cfSub.textContent = `Includes ${c.carry_forward_count} carry-forward pending from earlier months →`;
+      } else {
+        cfSub.textContent = "All unique cases in selected period →";
+      }
+    }
+  }
+
+  function _getCrmBucketCases(bucketKey) {
+    const all = _crmState.cases || [];
+    if (!bucketKey || bucketKey === "all") return all.slice();
+    return all.filter((c) => Array.isArray(c.buckets) && c.buckets.includes(bucketKey));
+  }
+
+  function _populateCrmBucketFilters(bucketCases) {
+    const fillSel = (id, vals, allLabel) => {
+      const sel = document.getElementById(id);
+      if (!sel) return;
+      const prev = sel.value || "ALL";
+      const uniq = Array.from(new Set(vals.filter(Boolean))).sort((a, b) => a.localeCompare(b));
+      sel.innerHTML = `<option value="ALL">${allLabel}</option>` + uniq.map((v) => `<option value="${_escCrm(v)}">${_escCrm(v)}</option>`).join("");
+      sel.value = uniq.includes(prev) ? prev : "ALL";
+    };
+    fillSel("crmBucketBranchFilter", bucketCases.map((c) => c.branch), "All Branches");
+    fillSel("crmBucketLoanFilter", bucketCases.map((c) => c.loan_type), "All Loan Types");
+    fillSel("crmBucketAgentFilter", bucketCases.map((c) => c.assigned_agent_name), "All Field Staff");
+  }
+
+  function _getFilteredCrmBucketCases() {
+    const base = _getCrmBucketCases(_crmState.activeBucket || "all");
+    const q = (document.getElementById("crmBucketSearchInput") ? document.getElementById("crmBucketSearchInput").value : "").trim().toLowerCase();
+    const br = document.getElementById("crmBucketBranchFilter") ? document.getElementById("crmBucketBranchFilter").value : "ALL";
+    const lt = document.getElementById("crmBucketLoanFilter") ? document.getElementById("crmBucketLoanFilter").value : "ALL";
+    const ag = document.getElementById("crmBucketAgentFilter") ? document.getElementById("crmBucketAgentFilter").value : "ALL";
+
+    return base.filter((c) => {
+      if (br !== "ALL" && c.branch !== br) return false;
+      if (lt !== "ALL" && c.loan_type !== lt) return false;
+      if (ag !== "ALL" && c.assigned_agent_name !== ag) return false;
+      if (q) {
+        const hay = `${c.case_no} ${c.applicant_name} ${c.co_applicant_name} ${c.applicant_phone} ${c.branch} ${c.bank_name} ${c.loan_type} ${c.assigned_agent_name} ${c.file_allotted_by} ${c.query}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function _agingBadgeHtmlCrm(days, isOpen) {
+    if (!isOpen) return "";
+    const d = Number(days || 0);
+    let sty = "background:#ecfdf5;color:#047857;border:1px solid #6ee7b7;";
+    if (d >= 11) sty = "background:#fff1f2;color:#be123c;border:1px solid #fda4af;";
+    else if (d >= 6) sty = "background:#fff7ed;color:#c2410c;border:1px solid #fdba74;";
+    else if (d >= 3) sty = "background:#fffbeb;color:#b45309;border:1px solid #fcd34d;";
+    return `<span style="${sty}" class="inline-block px-1.5 py-0.5 rounded-full font-mono text-[10px] font-bold">${d}d Pending</span>`;
+  }
+
+  function renderCrmBucketTable() {
+    const tbody = document.getElementById("crmBucketTableBody");
+    const metaEl = document.getElementById("crmBucketPageMeta");
+    if (!tbody) return;
+    const rows = _getFilteredCrmBucketCases();
+    const totalInBucket = _getCrmBucketCases(_crmState.activeBucket || "all").length;
+    if (metaEl) {
+      const pTxt = document.getElementById("crmActivePeriodBadge") ? document.getElementById("crmActivePeriodBadge").textContent : "";
+      metaEl.textContent = `Showing ${rows.length} of ${totalInBucket} case${totalInBucket === 1 ? "" : "s"} • ${pTxt}`;
+    }
+
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="py-12 text-center font-mono text-xs" style="color:#64748b;">No cases found in this category for the selected period / filters.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = rows
+      .map((c) => {
+        const isCancelled = c.status === "CANCELLED";
+        const isCompleted = Array.isArray(c.buckets) && c.buckets.includes("completed");
+        const canHandover = !isCancelled && !isCompleted;
+
+        let stSty = "background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;";
+        let stLbl = c.status;
+        if (isCancelled) {
+          stSty = "background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;";
+          stLbl = "CANCELLED";
+        } else if (isCompleted) {
+          stSty = "background:#dcfce7;color:#166534;border:1px solid #86efac;";
+          stLbl = "COMPLETED / CERTIFIED";
+        } else if (c.status === "PENDING_CA_REVIEW") {
+          stSty = "background:#e0f2fe;color:#075985;border:1px solid #7dd3fc;";
+          stLbl = "REPORT PENDING";
+        } else if (!c.assigned_agent_id) {
+          stSty = "background:#fef2f2;color:#b91c1c;border:1px solid #fca5a5;";
+          stLbl = "NOT ALLOTTED";
+        } else {
+          stSty = "background:#f3e8ff;color:#6b21a8;border:1px solid #d8b4fe;";
+          stLbl = "VISIT PENDING";
+        }
+
+        const cancNote =
+          isCancelled && c.cancellation && c.cancellation.reason
+            ? `<div class="mt-1 text-[10px] font-mono" style="color:#991b1b;">Reason: ${_escCrm(c.cancellation.reason)}${c.cancellation.cancelled_by ? ` (${_escCrm(c.cancellation.cancelled_by)})` : ""}</div>`
+            : "";
+
+        const cfTag = c.is_carry_forward
+          ? `<span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;" class="inline-block px-1.5 py-0.5 rounded font-mono text-[9px] font-bold">Carry-Forward</span>`
+          : "";
+
+        const docTag = c.doc_checklist_summary
+          ? `<div class="text-[10px] font-mono mt-0.5" style="color:#334155;">Docs: ${_escCrm(c.doc_checklist_summary)}</div>`
+          : `<div class="text-[10px] font-mono mt-0.5" style="color:#64748b;">Scanned Pages: ${c.scanned_docs_count || 0}</div>`;
+
+        const dispTag = c.dispatch
+          ? `<div class="text-[10px] font-mono mt-0.5 font-bold" style="color:#0f766e;">Dispatch: ${_escCrm(c.dispatch)}</div>`
+          : "";
+
+        const amtStr = _formatLacsCrm(c.loan_amount);
+        return `
+          <tr class="hover:bg-slate-50 transition-colors">
+            <td class="py-2.5 px-3 align-top">
+              <div class="font-mono font-bold text-xs" style="color:#1e40af;">${_escCrm(c.case_no)}</div>
+              <div class="font-mono text-[10px] mt-0.5" style="color:#64748b;">${_escCrm(c.rec_date_disp)}</div>
+              <div class="flex items-center gap-1 flex-wrap mt-1">${_agingBadgeHtmlCrm(c.aging_days, c.is_open_pending)} ${cfTag}</div>
+            </td>
+            <td class="py-2.5 px-3 align-top">
+              <div class="font-bold text-xs" style="color:#0f172a;">${_escCrm(c.applicant_name || "—")}</div>
+              <div class="font-mono text-[10px]" style="color:#475569;">${_escCrm(c.applicant_phone || "")}</div>
+              ${c.co_applicant_name ? `<div class="text-[10px] mt-0.5" style="color:#6d28d9;">Co-App: ${_escCrm(c.co_applicant_name)}</div>` : ""}
+            </td>
+            <td class="py-2.5 px-3 align-top">
+              <div class="font-semibold text-xs" style="color:#0f172a;">${_escCrm(c.branch || "—")}</div>
+              <div class="text-[11px]" style="color:#334155;">${_escCrm(c.loan_type || "—")}${amtStr ? ` • <strong style="color:#047857;">${amtStr}</strong>` : ""}</div>
+            </td>
+            <td class="py-2.5 px-3 align-top">
+              <div class="font-semibold text-xs" style="color:#0f172a;">${_escCrm(c.assigned_agent_name || "Not Allotted")}</div>
+              ${c.file_allotted_by ? `<div class="font-mono text-[10px] mt-0.5" style="color:#475569;">By: ${_escCrm(c.file_allotted_by)}</div>` : ""}
+            </td>
+            <td class="py-2.5 px-3 align-top">
+              <span style="${stSty}" class="inline-block px-2 py-0.5 rounded-full font-mono text-[10px] font-bold">${stLbl}</span>
+              ${docTag}
+              ${dispTag}
+              ${cancNote}
+            </td>
+            <td class="py-2.5 px-3 align-top text-right">
+              <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                <button type="button" onclick="openCaseFromCrmForScrutiny('${_escCrm(c.id)}')" style="background:#1e40af;color:#ffffff;" class="px-2.5 py-1.5 rounded-lg font-headline font-bold text-[11px] shadow-2xs hover:opacity-90 cursor-pointer" title="Open Case in Scrutiny Desk &amp; Generate Report">
+                  Scrutiny / Report
+                </button>
+                <button type="button" onclick="openEditFromCrm('${_escCrm(c.id)}')" style="background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;" class="px-2 py-1.5 rounded-lg font-mono font-bold text-[11px] hover:opacity-90 cursor-pointer" title="Edit Case Details &amp; Billing">
+                  Edit
+                </button>
+                ${
+                  canHandover
+                    ? `<button type="button" onclick="openHandoverFromCrm('${_escCrm(c.id)}')" style="background:#ecfdf5;color:#047857;border:1px solid #6ee7b7;" class="px-2 py-1.5 rounded-lg font-mono font-bold text-[11px] hover:opacity-90 cursor-pointer" title="Allot / Handover to Field Staff">Allot</button>`
+                    : ""
+                }
+                ${
+                  isCancelled
+                    ? `<button type="button" onclick="restoreCancelledCase('${_escCrm(c.id)}')" style="background:#dcfce7;color:#166534;border:1px solid #4ade80;" class="px-2 py-1.5 rounded-lg font-mono font-bold text-[11px] hover:opacity-90 cursor-pointer" title="Restore Cancelled Case back to Active">Restore</button>`
+                    : `<button type="button" onclick="openCaCancelCaseModal('${_escCrm(c.id)}')" style="background:#fff1f2;color:#be123c;border:1px solid #fda4af;" class="px-2 py-1.5 rounded-lg font-mono font-bold text-[11px] hover:opacity-90 cursor-pointer" title="Mark Case as Cancelled">Cancel</button>`
+                }
+              </div>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  async function loadCrmDashboardData(forceRefresh) {
+    const refreshBtn = document.getElementById("btnCrmRefresh");
+    if (refreshBtn) refreshBtn.style.opacity = "0.7";
+    try {
+      const params = new URLSearchParams();
+      params.set("scope", _crmState.scope || "month");
+      if (_crmState.selectedMonth) params.set("month", _crmState.selectedMonth);
+      params.set("include_carry_forward", _crmState.includeCarryForward ? "true" : "false");
+      const preChk = document.getElementById("crmIncludePreNov16");
+      params.set("include_pre_nov16", preChk && preChk.checked ? "true" : "false");
+
+      const res = await fetch(`/api/v1/cases/crm-summary?${params.toString()}`, {
+        headers: _getAuthHeaders(),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      _crmState.scope = data.scope || "month";
+      _crmState.selectedMonth = data.selected_month || data.current_month || "";
+      _crmState.currentMonth = data.current_month || "";
+      _crmState.availableMonths = Array.isArray(data.available_months) ? data.available_months : [];
+      _crmState.counts = data.counts || {};
+      _crmState.cases = Array.isArray(data.cases) ? data.cases : [];
+      _crmState.loadedOnce = true;
+
+      const scopeSel = document.getElementById("crmScopeSelect");
+      if (scopeSel) scopeSel.value = _crmState.scope;
+      const refEl = document.getElementById("crmLastRefreshedText");
+      if (refEl) refEl.textContent = data.refreshed_at_ist || "Just now";
+
+      _renderCrmMonthSliderAndDropdown();
+      _renderCrmTiles();
+      if (_crmState.activeBucket) {
+        _populateCrmBucketFilters(_getCrmBucketCases(_crmState.activeBucket));
+        renderCrmBucketTable();
+      }
+    } catch (err) {
+      console.warn("CRM Dashboard load warning:", err);
+    } finally {
+      if (refreshBtn) refreshBtn.style.opacity = "1";
+    }
+  }
+
+  function onCrmScopeDropdownChanged(val) {
+    _crmState.scope = val === "overall" ? "overall" : "month";
+    loadCrmDashboardData(true);
+  }
+
+  function onCrmMonthSelected(ym) {
+    if (!ym) return;
+    _crmState.scope = "month";
+    _crmState.selectedMonth = ym;
+    const scopeSel = document.getElementById("crmScopeSelect");
+    if (scopeSel) scopeSel.value = "month";
+    loadCrmDashboardData(true);
+  }
+
+  function stepCrmMonthSlider(delta) {
+    const months = _crmState.availableMonths || [];
+    if (!months.length) return;
+    const idx = months.findIndex((m) => m.ym === _crmState.selectedMonth);
+    const nextIdx = Math.max(0, Math.min(months.length - 1, (idx < 0 ? 0 : idx) + delta));
+    if (months[nextIdx]) onCrmMonthSelected(months[nextIdx].ym);
+  }
+
+  function toggleCrmCarryForward() {
+    _crmState.includeCarryForward = !_crmState.includeCarryForward;
+    loadCrmDashboardData(true);
+  }
+
+  function openCrmBucketPage(bucketKey) {
+    _crmState.activeBucket = bucketKey || "all";
+    _crmState.lastBucket = _crmState.activeBucket;
+    const homeEl = document.getElementById("crmTilesHomeView");
+    const pageEl = document.getElementById("crmBucketPageView");
+    if (homeEl) homeEl.classList.add("hidden");
+    if (pageEl) pageEl.classList.remove("hidden");
+
+    const meta = CRM_BUCKET_META[_crmState.activeBucket] || CRM_BUCKET_META.all;
+    const pill = document.getElementById("crmBucketPagePill");
+    if (pill) {
+      pill.textContent = meta.label;
+      pill.style.background = meta.color;
+      pill.style.color = "#ffffff";
+    }
+    const searchInp = document.getElementById("crmBucketSearchInput");
+    if (searchInp) searchInp.value = "";
+    _populateCrmBucketFilters(_getCrmBucketCases(_crmState.activeBucket));
+    renderCrmBucketTable();
+    try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (_) {}
+  }
+
+  function backToCrmDashboardHome() {
+    _crmState.activeBucket = null;
+    const homeEl = document.getElementById("crmTilesHomeView");
+    const pageEl = document.getElementById("crmBucketPageView");
+    if (pageEl) pageEl.classList.add("hidden");
+    if (homeEl) homeEl.classList.remove("hidden");
+    loadCrmDashboardData(true);
+    try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (_) {}
+  }
+
+  function returnToLastCrmBucketPage() {
+    switchMainPortalView("crm");
+    if (_crmState.lastBucket) {
+      openCrmBucketPage(_crmState.lastBucket);
+    }
+  }
+
+  async function _ensureCaseInRegistryForCrm(caseId) {
+    if (!caseId) return null;
+    if (typeof caseRegistry !== "undefined" && caseRegistry && caseRegistry[caseId]) {
+      return caseRegistry[caseId];
+    }
+    try {
+      const resp = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}`, { headers: _getAuthHeaders() });
+      if (!resp.ok) return null;
+      const dc = await resp.json();
+      if (dc && typeof window.buildCaseEntry === "function" && typeof caseRegistry !== "undefined") {
+        const entry = window.buildCaseEntry({
+          case_no: dc.case_no,
+          bank: dc.bank_name,
+          branch: dc.branch,
+          applicant_name: dc.applicant_name,
+          created_at: dc.created_at,
+          phone: dc.applicant_phone,
+          co_applicant_name: dc.co_applicant_name,
+          co_applicant_phone: dc.co_applicant_phone,
+          co_applicant_address: dc.co_applicant_address,
+          co_applicant_office_address: dc.co_applicant_office_address,
+          applicant_3_name: dc.applicant_3_name,
+          applicant_3_phone: dc.applicant_3_phone,
+          applicant_4_name: dc.applicant_4_name,
+          applicant_4_phone: dc.applicant_4_phone,
+          applicant_5_name: dc.applicant_5_name,
+          applicant_5_phone: dc.applicant_5_phone,
+          applicant_home_sharing: dc.applicant_home_sharing,
+          applicant_3_address: dc.applicant_3_address,
+          applicant_4_address: dc.applicant_4_address,
+          applicant_5_address: dc.applicant_5_address,
+          loan_type: dc.loan_type,
+          loan_amount: dc.loan_amount,
+          address: dc.target_address,
+          office_address: dc.office_address,
+          benchmark_lat: dc.target_lat,
+          benchmark_lon: dc.target_lon,
+          status: dc.status,
+          db_id: dc.id,
+          agent: typeof window.resolveAgentName === "function" ? window.resolveAgentName(dc.assigned_agent_id) : "",
+          assigned_agent_id: dc.assigned_agent_id,
+          capture_lat: dc.capture_lat,
+          capture_lon: dc.capture_lon,
+          distance_m: dc.distance_m,
+          field_form_data: dc.field_form_data,
+        });
+        entry.field_form_data = dc.field_form_data;
+        caseRegistry[dc.id] = entry;
+        const sel = document.getElementById("caseSelectorSelect");
+        if (sel && !Array.from(sel.options).some((o) => o.value === dc.id)) {
+          const opt = document.createElement("option");
+          opt.value = dc.id;
+          opt.textContent = `[${dc.case_no}] - ${dc.applicant_name} | ${dc.bank_name} (${dc.branch || ""})`;
+          sel.appendChild(opt);
+        }
+        return entry;
+      }
+    } catch (err) {
+      console.warn("Ensuring case in registry failed:", err);
+    }
+    return null;
+  }
+
+  async function openCaseFromCrmForScrutiny(caseId) {
+    await _ensureCaseInRegistryForCrm(caseId);
+    switchMainPortalView("scrutiny");
+    const sel = document.getElementById("caseSelectorSelect");
+    if (sel) sel.value = caseId;
+    if (typeof window.onCaseSelected === "function") {
+      try { await window.onCaseSelected(caseId); } catch (_) {}
+    }
+  }
+
+  async function openEditFromCrm(caseId) {
+    await _ensureCaseInRegistryForCrm(caseId);
+    if (typeof window.openEditCaseModal === "function") {
+      window.openEditCaseModal(caseId);
+    }
+  }
+
+  async function openHandoverFromCrm(caseId) {
+    await _ensureCaseInRegistryForCrm(caseId);
+    if (typeof window.openHandoverModal === "function") {
+      window.openHandoverModal(caseId);
+    }
+  }
+
+  async function exportCrmBucketExcel() {
+    const filtered = _getFilteredCrmBucketCases();
+    if (!filtered.length) {
+      alert("No cases in this list to export.");
+      return;
+    }
+    try {
+      const params = new URLSearchParams();
+      params.set("format", "xlsx");
+      params.set("case_ids", filtered.map((c) => c.id).join(","));
+      const res = await fetch(`/api/v1/cases/export-monthly-bill?${params.toString()}`, {
+        headers: _getAuthHeaders(),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const meta = CRM_BUCKET_META[_crmState.activeBucket || "all"] || CRM_BUCKET_META.all;
+      const slug = meta.label.replace(/[^a-zA-Z0-9]+/g, "_");
+      a.href = url;
+      a.download = `CRM_${slug}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+    } catch (err) {
+      alert(`Export failed: ${err.message}`);
+    }
+  }
+
+  // CA OFFICE CANCEL / RESTORE CASE MODAL
+  function _renderCaCancelReasonChips() {
+    const wrap = document.getElementById("caCancelReasonChips");
+    if (!wrap) return;
+    wrap.innerHTML = CA_CANCEL_REASONS.map((r) => {
+      const sel = _crmState.selectedCancelReason === r;
+      const sty = sel
+        ? "background:#fee2e2;color:#991b1b;border:1.5px solid #ef4444;font-weight:700;"
+        : "background:#f8fafc;color:#334155;border:1px solid #cbd5e1;font-weight:500;";
+      return `<button type="button" onclick="selectCaCancelReason('${_escCrm(r)}')" style="${sty}" class="px-2.5 py-1.5 rounded-lg text-[11px] cursor-pointer">${sel ? "✓ " : ""}${_escCrm(r)}</button>`;
+    }).join("");
+  }
+
+  function selectCaCancelReason(r) {
+    _crmState.selectedCancelReason = r;
+    _renderCaCancelReasonChips();
+  }
+
+  function openCaCancelCaseModal(caseId) {
+    if (!caseId) {
+      alert("Please select a case first.");
+      return;
+    }
+    const modal = document.getElementById("caCancelCaseModal");
+    if (!modal) return;
+    const idInp = document.getElementById("caCancelCaseId");
+    const subEl = document.getElementById("caCancelCaseSubtitle");
+    const remEl = document.getElementById("caCancelRemarks");
+    if (idInp) idInp.value = caseId;
+    if (remEl) remEl.value = "";
+    _crmState.selectedCancelReason = CA_CANCEL_REASONS[0];
+    _renderCaCancelReasonChips();
+
+    const fromCrm = (_crmState.cases || []).find((x) => x.id === caseId);
+    const fromReg = typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[caseId] : null;
+    const cNo = (fromCrm && fromCrm.case_no) || (fromReg && fromReg.case_no) || "";
+    const appNm = (fromCrm && fromCrm.applicant_name) || (fromReg && fromReg.applicant_name) || "";
+    if (subEl) subEl.textContent = cNo ? `[${cNo}] ${appNm}` : "Confirm cancellation";
+    modal.classList.remove("hidden");
+  }
+
+  function closeCaCancelCaseModal() {
+    const modal = document.getElementById("caCancelCaseModal");
+    if (modal) modal.classList.add("hidden");
+  }
+
+  async function confirmCaCancelCase() {
+    const caseId = document.getElementById("caCancelCaseId") ? document.getElementById("caCancelCaseId").value : "";
+    if (!caseId) return;
+    const btn = document.getElementById("btnConfirmCaCancel");
+    const remarks = document.getElementById("caCancelRemarks") ? document.getElementById("caCancelRemarks").value.trim() : "";
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}/cancel`, {
+        method: "POST",
+        headers: _getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ reason: _crmState.selectedCancelReason, remarks }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      if (typeof caseRegistry !== "undefined" && caseRegistry && caseRegistry[caseId]) {
+        caseRegistry[caseId].status = "REJECTED";
+      }
+      closeCaCancelCaseModal();
+      await loadCrmDashboardData(true);
+      if (typeof window.renderManagementPortal === "function") {
+        try { window.renderManagementPortal(); } catch (_) {}
+      }
+    } catch (err) {
+      alert(`Could not cancel case: ${err.message}`);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function restoreCancelledCase(caseId) {
+    if (!caseId) return;
+    if (!confirm("Restore this cancelled case back to active workflow?")) return;
+    try {
+      const res = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}/restore`, {
+        method: "POST",
+        headers: _getAuthHeaders(),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      if (typeof caseRegistry !== "undefined" && caseRegistry && caseRegistry[caseId]) {
+        caseRegistry[caseId].status = data.status || "ASSIGNED";
+      }
+      await loadCrmDashboardData(true);
+      if (typeof window.renderManagementPortal === "function") {
+        try { window.renderManagementPortal(); } catch (_) {}
+      }
+    } catch (err) {
+      alert(`Could not restore case: ${err.message}`);
+    }
+  }
+
+  function _updateGlobalBackBarForView(view) {
+    const bar = document.getElementById("globalBackToCrmBar");
+    const ctxEl = document.getElementById("globalBackToCrmContext");
+    const bucketBtn = document.getElementById("btnBackToCrmBucketFromView");
+    const bucketTxt = document.getElementById("btnBackToCrmBucketText");
+    const cancelBtn = document.getElementById("btnGlobalCancelActiveCase");
+    if (!bar) return;
+
+    if (view === "crm") {
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.classList.remove("hidden");
+    const viewNames = {
+      scrutiny: "Scrutiny Desk & Report Generation",
+      newcase: "Add New Case & AI Document Scan",
+      management: "Case Management & Portfolio Records",
+      archive: "Monthly Archive & Backup",
+      vault: "Case Document Vault",
+    };
+    if (ctxEl) ctxEl.textContent = viewNames[view] || "";
+    if (cancelBtn) cancelBtn.classList.toggle("hidden", view !== "scrutiny");
+    if (bucketBtn) {
+      if (view === "scrutiny" && _crmState.lastBucket && CRM_BUCKET_META[_crmState.lastBucket]) {
+        bucketBtn.classList.remove("hidden");
+        if (bucketTxt) bucketTxt.textContent = `Back to ${CRM_BUCKET_META[_crmState.lastBucket].label}`;
+      } else {
+        bucketBtn.classList.add("hidden");
+      }
+    }
+  }
+
+  function installCrmDashboardHooks() {
+    if (typeof window.switchMainPortalView === "function" && !window.switchMainPortalView._crmEnhanced) {
+      const origSwitch = window.switchMainPortalView;
+      const wrappedSwitch = function (view) {
+        if (view !== "crm") _crmState.userNavigatedManually = true;
+        const crmView = document.getElementById("viewCrmDashboard");
+        const crmTab = document.getElementById("navTabCrmDashboard");
+
+        if (view === "crm") {
+          ["viewScrutinyDesk", "viewManagementPortal", "viewDocumentVault", "viewNewCaseIntake", "viewMonthlyArchive"].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.classList.add("hidden");
+          });
+          if (crmView) crmView.classList.remove("hidden");
+          // Reset CRM sub-view to Home Tiles when clicking Dashboard tab / Back to Dashboard
+          const homeEl = document.getElementById("crmTilesHomeView");
+          const pageEl = document.getElementById("crmBucketPageView");
+          if (homeEl) homeEl.classList.remove("hidden");
+          if (pageEl) pageEl.classList.add("hidden");
+          _crmState.activeBucket = null;
+
+          if (crmTab) {
+            crmTab.style.background = "#1e40af";
+            crmTab.style.color = "#ffffff";
+            crmTab.style.border = "none";
+          }
+          const inactiveCls = "px-2.5 py-1.5 rounded-lg text-xs font-headline font-medium text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center gap-1 transition-all whitespace-nowrap";
+          ["navTabScrutiny", "navTabManagement", "navTabVault"].forEach((id) => {
+            const t = document.getElementById(id);
+            if (t) t.className = inactiveCls;
+          });
+          const tNew = document.getElementById("navTabNewCase");
+          if (tNew) tNew.className = "px-2.5 py-1.5 rounded-lg text-xs font-headline font-medium text-emerald-800 hover:text-emerald-950 hover:bg-emerald-50 border border-emerald-200 flex items-center gap-1 transition-all whitespace-nowrap";
+          const tArch = document.getElementById("navTabArchive");
+          if (tArch) tArch.className = "px-2.5 py-1.5 rounded-lg text-xs font-headline font-medium text-amber-900 hover:text-amber-950 hover:bg-amber-50 border border-amber-300 flex items-center gap-1 transition-all whitespace-nowrap";
+
+          _updateGlobalBackBarForView("crm");
+          loadCrmDashboardData(false);
+          return;
+        }
+
+        if (crmView) crmView.classList.add("hidden");
+        if (crmTab) {
+          crmTab.style.background = "#f1f5f9";
+          crmTab.style.color = "#334155";
+          crmTab.style.border = "1px solid #cbd5e1";
+        }
+        const res = origSwitch.apply(this, arguments);
+        _updateGlobalBackBarForView(view);
+        return res;
+      };
+      wrappedSwitch._crmEnhanced = true;
+      window.switchMainPortalView = wrappedSwitch;
+    }
+
+    // Auto-refresh CRM counts after Edit Case saves
+    if (typeof window.handleSaveCaseEdit === "function" && !window.handleSaveCaseEdit._crmRefreshEnhanced) {
+      const origSave = window.handleSaveCaseEdit;
+      const wrappedSave = async function () {
+        const r = await origSave.apply(this, arguments);
+        setTimeout(() => { if (_crmState.loadedOnce) loadCrmDashboardData(true); }, 500);
+        return r;
+      };
+      wrappedSave._crmRefreshEnhanced = true;
+      window.handleSaveCaseEdit = wrappedSave;
+    }
+  }
+  installCrmDashboardHooks();
+
+  window.loadCrmDashboardData = loadCrmDashboardData;
+  window.onCrmScopeDropdownChanged = onCrmScopeDropdownChanged;
+  window.onCrmMonthSelected = onCrmMonthSelected;
+  window.stepCrmMonthSlider = stepCrmMonthSlider;
+  window.toggleCrmCarryForward = toggleCrmCarryForward;
+  window.openCrmBucketPage = openCrmBucketPage;
+  window.backToCrmDashboardHome = backToCrmDashboardHome;
+  window.returnToLastCrmBucketPage = returnToLastCrmBucketPage;
+  window.renderCrmBucketTable = renderCrmBucketTable;
+  window.openCaseFromCrmForScrutiny = openCaseFromCrmForScrutiny;
+  window.openEditFromCrm = openEditFromCrm;
+  window.openHandoverFromCrm = openHandoverFromCrm;
+  window.exportCrmBucketExcel = exportCrmBucketExcel;
+  window.openCaCancelCaseModal = openCaCancelCaseModal;
+  window.closeCaCancelCaseModal = closeCaCancelCaseModal;
+  window.selectCaCancelReason = selectCaCancelReason;
+  window.confirmCaCancelCase = confirmCaCancelCase;
+  window.restoreCancelledCase = restoreCancelledCase;
+
   window.onCaIncomeToggleChanged = onCaIncomeToggleChanged;
   window.onCaIncomeModeChanged = onCaIncomeModeChanged;
   window.onCaOccRadioChanged = onCaOccRadioChanged;
@@ -5564,7 +6314,13 @@
     installCaseIncomeHooks();
     installCaseAllottedByHooks();
     installCaseBillingTrackerHooks();
+    installCrmDashboardHooks();
     installReportReviewStageHook();
+    if (!_crmState.userNavigatedManually && typeof window.switchMainPortalView === "function") {
+      try {
+        window.switchMainPortalView("crm");
+      } catch (_) {}
+    }
     _updateScrutinyAgingPill();
     _updateScrutinyDocChecklistPill();
     _enhanceManagementTableAging();
