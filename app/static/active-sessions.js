@@ -6044,7 +6044,29 @@
   }
 
   async function openHandoverFromCrm(caseId) {
-    await _ensureCaseInRegistryForCrm(caseId);
+    if (!caseId) return;
+    const entry = await _ensureCaseInRegistryForCrm(caseId);
+    // Keep caseRegistry[caseId] 100% synced with latest CRM case fields (name/branch/case_no)
+    const crmMatch = (_crmState.cases || []).find((x) => x.id === caseId);
+    if (entry && crmMatch) {
+      if (crmMatch.case_no) entry.case_no = crmMatch.case_no;
+      if (crmMatch.applicant_name) entry.applicant_name = crmMatch.applicant_name;
+      if (crmMatch.bank_name) entry.bank = crmMatch.bank_name;
+      if (crmMatch.branch) entry.branch = crmMatch.branch;
+      if (crmMatch.co_applicant_name !== undefined) entry.co_applicant_name = crmMatch.co_applicant_name;
+    }
+    // CRITICAL: openHandoverModal(), generateHandoverMessage(), and markCaseAsAssigned() in
+    // ca-portal.js all read global `activeCaseId`. Set it explicitly BEFORE opening the modal
+    // so the Handover modal, WhatsApp message, and server assignment ALWAYS target this exact case.
+    try {
+      if (typeof activeCaseId !== "undefined") {
+        activeCaseId = caseId;
+      }
+    } catch (_) {}
+    const sel = document.getElementById("caseSelectorSelect");
+    if (sel && Array.from(sel.options).some((o) => o.value === caseId)) {
+      sel.value = caseId;
+    }
     if (typeof window.openHandoverModal === "function") {
       window.openHandoverModal(caseId);
     }
@@ -6300,6 +6322,53 @@
       };
       wrappedSwitch._crmEnhanced = true;
       window.switchMainPortalView = wrappedSwitch;
+    }
+
+    // Wrap openHandoverModal so ANY caller passing a caseId ALWAYS syncs activeCaseId + modal + WhatsApp preview
+    if (typeof window.openHandoverModal === "function" && !window.openHandoverModal._crmSafeWrapped) {
+      const origHo = window.openHandoverModal;
+      const wrappedHo = function (explicitCaseId) {
+        try {
+          if (explicitCaseId && typeof activeCaseId !== "undefined") {
+            activeCaseId = explicitCaseId;
+          }
+        } catch (_) {}
+        const res = origHo.apply(this, arguments);
+        try {
+          const targetId = explicitCaseId || (typeof activeCaseId !== "undefined" ? activeCaseId : null);
+          const c = targetId && typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[targetId] : null;
+          if (c) {
+            const elNo = document.getElementById("hoCaseNo");
+            const elBb = document.getElementById("hoBankBranch");
+            const elNm = document.getElementById("hoApplicantName");
+            const elAd = document.getElementById("hoPropertyAddress");
+            if (elNo) elNo.textContent = c.case_no || "";
+            if (elBb) elBb.textContent = `${c.bank || ""} (${c.branch || ""})`;
+            if (elNm) elNm.textContent = c.applicant_name || "";
+            if (elAd) elAd.textContent = c.address || "";
+          }
+          if (typeof window.updateHandoverPreview === "function") {
+            window.updateHandoverPreview();
+          }
+        } catch (_) {}
+        return res;
+      };
+      wrappedHo._crmSafeWrapped = true;
+      window.openHandoverModal = wrappedHo;
+    }
+
+    // Auto-refresh CRM Dashboard counts right after assigning a case via Handover modal
+    if (typeof window.markCaseAsAssigned === "function" && !window.markCaseAsAssigned._crmRefreshWrapped) {
+      const origAssign = window.markCaseAsAssigned;
+      const wrappedAssign = async function () {
+        const res = await origAssign.apply(this, arguments);
+        setTimeout(() => {
+          if (_crmState.loadedOnce) loadCrmDashboardData(true);
+        }, 400);
+        return res;
+      };
+      wrappedAssign._crmRefreshWrapped = true;
+      window.markCaseAsAssigned = wrappedAssign;
     }
 
     // Auto-refresh CRM counts after Edit Case saves
