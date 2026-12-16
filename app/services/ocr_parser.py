@@ -88,7 +88,7 @@ INSTRUCTIONS:
 1. Identify the document type (e.g. AADHAAR_CARD, PAN_CARD, UTILITY_BILL, SALARY_SLIP, PROPERTY_EXTERIOR, PROPERTY_INTERIOR, ELECTRICITY_METER, OTHER).
 2. Extract the name on the document and calculate a match score (0-100) against the master applicant name.
 3. Extract the address (if present) and calculate a match score (0-100) against the master target address.
-4. Extract unique identifiers (full Aadhaar number, PAN Number, Meter Number, Consumer Number, Employee ID/Code, Udyam Registration Number e.g. UDYAM-GJ-01-0123456, 15-character GSTIN e.g. 24ABCDE1234F1Z5).
+4. Extract unique identifiers (full Aadhaar number, PAN Number, Meter Number, Consumer Number, Employee ID/Code, Udyam Registration Number e.g. UDYAM-GJ-01-0123456, and ONLY the applicant's own business 15-character GSTIN from a GST Registration Certificate / GSTR / Financial Statement — NEVER extract a bank, electricity/gas utility, or vehicle/vendor quotation GSTIN; return null for gst_number on utility bills, bank statements, and quotations).
 5. Note any signs of photo tampering, font mismatch, or discrepancies.
 6. ENGLISH ONLY OUTPUT: All extracted fields (extracted_name, extracted_address, summary, discrepancy_reasons) MUST be in English (Latin alphabet) only. If any text on the document is in Gujarati or Hindi, transliterate or translate it into English. Never output Gujarati or Devanagari characters.
 
@@ -153,6 +153,14 @@ Return ONLY a valid JSON object with the following keys:
                 result = response.json()
                 content = result["choices"][0]["message"]["content"]
                 parsed_json = json.loads(content)
+                # Strip third-party / non-GST-document GSTINs (utility bills, bank statements, vendor quotations)
+                if parsed_json.get("gst_number"):
+                    from app.services.pdf_separator import is_gst_source_page, is_third_party_gstin
+                    det_dt = parsed_json.get("detected_doc_type") or doc_type
+                    if is_third_party_gstin(parsed_json.get("gst_number")) or not is_gst_source_page(
+                        det_dt, parsed_json.get("summary")
+                    ):
+                        parsed_json["gst_number"] = None
                 parsed_json["scanned_by"] = f"OpenRouter ({model})"
                 return parsed_json
             if response.status_code in (404, 410):

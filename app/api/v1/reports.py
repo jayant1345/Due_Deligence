@@ -299,7 +299,7 @@ async def get_editable_report_content(
         "office_established_since": _s(ff_off.get("established_since")) or _s(app_off.get("established_since")),
         "office_who_meet": _s(ff_off.get("who_meet")) or _s(app_off.get("who_meet")),
         "office_employees": _s(ff_off.get("employees")) or _s(app_off.get("employees")),
-        "office_reg_no": _s(ff_off.get("reg_no")) or _s(app_off.get("reg_or_emp_no")),
+        "office_reg_no": _s(app_off.get("reg_or_emp_no")),
         "office_reference_1": _s(ff_off.get("reference_1")),
         "office_reference_2": _s(ff_off.get("reference_2")),
 
@@ -323,7 +323,7 @@ async def get_editable_report_content(
         "co_office_established_since": _s(ff_co_off.get("established_since")) or _s(co_off.get("established_since")),
         "co_office_who_meet": _s(ff_co_off.get("who_meet")) or _s(co_off.get("who_meet")),
         "co_office_employees": _s(ff_co_off.get("employees")) or _s(co_off.get("employees")),
-        "co_office_reg_no": _s(ff_co_off.get("reg_no")) or _s(co_off.get("reg_or_emp_no")),
+        "co_office_reg_no": _s(co_off.get("reg_or_emp_no")),
 
         # Previous Loan & Narratives
         "prev_loan_type": _s(prev_loan.get("loan_type")),

@@ -170,6 +170,146 @@ def _normalize_udyam(value: Any) -> Optional[str]:
     return None
 
 
+# Known Bank, Electricity/Gas Utility, Telecom & NBFC corporate PANs embedded at [2:12]
+# of their 15-char GSTINs. Never treat any of these as a loan applicant's business GSTIN.
+THIRD_PARTY_ISSUER_GSTIN_PANS = {
+    "AAACH2702H",  # HDFC Bank
+    "AAACU0564G",  # Union Bank of India
+    "AAACS8577K",  # State Bank of India
+    "AAACB1534F",  # Bank of Baroda
+    "AAACI1195H",  # ICICI Bank
+    "AAACU2414K",  # Axis Bank
+    "AAACK4409J",  # Kotak Mahindra Bank
+    "AAACP0165G",  # Punjab National Bank
+    "AAACC6106G",  # Canara Bank
+    "AAACI1314G",  # IndusInd Bank
+    "AAACY2068D",  # Yes Bank
+    "AADCI6523Q",  # IDFC First Bank
+    "AABCB1518L",  # Bajaj Finance
+    "AAACB0446L",  # Bank of India
+    "AAACC7429B",  # Central Bank of India
+    "AAACU6551F",  # UGVCL (Uttar Gujarat Vij Company Ltd)
+    "AACCP4933A",  # PGVCL / Vehicle dealer corporate
+    "AADCM7517C",  # MGVCL
+    "AABCD7097M",  # DGVCL
+    "AABCT0356B",  # Torrent Power
+    "AABCT0221N",  # Torrent Power
+    "AAFCA3788D",  # Adani Total Gas Ltd
+    "AAKCS0110N",  # Sabarmati Gas Ltd
+    "AAACG1597C",  # Gujarat Gas Ltd
+    "AAACB2894G",  # Bharti Airtel
+    "AABCR1718E",  # Reliance Jio
+    "AAACB2100P",  # Vodafone Idea
+    "AABCB5576G",  # BSNL
+}
+
+GST_FORBIDDEN_DOC_TYPES = {
+    "BANK_STATEMENT",
+    "UTILITY_BILL",
+    "AADHAAR_CARD",
+    "PAN_CARD",
+    "PASSPORT",
+    "VOTER_ID",
+    "DRIVING_LICENSE",
+    "SALARY_SLIP",
+    "FORM_16",
+    "EMPLOYEE_ID_CARD",
+    "PROPERTY_DEED",
+    "CHEQUE",
+    "APPLICATION_FORM",
+}
+
+GST_ALLOWED_DOC_TYPES = {
+    "PROFIT_LOSS_BALANCE_SHEET",
+    "COMPUTATION_OF_INCOME",
+    "ITR_ACKNOWLEDGEMENT",
+}
+
+_GST_FORBIDDEN_TITLE_KEYWORDS = (
+    "quotation",
+    "proforma",
+    "catalog",
+    "catalogue",
+    "specification",
+    "brochure",
+    "electricity",
+    "electricity bill",
+    "power bill",
+    "utility bill",
+    "gas bill",
+    "water bill",
+    "vij company",
+    "torrent power",
+    "ugvcl",
+    "dgvcl",
+    "mgvcl",
+    "pgvcl",
+    "gas limited",
+    "gas ltd",
+    "png connection",
+    "adani gas",
+    "adani total gas",
+    "sabarmati gas",
+    "gujarat gas",
+    "bank statement",
+    "account statement",
+    "statement of account",
+    "passbook",
+    "hdfc bank",
+    "union bank",
+    "state bank",
+    "icici bank",
+    "axis bank",
+    "bank of baroda",
+    "retail invoice",
+    "vehicle invoice",
+    "vehicle registration",
+    "rc book",
+    "showroom",
+    "ex-showroom",
+    "dealer",
+    "insurance",
+    "policy schedule",
+    "booking receipt",
+    "sanction letter",
+    "cibil",
+    "sale deed",
+    "conveyance deed",
+    "index ii",
+    "salary slip",
+    "pay slip",
+    "payslip",
+    "form 16",
+    "form-16",
+    "appointment letter",
+)
+
+_GST_POSITIVE_TITLE_KEYWORDS = (
+    "gst registration",
+    "gst reg",
+    "reg-06",
+    "reg 06",
+    "gstr-3b",
+    "gstr 3b",
+    "gstr-1",
+    "gstr 1",
+    "gstr-9",
+    "gstr-",
+    "goods and services tax",
+    "gst certificate",
+    "gst details",
+    "gst taxpayer",
+    "gst profile",
+    "gst return",
+    "udyam",
+    "balance sheet",
+    "profit and loss",
+    "profit & loss",
+    "computation of",
+    "taxpayer information",
+)
+
+
 def _normalize_gstin(value: Any) -> Optional[str]:
     v = _clean(value)
     if not v:
@@ -181,11 +321,152 @@ def _normalize_gstin(value: Any) -> Optional[str]:
     return None
 
 
-def extract_reg_and_emp_identifiers_from_text(*texts: Optional[str]) -> Dict[str, Optional[str]]:
+def is_third_party_gstin(value: Any) -> bool:
+    g = _normalize_gstin(value)
+    if not g or len(g) != 15:
+        return False
+    return g[2:12] in THIRD_PARTY_ISSUER_GSTIN_PANS
+
+
+def is_gst_source_page(
+    doc_type: Any,
+    document_title: Any = None,
+    forensic_summary: Any = None,
+) -> bool:
+    """
+    Returns True ONLY if a scanned page is a genuine applicant business tax/registration
+    document (GST Registration Certificate, GSTR return, Balance Sheet, Computation, ITR, Udyam)
+    and NOT a Bank Statement, Utility Bill, Vehicle Quotation, Product Catalog, or KYC ID.
+    """
+    dt = str(doc_type or "").strip().upper()
+    if dt in GST_FORBIDDEN_DOC_TYPES:
+        return False
+    title_low = str(document_title or "").strip().lower()
+    if any(kw in title_low for kw in _GST_FORBIDDEN_TITLE_KEYWORDS):
+        return False
+    if dt in GST_ALLOWED_DOC_TYPES:
+        return True
+    combined_low = f"{title_low} {str(forensic_summary or '').strip().lower()}"
+    if any(kw in combined_low for kw in _GST_FORBIDDEN_TITLE_KEYWORDS):
+        return False
+    return any(kw in combined_low for kw in _GST_POSITIVE_TITLE_KEYWORDS)
+
+
+def filter_valid_applicant_gstin(
+    gstin: Any,
+    *,
+    person_pan: Optional[str] = None,
+    firm_name: Optional[str] = None,
+    person_name: Optional[str] = None,
+    occupation: Optional[str] = None,
+    page_dict: Optional[Dict[str, Any]] = None,
+) -> Optional[str]:
+    """
+    Validate that a candidate 15-character GSTIN genuinely belongs to the applicant/co-applicant
+    (or their firm) and is NOT a third-party Bank, Utility, Gas, Telecom, or Vendor GSTIN.
+    """
+    g = _normalize_gstin(gstin)
+    if not g or len(g) != 15:
+        return None
+    if is_third_party_gstin(g):
+        return None
+    if page_dict is not None:
+        p_dt = page_dict.get("llm_doc_type") or page_dict.get("doc_type")
+        if not is_gst_source_page(p_dt, page_dict.get("document_title"), page_dict.get("forensic_summary")):
+            return None
+
+    embedded_pan = g[2:12]
+    entity_char = g[5]
+    p_pan = str(person_pan or "").strip().upper()
+    occ_low = str(occupation or "").strip().lower()
+    is_non_business_occ = bool(
+        re.search(
+            r"\b(salaried|job|service|housewife|house\s*wife|homemaker|student|retired|pensioner|teacher|government|govt|employed)\b",
+            occ_low,
+        )
+    ) and not any(bk in occ_low for bk in ("business", "self", "proprietor", "partner", "director", "trader"))
+
+    # Proprietorship / Individual GSTIN (4th PAN char == 'P'): embedded PAN MUST match person's PAN if known
+    if entity_char == "P":
+        if p_pan and PAN_FORMAT.match(p_pan) and embedded_pan != p_pan:
+            return None
+        return g
+
+    # Company / Firm / LLP / HUF / Trust GSTIN: never attach to salaried/housewife/student profiles
+    if is_non_business_occ:
+        return None
+    if p_pan and PAN_FORMAT.match(p_pan) and embedded_pan == p_pan:
+        return g
+    if page_dict is not None:
+        p_holder = str(page_dict.get("holder_name") or "").strip()
+        p_emp = str(page_dict.get("employer_name") or "").strip()
+        for target_nm in (firm_name, person_name):
+            if not target_nm:
+                continue
+            for cand_nm in (p_emp, p_holder):
+                if cand_nm and (_name_score(target_nm, cand_nm) or 0) >= 65:
+                    return g
+        # If the page itself is an explicit GST Registration Certificate / GSTR with no conflicting holder, accept
+        t_low = str(page_dict.get("document_title") or "").strip().lower()
+        if any(k in t_low for k in ("gst registration", "gst certificate", "gst details", "gst reg", "reg-06", "gstr-3b", "gstr-1", "gstr", "goods and services tax")):
+            if not p_holder or not firm_name:
+                return g
+        return None
+    return g
+
+
+def sanitize_reg_no_remove_invalid_gstins(
+    reg_no_str: Any,
+    *,
+    polluted_gstins: Optional[set] = None,
+    valid_gstins: Optional[set] = None,
+    person_pan: Optional[str] = None,
+    occupation: Optional[str] = None,
+) -> Optional[str]:
+    """
+    Clean any already-stored office_details.reg_no string by removing known third-party
+    Bank/Utility/Vendor GSTINs or GSTINs polluted from non-GST pages (e.g. bank statements,
+    electricity/gas bills, dealer quotations) while preserving real Employee IDs, Udyam Nos.,
+    and verified applicant GSTINs.
+    """
+    raw = str(reg_no_str or "").strip()
+    if not raw or raw.lower() in ("na", "n/a", "none", "null", "verified at site", "-"):
+        return None
+    polluted = {str(x).upper() for x in (polluted_gstins or set()) if x}
+    valid_set = {str(x).upper() for x in (valid_gstins or set()) if x}
+    p_pan = str(person_pan or "").strip().upper()
+    occ_low = str(occupation or "").strip().lower()
+    is_non_business = bool(
+        re.search(
+            r"\b(salaried|job|service|housewife|house\s*wife|homemaker|student|retired|pensioner|teacher|government|govt|employed)\b",
+            occ_low,
+        )
+    ) and not any(bk in occ_low for bk in ("business", "self", "proprietor", "partner", "director", "trader"))
+
+    kept: List[str] = []
+    for part in re.split(r"\s*/\s*|\s*,\s*", raw):
+        p_clean = part.strip()
+        if not p_clean:
+            continue
+        g = _normalize_gstin(p_clean)
+        if g:
+            if is_third_party_gstin(g):
+                continue
+            if g in polluted and g not in valid_set:
+                continue
+            if g[5] == "P" and p_pan and PAN_FORMAT.match(p_pan) and g[2:12] != p_pan and g not in valid_set:
+                continue
+            if is_non_business and g not in valid_set:
+                continue
+        kept.append(p_clean)
+    return " / ".join(kept) if kept else None
+
+
+def extract_reg_and_emp_identifiers_from_text(*texts: Optional[str], include_gstin: bool = False) -> Dict[str, Optional[str]]:
     """
     Deterministic regex fallback: scans raw PDF text, OCR summaries, titles, and observations
-    for Udyam Registration Number (UDYAM-XX-00-0000000), GSTIN (15-character format), and
-    Employee ID / Code so they are never missed even if Gemini omits a specific JSON field.
+    for Udyam Registration Number (UDYAM-XX-00-0000000), Employee ID / Code, and (ONLY when
+    include_gstin=True on verified GST/financial source pages) 15-character GSTIN.
     """
     blob = "\n".join(str(t) for t in texts if t)
     out: Dict[str, Optional[str]] = {
@@ -198,9 +479,12 @@ def extract_reg_and_emp_identifiers_from_text(*texts: Optional[str]) -> Dict[str
     m_u = UDYAM_IN_TEXT.search(blob)
     if m_u:
         out["udyam_number"] = _normalize_udyam(m_u.group(1))
-    m_g = GSTIN_IN_TEXT.search(blob)
-    if m_g:
-        out["gst_number"] = m_g.group(1).upper()
+    if include_gstin:
+        for m_g in GSTIN_IN_TEXT.finditer(blob):
+            cand_g = m_g.group(1).upper()
+            if not is_third_party_gstin(cand_g):
+                out["gst_number"] = cand_g
+                break
     m_e = EMP_CODE_IN_TEXT.search(blob)
     if m_e:
         cand = m_e.group(1).strip(" .,-:/")
@@ -537,7 +821,7 @@ STRICT RULES
 11. employee_code / udyam_number / gst_number / business_registration_number:
     - employee_code: extract the Employee ID / Employee No. / Emp Code / Staff ID / Personnel No. / Teacher Code / Sevarth ID / PRAN / GPF / CPF No. whenever printed on an EMPLOYEE_ID_CARD, SALARY_SLIP, FORM_16, or APPLICATION_FORM.
     - udyam_number: extract the Udyam Registration Number (format UDYAM-XX-00-0000000, e.g. UDYAM-GJ-01-0123456) or Udyog Aadhaar Memorandum (UAM) number whenever printed on an Udyam Registration Certificate, MSME certificate, ITR, Computation, or Application Form. On an Udyam / GST / Shop Act certificate, set holder_name to the Name of Entrepreneur / Proprietor / Applicant (and employer_name to the Enterprise / Trade / Firm Name).
-    - gst_number: extract the 15-character GSTIN (format 22AAAAA0000A1Z5, e.g. 24ABCDE1234F1Z5) whenever printed on a GST Registration Certificate (Form GST REG-06), tax invoice, ITR, Financial Statement, or Application Form.
+    - gst_number: extract ONLY the loan applicant's or co-applicant's OWN business 15-character GSTIN (format 22AAAAA0000A1Z5) from their GST Registration Certificate (Form GST REG-06), GSTR-3B / GSTR-1 return, Balance Sheet, or Computation of Total Income. NEVER extract the GSTIN of a bank (HDFC/UBI/SBI/BOB/ICICI), electricity/gas utility (UGVCL/Torrent Power/Adani Gas/Sabarmati Gas), car showroom/dealer quotation, machinery seller catalog, or telecom/insurance invoice — return null on all bank statements, utility bills, quotations, and third-party vendor bills!
     - business_registration_number: extract any Shop & Establishment (Gumasta) registration number, FSSAI license number, Drug License number, Professional Tax (PEC/PRC) number, or Partnership/ROC CIN number if printed.
 12. rotation_needed & header_edge: a document photographed sideways or upside-down (common for a
     card/book photographed on a flat surface) must still be read correctly for every field above -
@@ -570,7 +854,7 @@ Return ONLY a JSON object with exactly these keys:
   "employer_name": "string or null (Employer name for salaried, or Enterprise / Firm / Trade name on Udyam / GST / Shop Act certificate)",
   "employee_code": "string or null (Employee ID / Emp No / Staff Code / Teacher Code / Sevarth ID / PRAN / GPF No from Employee ID Card, Salary Slip, or Form 16)",
   "udyam_number": "string or null (Udyam Registration Number e.g. 'UDYAM-GJ-01-0012345' or UAM number if printed anywhere on the page)",
-  "gst_number": "string or null (15-character GSTIN e.g. '24ABCDE1234F1Z5' if printed anywhere on the page)",
+  "gst_number": "string or null (ONLY applicant's/co-applicant's own 15-char GSTIN from GST REG-06 / GSTR / Financial Statement — NEVER a bank, electricity/gas utility, or vehicle/vendor quotation GSTIN; return null on bank statements, utility bills, and quotations)",
   "business_registration_number": "string or null (Shop & Establishment / Gumasta / FSSAI / Drug License / IEC / CIN registration number if printed)",
   "designation": "job title / position as printed, or null",
   "date_of_joining": "DD/MM/YYYY or null",
@@ -669,20 +953,31 @@ def _normalize_extraction(
         observations = [str(observations)]
 
     # Deterministic extraction & normalization of Employee ID, Udyam Registration No., GSTIN, and Business Registration No.
+    # CRITICAL: Only extract GSTIN from verified GST / Business Financial pages — NEVER from
+    # Bank Statements (HDFC/UBI GSTIN), Utility Bills (UGVCL/Torrent/Gas GSTIN), or Vendor Quotations!
+    page_allows_gst = is_gst_source_page(
+        doc_type,
+        r.get("document_title"),
+        r.get("forensic_summary"),
+    )
     regex_ids = extract_reg_and_emp_identifiers_from_text(
         raw_page_text,
         r.get("document_title"),
         r.get("forensic_summary"),
         r.get("employee_code"),
         r.get("udyam_number"),
-        r.get("gst_number"),
+        r.get("gst_number") if page_allows_gst else None,
         r.get("business_registration_number"),
         " ".join(str(o) for o in observations if o),
+        include_gstin=page_allows_gst,
     )
     udyam_no = _normalize_udyam(r.get("udyam_number")) or regex_ids.get("udyam_number")
-    gst_no = _normalize_gstin(r.get("gst_number")) or regex_ids.get("gst_number")
+    raw_gst_cand = (_normalize_gstin(r.get("gst_number")) or regex_ids.get("gst_number")) if page_allows_gst else None
+    gst_no = raw_gst_cand if (raw_gst_cand and not is_third_party_gstin(raw_gst_cand)) else None
     biz_reg_no = r.get("business_registration_number")
     if biz_reg_no and (_normalize_udyam(biz_reg_no) == udyam_no or _normalize_gstin(biz_reg_no) == gst_no):
+        biz_reg_no = None
+    if biz_reg_no and _normalize_gstin(biz_reg_no) and (not page_allows_gst or is_third_party_gstin(biz_reg_no)):
         biz_reg_no = None
 
     emp_code = r.get("employee_code") or regex_ids.get("employee_code")
@@ -692,14 +987,14 @@ def _normalize_extraction(
             udyam_no = udyam_no or _normalize_udyam(emp_code)
             emp_code = None
         elif _normalize_gstin(emp_code):
-            gst_no = gst_no or _normalize_gstin(emp_code)
+            if page_allows_gst and not is_third_party_gstin(emp_code):
+                gst_no = gst_no or _normalize_gstin(emp_code)
             emp_code = None
 
     pan, pan_err = _validate_pan(r.get("pan_number"))
     # Every 15-character GSTIN embeds the holder's 10-character PAN in characters 3..12 (0-indexed 2:12).
-    # If a GST certificate page had no separate pan_number field extracted, derive it from the valid GSTIN
-    # so assign_relationships() can link the GST certificate to the matching PAN holder automatically!
-    if not pan and gst_no and len(gst_no) == 15 and PAN_FORMAT.match(gst_no[2:12]):
+    # ONLY derive PAN from a verified applicant GST certificate page (never from bank/utility/quotation pages).
+    if not pan and page_allows_gst and gst_no and len(gst_no) == 15 and PAN_FORMAT.match(gst_no[2:12]):
         pan = gst_no[2:12]
         pan_err = None
     tan = _validate_tan(r.get("employer_tan"))

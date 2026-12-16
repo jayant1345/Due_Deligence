@@ -233,8 +233,10 @@ def generate_certified_cpv_report(
     real_emp_code_co = _ocr_first("employee_code", {"EMPLOYEE_ID_CARD", "SALARY_SLIP", "FORM_16"}, co_applicant=True) or _ocr_first("employee_code", co_applicant=True)
     real_udyam = _ocr_first("udyam_number")
     real_udyam_co = _ocr_first("udyam_number", co_applicant=True)
-    real_gst = _ocr_first("gst_number")
-    real_gst_co = _ocr_first("gst_number", co_applicant=True)
+    # GSTIN is resolved strictly from verified GST / Business Financial pages inside _resolve_reg_or_emp_pdf
+    # (never blindly from Bank Statements, Utility Bills, or Vendor Quotations).
+    real_gst = None
+    real_gst_co = None
     real_biz_reg = _ocr_first("business_registration_number")
     real_biz_reg_co = _ocr_first("business_registration_number", co_applicant=True)
 
@@ -662,7 +664,14 @@ def generate_certified_cpv_report(
         raw_co_occ = "Business"
     co_occupation_val = raw_co_occ or NOT_CAPTURED
 
-    from app.services.pdf_separator import extract_reg_and_emp_identifiers_from_text
+    from app.services.pdf_separator import (
+        extract_reg_and_emp_identifiers_from_text,
+        is_gst_source_page,
+        filter_valid_applicant_gstin,
+        sanitize_reg_no_remove_invalid_gstins,
+        _normalize_gstin,
+        GSTIN_IN_TEXT,
+    )
 
     def _resolve_reg_or_emp_pdf(
         is_co_person: bool,
@@ -673,12 +682,26 @@ def generate_certified_cpv_report(
         off_dict: Dict[str, Any],
         person_pan_in: Optional[str],
         person_firm_in: Optional[str],
+        person_name_in: Optional[str] = None,
+        person_occ_in: Optional[str] = None,
     ) -> Optional[str]:
         e_val = emp_code_in
         u_val = udyam_in
-        g_val = gst_in
-        b_val = biz_reg_in
+        g_val = None
+        b_val = None if (biz_reg_in and _normalize_gstin(biz_reg_in)) else biz_reg_in
         p_pan_clean = str(person_pan_in or "").strip().upper()
+        occ_clean = person_occ_in or (off_dict.get("occupation") if isinstance(off_dict, dict) else None)
+
+        polluted_gstins = set()
+        valid_gstins = set()
+        for d in (document_items or []):
+            od = d.get("ocr_data") or {}
+            p_dt = od.get("llm_doc_type") or od.get("doc_type") or d.get("doc_type")
+            if not is_gst_source_page(p_dt, od.get("document_title"), od.get("forensic_summary")):
+                for fld in (od.get("gst_number"), od.get("business_registration_number"), od.get("forensic_summary"), od.get("document_title")):
+                    if fld:
+                        for m_g in GSTIN_IN_TEXT.finditer(str(fld)):
+                            polluted_gstins.add(m_g.group(1).upper())
 
         for d in (document_items or []):
             od = d.get("ocr_data") or {}
@@ -696,25 +719,45 @@ def generate_certified_cpv_report(
                 matches = True
             if not matches:
                 continue
+            p_dt = od.get("llm_doc_type") or od.get("doc_type") or d.get("doc_type")
+            page_allows_gst = is_gst_source_page(p_dt, od.get("document_title"), od.get("forensic_summary"))
             scan_ids = extract_reg_and_emp_identifiers_from_text(
                 od.get("document_title"),
                 od.get("forensic_summary"),
                 od.get("employee_code"),
                 od.get("udyam_number"),
-                od.get("gst_number"),
+                od.get("gst_number") if page_allows_gst else None,
                 od.get("business_registration_number"),
+                include_gstin=page_allows_gst,
             )
             if not e_val and (od.get("employee_code") or scan_ids.get("employee_code")):
                 e_val = od.get("employee_code") or scan_ids.get("employee_code")
             if not u_val and (od.get("udyam_number") or scan_ids.get("udyam_number")):
                 u_val = od.get("udyam_number") or scan_ids.get("udyam_number")
-            if not g_val and (od.get("gst_number") or scan_ids.get("gst_number")):
-                g_val = od.get("gst_number") or scan_ids.get("gst_number")
-            if not b_val and od.get("business_registration_number"):
+            if page_allows_gst:
+                cand_g = od.get("gst_number") or scan_ids.get("gst_number")
+                valid_g = filter_valid_applicant_gstin(
+                    cand_g,
+                    person_pan=p_pan_clean,
+                    firm_name=person_firm_in,
+                    person_name=person_name_in,
+                    occupation=occ_clean,
+                    page_dict=od,
+                ) if cand_g else None
+                if valid_g:
+                    valid_gstins.add(valid_g)
+                    if not g_val:
+                        g_val = valid_g
+            if not b_val and od.get("business_registration_number") and not _normalize_gstin(od.get("business_registration_number")):
                 b_val = od.get("business_registration_number")
 
-        f_reg_raw = str(off_dict.get("reg_no") or "").strip()
-        f_reg_clean = None if f_reg_raw.lower() in ("", "na", "n/a", "none", "null", "verified at site", "-") else f_reg_raw
+        f_reg_clean = sanitize_reg_no_remove_invalid_gstins(
+            off_dict.get("reg_no") if isinstance(off_dict, dict) else None,
+            polluted_gstins=polluted_gstins,
+            valid_gstins=valid_gstins,
+            person_pan=p_pan_clean,
+            occupation=occ_clean,
+        )
 
         parts: List[str] = []
         if e_val:
@@ -725,15 +768,31 @@ def generate_certified_cpv_report(
             parts.append(f"GSTIN: {str(g_val).strip()}" if parts else str(g_val).strip())
         if b_val and str(b_val).strip() not in parts and not u_val and not g_val:
             parts.append(str(b_val).strip())
-        if f_reg_clean and all(f_reg_clean.upper() not in p.upper() for p in parts):
-            parts.append(f_reg_clean)
+        if f_reg_clean:
+            existing_gstins_in_parts = {_normalize_gstin(p) for p in parts if _normalize_gstin(p)}
+            for tok in re.split(r"\s*/\s*|\s*,\s*", f_reg_clean):
+                tok_c = tok.strip()
+                if not tok_c:
+                    continue
+                tok_g = _normalize_gstin(tok_c)
+                if tok_g and tok_g in existing_gstins_in_parts:
+                    continue
+                if any(tok_c.upper() in p.upper() or p.upper() in tok_c.upper() for p in parts):
+                    continue
+                parts.append(tok_c)
+                if tok_g:
+                    existing_gstins_in_parts.add(tok_g)
         return " / ".join(parts) if parts else None
 
     resolved_reg_or_emp = _resolve_reg_or_emp_pdf(
-        False, real_emp_code, real_udyam, real_gst, real_biz_reg, office, real_pan, firm_name
+        False, real_emp_code, real_udyam, real_gst, real_biz_reg, office, real_pan, firm_name,
+        person_name_in=applicant_name if applicant_name != NOT_CAPTURED else None,
+        person_occ_in=occupation_val if occupation_val != NOT_CAPTURED else None,
     )
     resolved_reg_or_emp_co = _resolve_reg_or_emp_pdf(
-        True, real_emp_code_co, real_udyam_co, real_gst_co, real_biz_reg_co, office_co, real_pan_co, co_firm_name
+        True, real_emp_code_co, real_udyam_co, real_gst_co, real_biz_reg_co, office_co, real_pan_co, co_firm_name,
+        person_name_in=co_applicant_name if co_applicant_name else None,
+        person_occ_in=co_occupation_val if co_occupation_val != NOT_CAPTURED else None,
     )
 
     # Real Form 16 assessment years, read off the applicant's own scanned Form 16 pages -
@@ -1337,7 +1396,7 @@ def generate_certified_cpv_report(
             [Paragraph("<b>Name board Visibility</b>", table_cell_bold), Paragraph(office.get("nameboard") or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Infrastructure of premises</b>", table_cell_bold), Paragraph(office.get("infrastructure") or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Number of Workers</b>", table_cell_bold), Paragraph(office.get("employees") or NOT_CAPTURED, table_cell_style)],
-            [Paragraph("<b>Reg No. / Emp No.</b>", table_cell_bold), Paragraph(resolved_reg_or_emp or office.get("reg_no") or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>Reg No. / Emp No.</b>", table_cell_bold), Paragraph(resolved_reg_or_emp or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Line of Business / Position at Work</b>", table_cell_bold), Paragraph(position or ("Builder / Developer" if has_btu else NOT_CAPTURED), table_cell_style)],
             [Paragraph("<b>Assets Visible</b>", table_cell_bold), Paragraph(office.get("assets") or NOT_CAPTURED, table_cell_style)],
             [Paragraph("<b>Reference</b>", table_cell_bold), Paragraph(office_refs_val, table_cell_style)],
@@ -1410,7 +1469,7 @@ def generate_certified_cpv_report(
                 [Paragraph("<b>Name board Visibility</b>", table_cell_bold), Paragraph(office_co.get("nameboard") or NOT_CAPTURED, table_cell_style)],
                 [Paragraph("<b>Infrastructure of premises</b>", table_cell_bold), Paragraph(office_co.get("infrastructure") or NOT_CAPTURED, table_cell_style)],
                 [Paragraph("<b>Number of Workers</b>", table_cell_bold), Paragraph(office_co.get("employees") or NOT_CAPTURED, table_cell_style)],
-                [Paragraph("<b>Reg No. / Emp No.</b>", table_cell_bold), Paragraph(resolved_reg_or_emp_co or office_co.get("reg_no") or NOT_CAPTURED, table_cell_style)],
+                [Paragraph("<b>Reg No. / Emp No.</b>", table_cell_bold), Paragraph(resolved_reg_or_emp_co or NOT_CAPTURED, table_cell_style)],
                 [Paragraph("<b>Line of Business / Position at Work</b>", table_cell_bold), Paragraph(co_position or NOT_CAPTURED, table_cell_style)],
                 [Paragraph("<b>Assets Visible</b>", table_cell_bold), Paragraph(office_co.get("assets") or NOT_CAPTURED, table_cell_style)],
                 [Paragraph("<b>Reference</b>", table_cell_bold), Paragraph(co_office_refs_val, table_cell_style)],

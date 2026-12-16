@@ -2513,28 +2513,70 @@ async def _refresh_case_relationships(db: AsyncSession, loan_case: LoanCase) -> 
     # Auto-sync extracted Employee ID / Udyam Registration No. / GSTIN / Business Reg. No. into
     # loan_case.field_form_data['office_details']['reg_no'] (and 'office_details_co'['reg_no'])
     # whenever the current value is blank or the default placeholder "Verified at Site".
-    from app.services.pdf_separator import extract_reg_and_emp_identifiers_from_text
+    # CRITICAL: Only accept GSTINs from verified GST / Business Financial pages (never Bank Statements,
+    # Electricity/Gas Utility Bills, Vehicle Quotations, or Vendor Catalogs).
+    from app.services.pdf_separator import (
+        extract_reg_and_emp_identifiers_from_text,
+        is_gst_source_page,
+        filter_valid_applicant_gstin,
+        _normalize_gstin,
+    )
     if pages:
         app_reg_parts: List[str] = []
         co_reg_parts: List[str] = []
         has_co_on_case = bool((loan_case.co_applicant_name or "").strip() or ff_co_rel)
+        ff_app_off_sync = (ff_dict_rel.get("office_details") or {}) if isinstance(ff_dict_rel, dict) else {}
+        ff_co_off_sync = (ff_dict_rel.get("office_details_co") or {}) if isinstance(ff_dict_rel, dict) else {}
+        app_pan_sync = next(
+            (str(x.get("extracted_pan") or "").strip().upper() for x in pages if x.get("extracted_pan") and x.get("relationship_to_applicant") != "DIFFERENT_PERSON"),
+            None,
+        )
+        co_pan_sync = next(
+            (str(x.get("extracted_pan") or "").strip().upper() for x in pages if x.get("extracted_pan") and x.get("relationship_to_applicant") == "DIFFERENT_PERSON"),
+            None,
+        )
         for p in pages:
             if p.get("scan_status") == "FAILED":
                 continue
+            p_dt = p.get("llm_doc_type") or p.get("doc_type")
+            page_allows_gst = is_gst_source_page(
+                p_dt,
+                p.get("document_title"),
+                p.get("forensic_summary"),
+            )
             scan_ids = extract_reg_and_emp_identifiers_from_text(
                 p.get("document_title"),
                 p.get("forensic_summary"),
                 p.get("employee_code"),
                 p.get("udyam_number"),
-                p.get("gst_number"),
+                p.get("gst_number") if page_allows_gst else None,
                 p.get("business_registration_number"),
+                include_gstin=page_allows_gst,
             )
+            rel = p.get("relationship_to_applicant")
+            is_co_p = bool(rel == "DIFFERENT_PERSON" and has_co_on_case)
             e_id = p.get("employee_code") or scan_ids.get("employee_code")
             u_id = p.get("udyam_number") or scan_ids.get("udyam_number")
-            g_id = p.get("gst_number") or scan_ids.get("gst_number")
+            g_id = None
+            if page_allows_gst:
+                raw_g = p.get("gst_number") or scan_ids.get("gst_number")
+                if raw_g:
+                    g_id = filter_valid_applicant_gstin(
+                        raw_g,
+                        person_pan=co_pan_sync if is_co_p else app_pan_sync,
+                        firm_name=(ff_co_off_sync.get("firm_name") if is_co_p else ff_app_off_sync.get("firm_name")),
+                        person_name=(loan_case.co_applicant_name if is_co_p else loan_case.applicant_name),
+                        occupation=(
+                            ff_co_off_sync.get("occupation") or (ff_dict_rel.get("co_applicant_occupation") if isinstance(ff_dict_rel, dict) else None)
+                            if is_co_p
+                            else (ff_app_off_sync.get("occupation") or (ff_dict_rel.get("occupation") if isinstance(ff_dict_rel, dict) else None))
+                        ),
+                        page_dict=p,
+                    )
             b_id = p.get("business_registration_number")
-            rel = p.get("relationship_to_applicant")
-            target_list = co_reg_parts if (rel == "DIFFERENT_PERSON" and has_co_on_case) else app_reg_parts
+            if b_id and _normalize_gstin(b_id):
+                b_id = None
+            target_list = co_reg_parts if is_co_p else app_reg_parts
             for cand_id in (e_id, u_id, (f"GSTIN: {g_id}" if (g_id and (e_id or u_id)) else g_id), b_id):
                 if cand_id and str(cand_id).strip() and all(str(cand_id).strip().upper() not in x.upper() for x in target_list):
                     target_list.append(str(cand_id).strip())

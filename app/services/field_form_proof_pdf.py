@@ -30,6 +30,7 @@ from reportlab.platypus import (
 )
 from xml.sax.saxutils import escape as _xml_escape
 from app.services.field_form_pdf_ingest import ensure_english_report_text
+from app.services.pdf_separator import sanitize_reg_no_remove_invalid_gstins
 
 
 def Paragraph(text: Any, style: Any, *args: Any, **kwargs: Any) -> _RLParagraph:
@@ -548,7 +549,7 @@ def build_field_agent_submitted_form_pdf(
         ("Person Met at Office", off.get("who_meet")),
         ("Office Colleague / Neighbour Ref 1", off.get("reference_1")),
         ("Office Colleague / Neighbour Ref 2", off.get("reference_2")),
-        ("Registration / License No.", off.get("reg_no")),
+        ("Registration / License No.", sanitize_reg_no_remove_invalid_gstins(off.get("reg_no"), occupation=off.get("occupation") or ff.get("occupation"))),
         ("Office Assets Observed", off.get("assets")),
         ("Field Agent Assessment / Opinion", off.get("assessment")),
         ("Verification Status", off.get("verification_status")),

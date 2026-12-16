@@ -598,30 +598,69 @@ def _person(pages: List[Dict[str, Any]], all_pages: List[Dict[str, Any]], on: da
 
     # Resolve Employee ID / Udyam Registration No. / GSTIN / Shop Act Reg. No. across person's pages,
     # office_form, and all case pages (with PAN/firm-name matching and deterministic regex fallback).
-    from app.services.pdf_separator import extract_reg_and_emp_identifiers_from_text
+    # CRITICAL: Never pull third-party GSTINs from Bank Statements, Utility Bills, or Vendor Quotations,
+    # AND sanitize any already-stored polluted GSTIN inside office_form["reg_no"] on existing cases!
+    from app.services.pdf_separator import (
+        extract_reg_and_emp_identifiers_from_text,
+        is_gst_source_page,
+        filter_valid_applicant_gstin,
+        sanitize_reg_no_remove_invalid_gstins,
+        _normalize_gstin,
+        GSTIN_IN_TEXT,
+    )
 
     person_pan = (_first(pages, "extracted_pan", {"PAN_CARD"}) or _first(pages, "extracted_pan") or "").strip().upper()
+    effective_occ = form_occupation or ((f"Service — {_title(designation)}" if designation else "Service") if has_salary else None)
     emp_code_val = (
         _first(pages, "employee_code", {"EMPLOYEE_ID_CARD", "SALARY_SLIP", "FORM_16"})
         or _first(pages, "employee_code")
     )
     udyam_val = _first(pages, "udyam_number")
-    gst_val = _first(pages, "gst_number")
+    gst_val = None
     biz_reg_val = _first(pages, "business_registration_number")
+    if biz_reg_val and _normalize_gstin(biz_reg_val):
+        biz_reg_val = None
+
+    # Track polluted GSTINs found on non-GST pages (bank statements, utility bills, quotations)
+    # vs verified applicant GSTINs found on genuine GST/financial pages.
+    polluted_gstins = set()
+    valid_gstins = set()
+    for p in all_pages:
+        p_dt = p.get("llm_doc_type") or p.get("doc_type")
+        if not is_gst_source_page(p_dt, p.get("document_title"), p.get("forensic_summary")):
+            for fld in (p.get("gst_number"), p.get("business_registration_number"), p.get("forensic_summary"), p.get("document_title")):
+                if fld:
+                    for m_g in GSTIN_IN_TEXT.finditer(str(fld)):
+                        polluted_gstins.add(m_g.group(1).upper())
 
     for p in pages:
+        p_dt = p.get("llm_doc_type") or p.get("doc_type")
+        page_allows_gst = is_gst_source_page(p_dt, p.get("document_title"), p.get("forensic_summary"))
         reg_scan = extract_reg_and_emp_identifiers_from_text(
             p.get("document_title"),
             p.get("forensic_summary"),
             p.get("employee_code"),
             p.get("udyam_number"),
-            p.get("gst_number"),
+            p.get("gst_number") if page_allows_gst else None,
             p.get("business_registration_number"),
+            include_gstin=page_allows_gst,
         )
         if not udyam_val and reg_scan.get("udyam_number"):
             udyam_val = reg_scan["udyam_number"]
-        if not gst_val and reg_scan.get("gst_number"):
-            gst_val = reg_scan["gst_number"]
+        if page_allows_gst:
+            cand_g = p.get("gst_number") or reg_scan.get("gst_number")
+            valid_g = filter_valid_applicant_gstin(
+                cand_g,
+                person_pan=person_pan,
+                firm_name=form_firm_name,
+                person_name=name or fallback_name,
+                occupation=effective_occ,
+                page_dict=p,
+            ) if cand_g else None
+            if valid_g:
+                valid_gstins.add(valid_g)
+                if not gst_val:
+                    gst_val = valid_g
         if not emp_code_val and reg_scan.get("employee_code"):
             emp_code_val = reg_scan["employee_code"]
 
@@ -643,26 +682,45 @@ def _person(pages: List[Dict[str, Any]], all_pages: List[Dict[str, Any]], on: da
                 matches_this_person = True
             if not matches_this_person:
                 continue
+            p_dt = p.get("llm_doc_type") or p.get("doc_type")
+            page_allows_gst = is_gst_source_page(p_dt, p.get("document_title"), p.get("forensic_summary"))
             reg_scan = extract_reg_and_emp_identifiers_from_text(
                 p.get("document_title"),
                 p.get("forensic_summary"),
                 p.get("employee_code"),
                 p.get("udyam_number"),
-                p.get("gst_number"),
+                p.get("gst_number") if page_allows_gst else None,
                 p.get("business_registration_number"),
+                include_gstin=page_allows_gst,
             )
             if not udyam_val:
                 udyam_val = p.get("udyam_number") or reg_scan.get("udyam_number")
-            if not gst_val:
-                gst_val = p.get("gst_number") or reg_scan.get("gst_number")
+            if page_allows_gst:
+                cand_g = p.get("gst_number") or reg_scan.get("gst_number")
+                valid_g = filter_valid_applicant_gstin(
+                    cand_g,
+                    person_pan=person_pan,
+                    firm_name=form_firm_name,
+                    person_name=name or fallback_name,
+                    occupation=effective_occ,
+                    page_dict=p,
+                ) if cand_g else None
+                if valid_g:
+                    valid_gstins.add(valid_g)
+                    if not gst_val:
+                        gst_val = valid_g
             if not biz_reg_val:
-                biz_reg_val = p.get("business_registration_number")
+                b_cand = p.get("business_registration_number")
+                if b_cand and not _normalize_gstin(b_cand):
+                    biz_reg_val = b_cand
 
-    form_reg_raw = str(office_form.get("reg_no") or "").strip()
-    if form_reg_raw.lower() in ("", "na", "n/a", "none", "null", "verified at site", "-"):
-        form_reg_clean = None
-    else:
-        form_reg_clean = form_reg_raw
+    form_reg_clean = sanitize_reg_no_remove_invalid_gstins(
+        office_form.get("reg_no"),
+        polluted_gstins=polluted_gstins,
+        valid_gstins=valid_gstins,
+        person_pan=person_pan,
+        occupation=effective_occ,
+    )
 
     reg_parts: List[str] = []
     if emp_code_val:
@@ -673,10 +731,22 @@ def _person(pages: List[Dict[str, Any]], all_pages: List[Dict[str, Any]], on: da
         reg_parts.append(f"GSTIN: {str(gst_val).strip()}" if reg_parts else str(gst_val).strip())
     if biz_reg_val and str(biz_reg_val).strip() not in reg_parts and not udyam_val and not gst_val:
         reg_parts.append(str(biz_reg_val).strip())
-    if form_reg_clean and all(form_reg_clean.upper() not in rp.upper() for rp in reg_parts):
-        reg_parts.append(form_reg_clean)
+    if form_reg_clean:
+        existing_gstins_in_parts = {_normalize_gstin(rp) for rp in reg_parts if _normalize_gstin(rp)}
+        for tok in re.split(r"\s*/\s*|\s*,\s*", form_reg_clean):
+            tok_c = tok.strip()
+            if not tok_c:
+                continue
+            tok_g = _normalize_gstin(tok_c)
+            if tok_g and tok_g in existing_gstins_in_parts:
+                continue
+            if any(tok_c.upper() in rp.upper() or rp.upper() in tok_c.upper() for rp in reg_parts):
+                continue
+            reg_parts.append(tok_c)
+            if tok_g:
+                existing_gstins_in_parts.add(tok_g)
 
-    raw_reg_no = " / ".join(reg_parts) if reg_parts else (office_form.get("reg_no") or None)
+    raw_reg_no = " / ".join(reg_parts) if reg_parts else None
 
     display = f"{sal} {_title(name)}".strip() if name else ""
     return {
