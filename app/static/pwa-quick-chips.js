@@ -609,12 +609,14 @@
         syncBuilderTieUpUiForCase(c, _pwaPublicMetaCache[cacheKey] || null);
         syncPwaCancelBanner(c, _pwaPublicMetaCache[cacheKey] || null);
         syncCurrentAddressFieldsInPwa(c, _pwaPublicMetaCache[cacheKey] || null);
+        syncExtraApplicantOfficeUiInPwa(c, _pwaPublicMetaCache[cacheKey] || null);
         return;
       }
       // Show Builder Tie Up UI immediately if caseRegistryPwa already knows loan_type
       syncBuilderTieUpUiForCase(c, null);
       syncPwaCancelBanner(c, null);
       syncCurrentAddressFieldsInPwa(c, null);
+      syncExtraApplicantOfficeUiInPwa(c, null);
       fetch(`/api/v1/cases/public/${encodeURIComponent(c.id)}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
@@ -624,6 +626,8 @@
           let currRes = "";
           let currOff = "";
           let origRes = "";
+          let extraOffVisits = null;
+          let extraCos = null;
           if (data && data.field_form_data) {
             const ff = typeof data.field_form_data === "string" ? JSON.parse(data.field_form_data || "{}") : data.field_form_data;
             if (ff && ff.income_status && typeof ff.income_status === "object") {
@@ -634,6 +638,12 @@
             }
             if (ff && ff.cancellation && typeof ff.cancellation === "object") {
               canc = ff.cancellation;
+            }
+            if (ff && ff.extra_office_visits && typeof ff.extra_office_visits === "object") {
+              extraOffVisits = ff.extra_office_visits;
+            }
+            if (ff && Array.isArray(ff.extra_co_applicants)) {
+              extraCos = ff.extra_co_applicants;
             }
             if (ff) {
               currRes = String(ff.current_residence_address || ff.amended_target_address || "").trim();
@@ -652,6 +662,9 @@
             current_residence_address: currRes,
             current_office_address: currOff,
             original_target_address: origRes,
+            extra_office_visits: extraOffVisits,
+            extra_co_applicants: extraCos,
+            income_status: inc,
           };
           // Only render if this case is still the selected one
           const curC = _getActivePwaCaseEntry();
@@ -660,6 +673,7 @@
             syncBuilderTieUpUiForCase(curC, _pwaPublicMetaCache[cacheKey]);
             syncPwaCancelBanner(curC, _pwaPublicMetaCache[cacheKey]);
             syncCurrentAddressFieldsInPwa(curC, _pwaPublicMetaCache[cacheKey]);
+            syncExtraApplicantOfficeUiInPwa(curC, _pwaPublicMetaCache[cacheKey]);
           }
         })
         .catch(() => {});
@@ -2022,7 +2036,236 @@
   window.closePwaCancelCaseModal = closePwaCancelCaseModal;
   window.confirmPwaCancelCase = confirmPwaCancelCase;
 
+  // ==========================================
+  // APPLICANTS 3, 4 & 5 OPTIONAL OFFICE VISITS (PHOTO TABS + MODULE 3D + SERVER RESTORE)
+  // Registers work_3 / work_4 / work_5 into agent-pwa.js's mutable folder maps (0 diff on agent-pwa.js).
+  // ==========================================
+  const _uploadedWorkExtraSlots = {
+    work_3: { 1: false, 2: false, 3: false, 4: false },
+    work_4: { 1: false, 2: false, 3: false, 4: false },
+    work_5: { 1: false, 2: false, 3: false, 4: false },
+  };
+
+  function registerExtraApplicantOfficeFolders() {
+    try {
+      [3, 4, 5].forEach((slotNum) => {
+        const folder = `work_${slotNum}`;
+        const prefix = `slotWork${slotNum}`;
+        if (typeof extraPhotoNextSlot !== "undefined" && extraPhotoNextSlot && extraPhotoNextSlot[folder] == null) {
+          extraPhotoNextSlot[folder] = 4;
+        }
+        if (typeof PWA_FOLDER_INFO !== "undefined" && PWA_FOLDER_INFO && !PWA_FOLDER_INFO[folder]) {
+          PWA_FOLDER_INFO[folder] = {
+            slotIdPrefix: prefix,
+            storageKey: `${folder}_slot`,
+            uploadFolder: folder,
+            defaultDocType: "CO_OFFICE_FACADE",
+            label: `Applicant ${slotNum} Office`,
+            slotsMap: _uploadedWorkExtraSlots[folder],
+          };
+        }
+        if (typeof PWA_FOLDER_TAB_IDS !== "undefined" && PWA_FOLDER_TAB_IDS && !PWA_FOLDER_TAB_IDS[folder]) {
+          PWA_FOLDER_TAB_IDS[folder] = `pwaTabWork${slotNum}`;
+        }
+        if (typeof PWA_FOLDER_CONTAINER_IDS !== "undefined" && PWA_FOLDER_CONTAINER_IDS && !PWA_FOLDER_CONTAINER_IDS[folder]) {
+          PWA_FOLDER_CONTAINER_IDS[folder] = `pwaWork${slotNum}SlotsContainer`;
+        }
+        if (typeof PWA_FOLDER_INSTRUCTIONS !== "undefined" && PWA_FOLDER_INSTRUCTIONS) {
+          PWA_FOLDER_INSTRUCTIONS[folder] = `🏢 APPLICANT ${slotNum} OFFICE / WORKPLACE EVIDENCE: Capture office/shop entrance, signboard/nameplate, work area/desk, and staff/field verification selfie.`;
+          if (PWA_FOLDER_INSTRUCTIONS[`home_${slotNum}`]) {
+            PWA_FOLDER_INSTRUCTIONS[`home_${slotNum}`] = `🏠 APPLICANT ${slotNum} RESIDENCE EVIDENCE: Capture society/building gate, house door & nameplate, living room & meter, and the person met at site.`;
+          }
+        }
+        if (typeof PWA_SLOT_DEFAULTS !== "undefined" && PWA_SLOT_DEFAULTS) {
+          for (let n = 1; n <= 4; n++) {
+            const key = `${folder}_${n}`;
+            if (!PWA_SLOT_DEFAULTS[key]) {
+              const thumbEl = document.getElementById(`${prefix}${n}Thumb`);
+              const badgeEl = document.getElementById(`${prefix}${n}Badge`);
+              const btnTextEl = document.getElementById(`${prefix}${n}BtnText`);
+              if (thumbEl || badgeEl || btnTextEl) {
+                PWA_SLOT_DEFAULTS[key] = {
+                  thumbHTML: thumbEl ? thumbEl.innerHTML : null,
+                  badgeHTML: badgeEl ? badgeEl.innerHTML : null,
+                  badgeClass: badgeEl ? badgeEl.className : null,
+                  btnText: btnTextEl ? btnTextEl.textContent : null,
+                };
+              }
+            }
+          }
+        }
+      });
+    } catch (_) {}
+  }
+
+  function syncExtraApplicantOfficeUiInPwa(c, meta) {
+    try {
+      const extraOffMap = (meta && meta.extra_office_visits && typeof meta.extra_office_visits === "object") ? meta.extra_office_visits : {};
+      const incApps = (meta && meta.income_status && meta.income_status.applicants) || {};
+      const metaExtraCos = Array.isArray(meta && meta.extra_co_applicants) ? meta.extra_co_applicants : [];
+      const caseExtraCos = Array.isArray(c && c.extra_co_applicants) ? c.extra_co_applicants : [];
+
+      let addedAnyExtraRow = false;
+      [3, 4, 5].forEach((slotNum) => {
+        const folder = `work_${slotNum}`;
+        const tab = document.getElementById(`pwaTabWork${slotNum}`);
+        const lbl = document.getElementById(`pwaTabWork${slotNum}Label`);
+        const slotName = String((c && c[`applicant_${slotNum}_name`]) || "").trim();
+        const slotPhone = String((c && c[`applicant_${slotNum}_phone`]) || "").trim();
+        const offCfg = extraOffMap[String(slotNum)] || {};
+        const incSlot = incApps[String(slotNum)] || {};
+        const ecMeta = metaExtraCos.find((x) => x && Number(x.slot) === slotNum) || {};
+        const ecCase = caseExtraCos.find((x) => x && Number(x.slot) === slotNum) || {};
+
+        const effOffAddr = String(
+          offCfg.address ||
+          (ecMeta.office_details && ecMeta.office_details.address) ||
+          (ecCase.office_details && ecCase.office_details.address) ||
+          (incSlot.has_income && incSlot.work_mode === "OFFICE" ? incSlot.office_address : "") ||
+          ""
+        ).trim();
+
+        const needsOffice = Boolean(
+          slotName &&
+          (offCfg.enabled ||
+            ecMeta.needs_office_visit ||
+            ecCase.needs_office_visit ||
+            effOffAddr ||
+            (incSlot.has_income && incSlot.work_mode === "OFFICE"))
+        );
+
+        if (tab) {
+          tab.classList.toggle("hidden", !needsOffice);
+          if (lbl && slotName) {
+            lbl.textContent = `Applicant ${slotNum} (${slotName}) Office (4)`;
+          }
+          if (!needsOffice && typeof currentPwaFolder !== "undefined" && currentPwaFolder === folder) {
+            if (typeof window.switchPwaPhotoFolder === "function") window.switchPwaPhotoFolder("residence");
+          }
+        }
+
+        // Ensure Module 3D (pwaExtraCoApplicants) has a row for this applicant when Office Visit is enabled
+        if (needsOffice && typeof pwaExtraCoApplicants !== "undefined" && Array.isArray(pwaExtraCoApplicants)) {
+          let row = pwaExtraCoApplicants.find((x) => x && Number(x.slot) === slotNum);
+          if (!row) {
+            row = {
+              slot: slotNum,
+              name: slotName,
+              contact_number: slotPhone,
+              age: ecMeta.age || "",
+              marital_status: ecMeta.marital_status || "Married",
+              qualification: ecMeta.qualification || "",
+              relation_to_applicant: ecMeta.relation_to_applicant || "",
+              occupation: ecMeta.occupation || "Business",
+              needs_office_visit: true,
+              office_details: Object.assign({ occupation: ecMeta.occupation || "Business", work_from_home: "No" }, ecMeta.office_details || {}),
+            };
+            if (effOffAddr && !row.office_details.address) row.office_details.address = effOffAddr;
+            pwaExtraCoApplicants.push(row);
+            addedAnyExtraRow = true;
+          } else {
+            row.needs_office_visit = true;
+            if (!row.office_details || typeof row.office_details !== "object") row.office_details = {};
+            if (effOffAddr && !row.office_details.address) {
+              row.office_details.address = effOffAddr;
+              addedAnyExtraRow = true;
+            }
+          }
+        }
+      });
+
+      if (addedAnyExtraRow && typeof window.renderExtraCoApplicantsPwa === "function") {
+        window.renderExtraCoApplicantsPwa();
+      }
+    } catch (_) {}
+  }
+
+  function installExtraOfficePhotoRestoreHook() {
+    if (typeof window.loadCaseDocumentsIntoPwa !== "function" || window.loadCaseDocumentsIntoPwa._extraWorkWrapped) {
+      return;
+    }
+    const origLoad = window.loadCaseDocumentsIntoPwa;
+    const wrappedLoad = async function (caseId) {
+      const res = await origLoad.apply(this, arguments);
+      try {
+        if (!caseId) return res;
+        const headers = {};
+        const tok =
+          localStorage.getItem("pwa_access_token") ||
+          localStorage.getItem("valuex_agent_token") ||
+          localStorage.getItem("access_token");
+        if (tok) headers["Authorization"] = `Bearer ${tok}`;
+        const r = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}/documents`, { headers });
+        if (!r.ok) return res;
+        const docs = await r.json();
+        if (!Array.isArray(docs)) return res;
+
+        const officeTypeSlot = {
+          CO_OFFICE_FACADE: 1,
+          CO_OFFICE_NAMEBOARD: 2,
+          CO_OFFICE_INTERIOR: 3,
+          CO_OFFICE_SELFIE: 4,
+          OFFICE_FACADE: 1,
+          OFFICE_NAMEBOARD: 2,
+          OFFICE_INTERIOR: 3,
+          OFFICE_SELFIE: 4,
+        };
+
+        [3, 4, 5].forEach((slotNum) => {
+          const folder = `work_${slotNum}`;
+          const prefix = `slotWork${slotNum}`;
+          const folderDocs = docs.filter((d) => {
+            const f = String(d.folder || (d.ocr_data && d.ocr_data.folder) || "").toLowerCase();
+            return f === folder;
+          });
+          const slotMap = { 1: null, 2: null, 3: null, 4: null };
+          folderDocs.forEach((d) => {
+            const expS = Number(d.slot_number || (d.ocr_data && d.ocr_data.slot_number) || 0);
+            if (expS > 4) return;
+            const s = (expS >= 1 && expS <= 4) ? expS : (officeTypeSlot[String(d.doc_type || "").toUpperCase()] || 0);
+            if (s >= 1 && s <= 4 && !slotMap[s]) slotMap[s] = d;
+          });
+          folderDocs.forEach((d) => {
+            const expS = Number(d.slot_number || (d.ocr_data && d.ocr_data.slot_number) || 0);
+            if (expS) return;
+            if (!Object.values(slotMap).some((x) => x && x.id === d.id)) {
+              for (let s = 1; s <= 4; s++) {
+                if (!slotMap[s]) { slotMap[s] = d; break; }
+              }
+            }
+          });
+          for (let s = 1; s <= 4; s++) {
+            const d = slotMap[s];
+            if (d) {
+              _uploadedWorkExtraSlots[folder][s] = true;
+              const badge = document.getElementById(`${prefix}${s}Badge`);
+              const btnTxt = document.getElementById(`${prefix}${s}BtnText`);
+              const thumb = document.getElementById(`${prefix}${s}Thumb`);
+              if (badge) {
+                badge.className = "font-mono text-[9px] bg-emerald-50 text-emerald-800 px-1.5 py-0.5 rounded border border-emerald-300 font-bold";
+                badge.textContent = "✓ UPLOADED";
+              }
+              if (btnTxt) btnTxt.textContent = "Re-take Photo";
+              const url = d.watermarked_url || d.storage_url || d.url || "";
+              const thumbUrl = typeof window.toPwaThumbUrl === "function" ? window.toPwaThumbUrl(url, 180) : url;
+              if (thumb && url) {
+                thumb.innerHTML = `<img src="${thumbUrl}" data-full-src="${url}" onerror="if(this.dataset.fullSrc && this.src!==this.dataset.fullSrc)this.src=this.dataset.fullSrc;" loading="lazy" decoding="async" class="w-full h-full object-cover rounded-lg"/>`;
+              }
+            }
+          }
+          if (typeof window.restoreExtraPhotosForFolder === "function") {
+            window.restoreExtraPhotosForFolder(folder, folderDocs, slotMap);
+          }
+        });
+      } catch (_) {}
+      return res;
+    };
+    wrappedLoad._extraWorkWrapped = true;
+    window.loadCaseDocumentsIntoPwa = wrappedLoad;
+  }
+
   function _syncAllChips() {
+    registerExtraApplicantOfficeFolders();
     syncAllPwaPropertyObservationChips();
     syncAllOfficeAssetChips();
     syncCaEnteredOccupationInPwa();
@@ -2033,6 +2276,8 @@
   window.syncAllOfficeAssetChips = syncAllOfficeAssetChips;
 
   function boot() {
+    registerExtraApplicantOfficeFolders();
+    installExtraOfficePhotoRestoreHook();
     bindListeners();
     installNativeCameraFallbackFix();
     installAddressAmendmentSync();
@@ -2041,11 +2286,15 @@
     _syncAllChips();
     // Re-sync once after initial async case load settles
     setTimeout(() => {
+      registerExtraApplicantOfficeFolders();
+      installExtraOfficePhotoRestoreHook();
       installAddressAmendmentSync();
       injectOuterGalleryButtons();
       _syncAllChips();
     }, 500);
     setTimeout(() => {
+      registerExtraApplicantOfficeFolders();
+      installExtraOfficePhotoRestoreHook();
       installAddressAmendmentSync();
       injectOuterGalleryButtons();
       _syncAllChips();

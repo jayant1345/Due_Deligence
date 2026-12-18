@@ -2465,7 +2465,16 @@
               <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 3 Home Address <span class="font-normal normal-case text-outline">(only if NOT sharing another applicant's home above)</span></label>
               <textarea id="tabNcSlot3Address" rows="2" autocomplete="off" class="w-full text-xs bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500" placeholder="Leave blank if sharing another applicant's home"></textarea>
             </div>
-            <div class="col-span-2 text-[10px] font-mono text-slate-600 bg-surface-container-low border border-outline-variant rounded-lg p-1.5">Applicant 3: Home visit only (no office visit)</div>
+            <div class="col-span-2 p-2 rounded-lg space-y-1.5" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+              <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input id="tabNcSlot3NeedsOffice" type="checkbox" onchange="toggleExtraSlotOfficeAddress('tabNc', 3)" class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"/>
+                <span class="font-mono text-[10px] font-bold" style="color:#166534;">Applicant 3: Conduct Office / Workplace Visit (optional)</span>
+              </label>
+              <div id="tabNcSlot3OfficeAddressWrap" class="hidden">
+                <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 3 Office / Workplace Address</label>
+                <textarea id="tabNcSlot3OfficeAddress" rows="2" autocomplete="off" oninput="syncExtraSlotOfficeAddressToIncome('tabNc', 3)" class="w-full text-xs bg-white border border-outline-variant rounded-lg p-2 focus:ring-emerald-500" placeholder="Enter Applicant 3 office / business / workplace address"></textarea>
+              </div>
+            </div>
           </div>
 
           <div id="tabNcSlot4Fields" class="hidden grid grid-cols-2 gap-2">
@@ -2490,7 +2499,16 @@
               <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 4 Home Address <span class="font-normal normal-case text-outline">(only if NOT sharing another applicant's home above)</span></label>
               <textarea id="tabNcSlot4Address" rows="2" autocomplete="off" class="w-full text-xs bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500" placeholder="Leave blank if sharing another applicant's home"></textarea>
             </div>
-            <div class="col-span-2 text-[10px] font-mono text-slate-600 bg-surface-container-low border border-outline-variant rounded-lg p-1.5">Applicant 4: Home visit only (no office visit)</div>
+            <div class="col-span-2 p-2 rounded-lg space-y-1.5" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+              <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input id="tabNcSlot4NeedsOffice" type="checkbox" onchange="toggleExtraSlotOfficeAddress('tabNc', 4)" class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"/>
+                <span class="font-mono text-[10px] font-bold" style="color:#166534;">Applicant 4: Conduct Office / Workplace Visit (optional)</span>
+              </label>
+              <div id="tabNcSlot4OfficeAddressWrap" class="hidden">
+                <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 4 Office / Workplace Address</label>
+                <textarea id="tabNcSlot4OfficeAddress" rows="2" autocomplete="off" oninput="syncExtraSlotOfficeAddressToIncome('tabNc', 4)" class="w-full text-xs bg-white border border-outline-variant rounded-lg p-2 focus:ring-emerald-500" placeholder="Enter Applicant 4 office / business / workplace address"></textarea>
+              </div>
+            </div>
           </div>
 
           <div id="tabNcSlot5Fields" class="hidden grid grid-cols-2 gap-2">
@@ -2516,7 +2534,16 @@
               <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 5 Home Address <span class="font-normal normal-case text-outline">(only if NOT sharing another applicant's home above)</span></label>
               <textarea id="tabNcSlot5Address" rows="2" autocomplete="off" class="w-full text-xs bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500" placeholder="Leave blank if sharing another applicant's home"></textarea>
             </div>
-            <div class="col-span-2 text-[10px] font-mono text-slate-600 bg-surface-container-low border border-outline-variant rounded-lg p-1.5">Applicant 5: Home visit only (no office visit)</div>
+            <div class="col-span-2 p-2 rounded-lg space-y-1.5" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+              <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input id="tabNcSlot5NeedsOffice" type="checkbox" onchange="toggleExtraSlotOfficeAddress('tabNc', 5)" class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"/>
+                <span class="font-mono text-[10px] font-bold" style="color:#166534;">Applicant 5: Conduct Office / Workplace Visit (optional)</span>
+              </label>
+              <div id="tabNcSlot5OfficeAddressWrap" class="hidden">
+                <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 5 Office / Workplace Address</label>
+                <textarea id="tabNcSlot5OfficeAddress" rows="2" autocomplete="off" oninput="syncExtraSlotOfficeAddressToIncome('tabNc', 5)" class="w-full text-xs bg-white border border-outline-variant rounded-lg p-2 focus:ring-emerald-500" placeholder="Enter Applicant 5 office / business / workplace address"></textarea>
+              </div>
+            </div>
           </div>
 
           <!-- APPLICANT-WISE OCCUPATION (RADIO) & POST / DESIGNATION (Syncs to Mobile PWA) -->
@@ -2894,7 +2921,7 @@
   </div>
 
   <script src="/static/ca-portal.js?v=42"></script>
-  <script src="/static/active-sessions.js?v=30"></script>
+  <script src="/static/active-sessions.js?v=31"></script>
 
   <!-- HIGH RESOLUTION DOCUMENT INSPECTION LIGHTBOX MODAL WITH ZOOM & 3D FLIP -->
   <div id="docZoomModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
@@ -4025,7 +4052,7 @@
               <input id="ecSlot3Phone" type="text" class="w-full text-xs font-mono bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container"/>
             </div>
             <div class="col-span-2">
-              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 3 — Shares Home With <span class="font-normal normal-case text-outline">(home visit only, no office)</span></label>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 3 — Shares Home With</label>
               <select id="ecSlot3Shares" class="w-full text-xs font-semibold bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container">
                 <option value="">Own separate home</option>
                 <option value="1">Applicant 1's home</option>
@@ -4035,6 +4062,16 @@
             <div class="col-span-2">
               <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 3 Home Address <span class="font-normal normal-case text-outline">(only if not sharing)</span></label>
               <textarea id="ecSlot3Address" rows="2" autocomplete="off" class="w-full text-xs bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container font-body" placeholder="Leave blank if sharing another applicant's home"></textarea>
+            </div>
+            <div class="col-span-2 p-2 rounded-lg space-y-1.5" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+              <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input id="ecSlot3NeedsOffice" type="checkbox" onchange="toggleExtraSlotOfficeAddress('ec', 3)" class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"/>
+                <span class="font-mono text-[10px] font-bold" style="color:#166534;">Applicant 3: Conduct Office / Workplace Visit (optional)</span>
+              </label>
+              <div id="ecSlot3OfficeAddressWrap" class="hidden">
+                <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 3 Office / Workplace Address</label>
+                <textarea id="ecSlot3OfficeAddress" rows="2" autocomplete="off" oninput="syncExtraSlotOfficeAddressToIncome('ec', 3)" class="w-full text-xs bg-white border border-outline-variant rounded-lg p-2 focus:ring-primary-container font-body" placeholder="Enter Applicant 3 office / workplace address"></textarea>
+              </div>
             </div>
           </div>
           <div id="ecSlot4Wrap" class="hidden col-span-2 grid grid-cols-2 gap-3">
@@ -4047,7 +4084,7 @@
               <input id="ecSlot4Phone" type="text" class="w-full text-xs font-mono bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container"/>
             </div>
             <div class="col-span-2">
-              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 4 — Shares Home With <span class="font-normal normal-case text-outline">(home visit only, no office)</span></label>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 4 — Shares Home With</label>
               <select id="ecSlot4Shares" class="w-full text-xs font-semibold bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container">
                 <option value="">Own separate home</option>
                 <option value="1">Applicant 1's home</option>
@@ -4058,6 +4095,16 @@
             <div class="col-span-2">
               <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 4 Home Address <span class="font-normal normal-case text-outline">(only if not sharing)</span></label>
               <textarea id="ecSlot4Address" rows="2" autocomplete="off" class="w-full text-xs bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container font-body" placeholder="Leave blank if sharing another applicant's home"></textarea>
+            </div>
+            <div class="col-span-2 p-2 rounded-lg space-y-1.5" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+              <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input id="ecSlot4NeedsOffice" type="checkbox" onchange="toggleExtraSlotOfficeAddress('ec', 4)" class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"/>
+                <span class="font-mono text-[10px] font-bold" style="color:#166534;">Applicant 4: Conduct Office / Workplace Visit (optional)</span>
+              </label>
+              <div id="ecSlot4OfficeAddressWrap" class="hidden">
+                <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 4 Office / Workplace Address</label>
+                <textarea id="ecSlot4OfficeAddress" rows="2" autocomplete="off" oninput="syncExtraSlotOfficeAddressToIncome('ec', 4)" class="w-full text-xs bg-white border border-outline-variant rounded-lg p-2 focus:ring-primary-container font-body" placeholder="Enter Applicant 4 office / workplace address"></textarea>
+              </div>
             </div>
           </div>
           <div id="ecSlot5Wrap" class="hidden col-span-2 grid grid-cols-2 gap-3">
@@ -4070,7 +4117,7 @@
               <input id="ecSlot5Phone" type="text" class="w-full text-xs font-mono bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container"/>
             </div>
             <div class="col-span-2">
-              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 5 — Shares Home With <span class="font-normal normal-case text-outline">(home visit only, no office)</span></label>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 5 — Shares Home With</label>
               <select id="ecSlot5Shares" class="w-full text-xs font-semibold bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container">
                 <option value="">Own separate home</option>
                 <option value="1">Applicant 1's home</option>
@@ -4082,6 +4129,16 @@
             <div class="col-span-2">
               <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 5 Home Address <span class="font-normal normal-case text-outline">(only if not sharing)</span></label>
               <textarea id="ecSlot5Address" rows="2" autocomplete="off" class="w-full text-xs bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container font-body" placeholder="Leave blank if sharing another applicant's home"></textarea>
+            </div>
+            <div class="col-span-2 p-2 rounded-lg space-y-1.5" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+              <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input id="ecSlot5NeedsOffice" type="checkbox" onchange="toggleExtraSlotOfficeAddress('ec', 5)" class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"/>
+                <span class="font-mono text-[10px] font-bold" style="color:#166534;">Applicant 5: Conduct Office / Workplace Visit (optional)</span>
+              </label>
+              <div id="ecSlot5OfficeAddressWrap" class="hidden">
+                <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 5 Office / Workplace Address</label>
+                <textarea id="ecSlot5OfficeAddress" rows="2" autocomplete="off" oninput="syncExtraSlotOfficeAddressToIncome('ec', 5)" class="w-full text-xs bg-white border border-outline-variant rounded-lg p-2 focus:ring-primary-container font-body" placeholder="Enter Applicant 5 office / workplace address"></textarea>
+              </div>
             </div>
           </div>
           <div>

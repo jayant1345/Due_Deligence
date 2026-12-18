@@ -253,6 +253,7 @@ async def _compute_and_heal_case_visit_telemetry(db: AsyncSession, cases: List[L
         "document_checklist",
         "report_overrides",
         "income_status",
+        "extra_office_visits",
         "original_target_address",
         "original_office_address",
         "original_co_applicant_address",

@@ -1856,6 +1856,18 @@
           <span class="material-symbols-outlined text-[16px]">home</span>
           <span id="pwaTabHome5Label">Applicant 5 Residence (4)</span>
         </button>
+        <button id="pwaTabWork3" type="button" onclick="switchPwaPhotoFolder('work_3')" class="hidden flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all items-center justify-center gap-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container">
+          <span class="material-symbols-outlined text-[16px]">domain</span>
+          <span id="pwaTabWork3Label">Applicant 3 Office (4)</span>
+        </button>
+        <button id="pwaTabWork4" type="button" onclick="switchPwaPhotoFolder('work_4')" class="hidden flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all items-center justify-center gap-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container">
+          <span class="material-symbols-outlined text-[16px]">domain</span>
+          <span id="pwaTabWork4Label">Applicant 4 Office (4)</span>
+        </button>
+        <button id="pwaTabWork5" type="button" onclick="switchPwaPhotoFolder('work_5')" class="hidden flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all items-center justify-center gap-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container">
+          <span class="material-symbols-outlined text-[16px]">domain</span>
+          <span id="pwaTabWork5Label">Applicant 5 Office (4)</span>
+        </button>
       </div>
 
       <!-- Instruction banner -->
@@ -2536,6 +2548,273 @@
           <div id="extraGallery_home_5" class="flex flex-wrap gap-2"></div>
         </div>
       </div>
+
+      <!-- FOLDER 8: Applicant 3 Office Slots (4 Slots — shown when CA enables Applicant 3 Office Visit) -->
+      <div id="pwaWork3SlotsContainer" class="hidden space-y-3">
+        <div id="slotCardWork31" class="p-3 rounded-lg bg-surface-container-low border border-outline-variant flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all">
+          <div class="flex items-start gap-3 w-full sm:w-auto">
+            <div id="slotWork31Thumb" class="w-14 h-14 rounded-lg bg-surface-container-lowest border border-dashed border-outline-variant flex items-center justify-center text-outline shrink-0 overflow-hidden cursor-pointer" onclick="viewSlotPhotoFullscreen(this)">
+              <span class="material-symbols-outlined text-[22px]">domain</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-xs text-on-surface">Applicant 3 Office Slot 1: Building / Entrance</span>
+                <span id="slotWork31Badge" class="font-mono text-[9px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-300 font-bold">PENDING</span>
+              </div>
+              <p class="font-mono text-[10px] text-outline mt-0.5">Target: Office / Shop / Workplace main building exterior</p>
+            </div>
+          </div>
+          <button onclick="triggerSlotCapture(1, 'CO_OFFICE_FACADE', 'work_3')" class="w-full sm:w-auto shrink-0 px-3 py-2 rounded-lg bg-primary-container hover:bg-primary text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+            <span class="material-symbols-outlined text-[16px]">photo_camera</span>
+            <span id="slotWork31BtnText">Capture Entrance</span>
+          </button>
+        </div>
+        <div id="slotCardWork32" class="p-3 rounded-lg bg-surface-container-low border border-outline-variant flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all">
+          <div class="flex items-start gap-3 w-full sm:w-auto">
+            <div id="slotWork32Thumb" class="w-14 h-14 rounded-lg bg-surface-container-lowest border border-dashed border-outline-variant flex items-center justify-center text-outline shrink-0 overflow-hidden cursor-pointer" onclick="viewSlotPhotoFullscreen(this)">
+              <span class="material-symbols-outlined text-[22px]">signpost</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-xs text-on-surface">Applicant 3 Office Slot 2: Nameboard / Signage</span>
+                <span id="slotWork32Badge" class="font-mono text-[9px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-300 font-bold">PENDING</span>
+              </div>
+              <p class="font-mono text-[10px] text-outline mt-0.5">Target: Company / Shop nameplate or signboard</p>
+            </div>
+          </div>
+          <button onclick="triggerSlotCapture(2, 'CO_OFFICE_NAMEBOARD', 'work_3')" class="w-full sm:w-auto shrink-0 px-3 py-2 rounded-lg bg-primary-container hover:bg-primary text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+            <span class="material-symbols-outlined text-[16px]">photo_camera</span>
+            <span id="slotWork32BtnText">Capture Nameboard</span>
+          </button>
+        </div>
+        <div id="slotCardWork33" class="p-3 rounded-lg bg-surface-container-low border border-outline-variant flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all">
+          <div class="flex items-start gap-3 w-full sm:w-auto">
+            <div id="slotWork33Thumb" class="w-14 h-14 rounded-lg bg-surface-container-lowest border border-dashed border-outline-variant flex items-center justify-center text-outline shrink-0 overflow-hidden cursor-pointer" onclick="viewSlotPhotoFullscreen(this)">
+              <span class="material-symbols-outlined text-[22px]">desk</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-xs text-on-surface">Applicant 3 Office Slot 3: Work Area / Interior</span>
+                <span id="slotWork33Badge" class="font-mono text-[9px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-300 font-bold">PENDING</span>
+              </div>
+              <p class="font-mono text-[10px] text-outline mt-0.5">Target: Interior work area, desk, stock / setup</p>
+            </div>
+          </div>
+          <button onclick="triggerSlotCapture(3, 'CO_OFFICE_INTERIOR', 'work_3')" class="w-full sm:w-auto shrink-0 px-3 py-2 rounded-lg bg-primary-container hover:bg-primary text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+            <span class="material-symbols-outlined text-[16px]">photo_camera</span>
+            <span id="slotWork33BtnText">Capture Work Area</span>
+          </button>
+        </div>
+        <div id="slotCardWork34" class="p-3 rounded-lg bg-surface-container-low border border-outline-variant flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all">
+          <div class="flex items-start gap-3 w-full sm:w-auto">
+            <div id="slotWork34Thumb" class="w-14 h-14 rounded-lg bg-surface-container-lowest border border-dashed border-outline-variant flex items-center justify-center text-outline shrink-0 overflow-hidden cursor-pointer" onclick="viewSlotPhotoFullscreen(this)">
+              <span class="material-symbols-outlined text-[22px]">person_check</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-xs text-on-surface">Applicant 3 Office Slot 4: Staff / Verification Selfie</span>
+                <span id="slotWork34Badge" class="font-mono text-[9px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-300 font-bold">PENDING</span>
+              </div>
+              <p class="font-mono text-[10px] text-outline mt-0.5">Target: Person met or agent verification at office</p>
+            </div>
+          </div>
+          <button onclick="triggerSlotCapture(4, 'CO_OFFICE_SELFIE', 'work_3')" class="w-full sm:w-auto shrink-0 px-3 py-2 rounded-lg bg-primary-container hover:bg-primary text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+            <span class="material-symbols-outlined text-[16px]">photo_camera</span>
+            <span id="slotWork34BtnText">Capture Verification</span>
+          </button>
+        </div>
+        <div class="p-3 rounded-lg bg-surface-container-low border border-dashed border-outline-variant space-y-2">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="min-w-0">
+              <span class="font-bold text-xs text-on-surface">Additional Photos (Optional)</span>
+              <p class="text-[10px] text-on-surface-variant mt-0.5" id="extraCount_work_3">No additional photos yet</p>
+            </div>
+            <button onclick="triggerExtraPhotoCapture('work_3')" class="shrink-0 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+              <span class="material-symbols-outlined text-[16px]">add_a_photo</span>
+              <span>Add More Photos</span>
+            </button>
+          </div>
+          <div id="extraGallery_work_3" class="flex flex-wrap gap-2"></div>
+        </div>
+      </div>
+
+      <!-- FOLDER 9: Applicant 4 Office Slots (4 Slots — shown when CA enables Applicant 4 Office Visit) -->
+      <div id="pwaWork4SlotsContainer" class="hidden space-y-3">
+        <div id="slotCardWork41" class="p-3 rounded-lg bg-surface-container-low border border-outline-variant flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all">
+          <div class="flex items-start gap-3 w-full sm:w-auto">
+            <div id="slotWork41Thumb" class="w-14 h-14 rounded-lg bg-surface-container-lowest border border-dashed border-outline-variant flex items-center justify-center text-outline shrink-0 overflow-hidden cursor-pointer" onclick="viewSlotPhotoFullscreen(this)">
+              <span class="material-symbols-outlined text-[22px]">domain</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-xs text-on-surface">Applicant 4 Office Slot 1: Building / Entrance</span>
+                <span id="slotWork41Badge" class="font-mono text-[9px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-300 font-bold">PENDING</span>
+              </div>
+              <p class="font-mono text-[10px] text-outline mt-0.5">Target: Office / Shop / Workplace main building exterior</p>
+            </div>
+          </div>
+          <button onclick="triggerSlotCapture(1, 'CO_OFFICE_FACADE', 'work_4')" class="w-full sm:w-auto shrink-0 px-3 py-2 rounded-lg bg-primary-container hover:bg-primary text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+            <span class="material-symbols-outlined text-[16px]">photo_camera</span>
+            <span id="slotWork41BtnText">Capture Entrance</span>
+          </button>
+        </div>
+        <div id="slotCardWork42" class="p-3 rounded-lg bg-surface-container-low border border-outline-variant flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all">
+          <div class="flex items-start gap-3 w-full sm:w-auto">
+            <div id="slotWork42Thumb" class="w-14 h-14 rounded-lg bg-surface-container-lowest border border-dashed border-outline-variant flex items-center justify-center text-outline shrink-0 overflow-hidden cursor-pointer" onclick="viewSlotPhotoFullscreen(this)">
+              <span class="material-symbols-outlined text-[22px]">signpost</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-xs text-on-surface">Applicant 4 Office Slot 2: Nameboard / Signage</span>
+                <span id="slotWork42Badge" class="font-mono text-[9px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-300 font-bold">PENDING</span>
+              </div>
+              <p class="font-mono text-[10px] text-outline mt-0.5">Target: Company / Shop nameplate or signboard</p>
+            </div>
+          </div>
+          <button onclick="triggerSlotCapture(2, 'CO_OFFICE_NAMEBOARD', 'work_4')" class="w-full sm:w-auto shrink-0 px-3 py-2 rounded-lg bg-primary-container hover:bg-primary text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+            <span class="material-symbols-outlined text-[16px]">photo_camera</span>
+            <span id="slotWork42BtnText">Capture Nameboard</span>
+          </button>
+        </div>
+        <div id="slotCardWork43" class="p-3 rounded-lg bg-surface-container-low border border-outline-variant flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all">
+          <div class="flex items-start gap-3 w-full sm:w-auto">
+            <div id="slotWork43Thumb" class="w-14 h-14 rounded-lg bg-surface-container-lowest border border-dashed border-outline-variant flex items-center justify-center text-outline shrink-0 overflow-hidden cursor-pointer" onclick="viewSlotPhotoFullscreen(this)">
+              <span class="material-symbols-outlined text-[22px]">desk</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-xs text-on-surface">Applicant 4 Office Slot 3: Work Area / Interior</span>
+                <span id="slotWork43Badge" class="font-mono text-[9px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-300 font-bold">PENDING</span>
+              </div>
+              <p class="font-mono text-[10px] text-outline mt-0.5">Target: Interior work area, desk, stock / setup</p>
+            </div>
+          </div>
+          <button onclick="triggerSlotCapture(3, 'CO_OFFICE_INTERIOR', 'work_4')" class="w-full sm:w-auto shrink-0 px-3 py-2 rounded-lg bg-primary-container hover:bg-primary text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+            <span class="material-symbols-outlined text-[16px]">photo_camera</span>
+            <span id="slotWork43BtnText">Capture Work Area</span>
+          </button>
+        </div>
+        <div id="slotCardWork44" class="p-3 rounded-lg bg-surface-container-low border border-outline-variant flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all">
+          <div class="flex items-start gap-3 w-full sm:w-auto">
+            <div id="slotWork44Thumb" class="w-14 h-14 rounded-lg bg-surface-container-lowest border border-dashed border-outline-variant flex items-center justify-center text-outline shrink-0 overflow-hidden cursor-pointer" onclick="viewSlotPhotoFullscreen(this)">
+              <span class="material-symbols-outlined text-[22px]">person_check</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-xs text-on-surface">Applicant 4 Office Slot 4: Staff / Verification Selfie</span>
+                <span id="slotWork44Badge" class="font-mono text-[9px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-300 font-bold">PENDING</span>
+              </div>
+              <p class="font-mono text-[10px] text-outline mt-0.5">Target: Person met or agent verification at office</p>
+            </div>
+          </div>
+          <button onclick="triggerSlotCapture(4, 'CO_OFFICE_SELFIE', 'work_4')" class="w-full sm:w-auto shrink-0 px-3 py-2 rounded-lg bg-primary-container hover:bg-primary text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+            <span class="material-symbols-outlined text-[16px]">photo_camera</span>
+            <span id="slotWork44BtnText">Capture Verification</span>
+          </button>
+        </div>
+        <div class="p-3 rounded-lg bg-surface-container-low border border-dashed border-outline-variant space-y-2">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="min-w-0">
+              <span class="font-bold text-xs text-on-surface">Additional Photos (Optional)</span>
+              <p class="text-[10px] text-on-surface-variant mt-0.5" id="extraCount_work_4">No additional photos yet</p>
+            </div>
+            <button onclick="triggerExtraPhotoCapture('work_4')" class="shrink-0 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+              <span class="material-symbols-outlined text-[16px]">add_a_photo</span>
+              <span>Add More Photos</span>
+            </button>
+          </div>
+          <div id="extraGallery_work_4" class="flex flex-wrap gap-2"></div>
+        </div>
+      </div>
+
+      <!-- FOLDER 10: Applicant 5 Office Slots (4 Slots — shown when CA enables Applicant 5 Office Visit) -->
+      <div id="pwaWork5SlotsContainer" class="hidden space-y-3">
+        <div id="slotCardWork51" class="p-3 rounded-lg bg-surface-container-low border border-outline-variant flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all">
+          <div class="flex items-start gap-3 w-full sm:w-auto">
+            <div id="slotWork51Thumb" class="w-14 h-14 rounded-lg bg-surface-container-lowest border border-dashed border-outline-variant flex items-center justify-center text-outline shrink-0 overflow-hidden cursor-pointer" onclick="viewSlotPhotoFullscreen(this)">
+              <span class="material-symbols-outlined text-[22px]">domain</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-xs text-on-surface">Applicant 5 Office Slot 1: Building / Entrance</span>
+                <span id="slotWork51Badge" class="font-mono text-[9px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-300 font-bold">PENDING</span>
+              </div>
+              <p class="font-mono text-[10px] text-outline mt-0.5">Target: Office / Shop / Workplace main building exterior</p>
+            </div>
+          </div>
+          <button onclick="triggerSlotCapture(1, 'CO_OFFICE_FACADE', 'work_5')" class="w-full sm:w-auto shrink-0 px-3 py-2 rounded-lg bg-primary-container hover:bg-primary text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+            <span class="material-symbols-outlined text-[16px]">photo_camera</span>
+            <span id="slotWork51BtnText">Capture Entrance</span>
+          </button>
+        </div>
+        <div id="slotCardWork52" class="p-3 rounded-lg bg-surface-container-low border border-outline-variant flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all">
+          <div class="flex items-start gap-3 w-full sm:w-auto">
+            <div id="slotWork52Thumb" class="w-14 h-14 rounded-lg bg-surface-container-lowest border border-dashed border-outline-variant flex items-center justify-center text-outline shrink-0 overflow-hidden cursor-pointer" onclick="viewSlotPhotoFullscreen(this)">
+              <span class="material-symbols-outlined text-[22px]">signpost</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-xs text-on-surface">Applicant 5 Office Slot 2: Nameboard / Signage</span>
+                <span id="slotWork52Badge" class="font-mono text-[9px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-300 font-bold">PENDING</span>
+              </div>
+              <p class="font-mono text-[10px] text-outline mt-0.5">Target: Company / Shop nameplate or signboard</p>
+            </div>
+          </div>
+          <button onclick="triggerSlotCapture(2, 'CO_OFFICE_NAMEBOARD', 'work_5')" class="w-full sm:w-auto shrink-0 px-3 py-2 rounded-lg bg-primary-container hover:bg-primary text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+            <span class="material-symbols-outlined text-[16px]">photo_camera</span>
+            <span id="slotWork52BtnText">Capture Nameboard</span>
+          </button>
+        </div>
+        <div id="slotCardWork53" class="p-3 rounded-lg bg-surface-container-low border border-outline-variant flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all">
+          <div class="flex items-start gap-3 w-full sm:w-auto">
+            <div id="slotWork53Thumb" class="w-14 h-14 rounded-lg bg-surface-container-lowest border border-dashed border-outline-variant flex items-center justify-center text-outline shrink-0 overflow-hidden cursor-pointer" onclick="viewSlotPhotoFullscreen(this)">
+              <span class="material-symbols-outlined text-[22px]">desk</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-xs text-on-surface">Applicant 5 Office Slot 3: Work Area / Interior</span>
+                <span id="slotWork53Badge" class="font-mono text-[9px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-300 font-bold">PENDING</span>
+              </div>
+              <p class="font-mono text-[10px] text-outline mt-0.5">Target: Interior work area, desk, stock / setup</p>
+            </div>
+          </div>
+          <button onclick="triggerSlotCapture(3, 'CO_OFFICE_INTERIOR', 'work_5')" class="w-full sm:w-auto shrink-0 px-3 py-2 rounded-lg bg-primary-container hover:bg-primary text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+            <span class="material-symbols-outlined text-[16px]">photo_camera</span>
+            <span id="slotWork53BtnText">Capture Work Area</span>
+          </button>
+        </div>
+        <div id="slotCardWork54" class="p-3 rounded-lg bg-surface-container-low border border-outline-variant flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-all">
+          <div class="flex items-start gap-3 w-full sm:w-auto">
+            <div id="slotWork54Thumb" class="w-14 h-14 rounded-lg bg-surface-container-lowest border border-dashed border-outline-variant flex items-center justify-center text-outline shrink-0 overflow-hidden cursor-pointer" onclick="viewSlotPhotoFullscreen(this)">
+              <span class="material-symbols-outlined text-[22px]">person_check</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-bold text-xs text-on-surface">Applicant 5 Office Slot 4: Staff / Verification Selfie</span>
+                <span id="slotWork54Badge" class="font-mono text-[9px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-300 font-bold">PENDING</span>
+              </div>
+              <p class="font-mono text-[10px] text-outline mt-0.5">Target: Person met or agent verification at office</p>
+            </div>
+          </div>
+          <button onclick="triggerSlotCapture(4, 'CO_OFFICE_SELFIE', 'work_5')" class="w-full sm:w-auto shrink-0 px-3 py-2 rounded-lg bg-primary-container hover:bg-primary text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+            <span class="material-symbols-outlined text-[16px]">photo_camera</span>
+            <span id="slotWork54BtnText">Capture Verification</span>
+          </button>
+        </div>
+        <div class="p-3 rounded-lg bg-surface-container-low border border-dashed border-outline-variant space-y-2">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="min-w-0">
+              <span class="font-bold text-xs text-on-surface">Additional Photos (Optional)</span>
+              <p class="text-[10px] text-on-surface-variant mt-0.5" id="extraCount_work_5">No additional photos yet</p>
+            </div>
+            <button onclick="triggerExtraPhotoCapture('work_5')" class="shrink-0 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-headline text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all">
+              <span class="material-symbols-outlined text-[16px]">add_a_photo</span>
+              <span>Add More Photos</span>
+            </button>
+          </div>
+          <div id="extraGallery_work_5" class="flex flex-wrap gap-2"></div>
+        </div>
+      </div>
     </section>
 
 
@@ -2604,7 +2883,7 @@
 
   <!-- Interactive JavaScript Engine -->
   <script src="/static/agent-pwa.js?v=20"></script>
-  <script src="/static/pwa-quick-chips.js?v=10"></script>
+  <script src="/static/pwa-quick-chips.js?v=11"></script>
 
   <!-- FIELD AGENT AUTHENTICATION MODAL -->
   <div id="agentLoginModal" class="hidden fixed inset-0 z-50 bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-4">

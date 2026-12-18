@@ -171,6 +171,7 @@ async def submit_field_visit_form(
         "document_checklist",
         "report_overrides",
         "income_status",
+        "extra_office_visits",
         "original_target_address",
         "original_office_address",
         "original_co_applicant_address",
@@ -548,32 +549,48 @@ async def zero_lag_upload_document(
             base_name = os.path.basename(storage_url)
             watermarked_path = os.path.join(dir_name, f"wm_{base_name}")
 
-            # Extract Office Address from field form data if workplace photo. A co-applicant's
-            # office is frequently a different premises, so it has its own office_details_co
-            # block rather than sharing the primary applicant's office_details.
-            is_co_work = (norm_folder == "co_work") or "CO_OFFICE" in doc_type_str
+            # Extract Office Address from field form data if workplace photo.
+            # Handle Applicant 3/4/5 optional office visits (folders "work_3", "work_4", "work_5")
+            # BEFORE co_work/work checks because their doc_type reuses CO_OFFICE_*!
+            work_slot_match = norm_folder in ("work_3", "work_4", "work_5")
+            is_co_work = (not work_slot_match) and ((norm_folder == "co_work") or "CO_OFFICE" in doc_type_str)
             office_address = None
+            ffd_wm = {}
             if loan_case.field_form_data:
                 try:
                     import json
-                    ffd = json.loads(loan_case.field_form_data)
-                    office_key = "office_details_co" if is_co_work else "office_details"
-                    office_address = ffd.get(office_key, {}).get("address")
+                    ffd_wm = json.loads(loan_case.field_form_data)
+                    if not isinstance(ffd_wm, dict):
+                        ffd_wm = {}
                 except Exception:
-                    pass
+                    ffd_wm = {}
 
-            is_work = is_co_work or (norm_folder == "work") or any(w in doc_type_str for w in ["OFFICE", "WORK", "FACADE", "NAMEBOARD", "DESK"])
-            # A co-applicant who lives at a different address from the primary applicant gets
-            # their own residence folder/visit, exactly as co_work already does for a different
-            # workplace - without this, their residence photos were watermarked with the
-            # applicant's own address even when the two live apart.
+            if work_slot_match:
+                slot_num = norm_folder.split("_")[1]
+                extra_off_cfg = (ffd_wm.get("extra_office_visits") or {}).get(slot_num) if isinstance(ffd_wm.get("extra_office_visits"), dict) else None
+                inc_slot_cfg = ((ffd_wm.get("income_status") or {}).get("applicants") or {}).get(slot_num) if isinstance(ffd_wm.get("income_status"), dict) else None
+                ec_row = next(
+                    (x for x in (ffd_wm.get("extra_co_applicants") or []) if isinstance(x, dict) and str(x.get("slot")) == slot_num),
+                    None,
+                )
+                office_address = (
+                    (extra_off_cfg.get("address") if isinstance(extra_off_cfg, dict) else None)
+                    or ((ec_row.get("office_details") or {}).get("address") if isinstance(ec_row, dict) else None)
+                    or (inc_slot_cfg.get("office_address") if isinstance(inc_slot_cfg, dict) else None)
+                )
+            else:
+                office_key = "office_details_co" if is_co_work else "office_details"
+                office_address = (ffd_wm.get(office_key) or {}).get("address") if isinstance(ffd_wm.get(office_key), dict) else None
+
+            is_work = is_co_work or (norm_folder == "work") or ((not work_slot_match) and any(w in doc_type_str for w in ["OFFICE", "WORK", "FACADE", "NAMEBOARD", "DESK"]))
             is_co_residence = (norm_folder == "co_residence")
-            # Applicants 3-5 (home-visit-only slots, folders "home_3"/"home_4"/"home_5") - use
-            # that applicant's own separate address when the CA office captured one (they are
-            # not sharing another applicant's home visit); otherwise falls back to the main
-            # property address, same as the primary applicant's own residence folder.
             home_slot_match = norm_folder in ("home_3", "home_4", "home_5")
-            if is_work:
+            if work_slot_match:
+                slot_num = norm_folder.split("_")[1]
+                visit_type = f"APPLICANT {slot_num} WORKPLACE / OFFICE"
+                active_address = office_address or getattr(loan_case, f"applicant_{slot_num}_address", None) or loan_case.office_address or loan_case.target_address or "Office Address Verified at Site"
+                applicant_label = getattr(loan_case, f"applicant_{slot_num}_name", None) or loan_case.applicant_name
+            elif is_work:
                 visit_type = "CO-APPLICANT WORKPLACE / OFFICE" if is_co_work else "WORKPLACE / OFFICE"
                 fallback_case_off = (
                     (loan_case.co_applicant_office_address or loan_case.office_address)

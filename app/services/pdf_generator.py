@@ -1513,6 +1513,53 @@ def generate_certified_cpv_report(
         ]))
         story.append(t_p5_co)
 
+    # Optional Office Verification Annexure 'B' for Applicants 3, 4, 5 when CA enabled Office Visit / address
+    _extra_off_visits_pdf = (field_form.get("extra_office_visits") if isinstance(field_form, dict) and isinstance(field_form.get("extra_office_visits"), dict) else {})
+    _inc_apps_pdf = ((field_form.get("income_status") or {}).get("applicants") if isinstance(field_form, dict) and isinstance(field_form.get("income_status"), dict) else {})
+    for _slot_i in (3, 4, 5):
+        _s_nm = case_data.get(f"applicant_{_slot_i}_name") or (field_form.get(f"applicant_{_slot_i}_name") if isinstance(field_form, dict) else None)
+        _ec_row = next((x for x in extra_cos_pdf if isinstance(x, dict) and str(x.get("slot")) == str(_slot_i)), None) or {}
+        if not _s_nm:
+            _s_nm = _ec_row.get("name")
+        if not _s_nm or not str(_s_nm).strip():
+            continue
+        _ec_off = _ec_row.get("office_details") if isinstance(_ec_row.get("office_details"), dict) else {}
+        _eov = _extra_off_visits_pdf.get(str(_slot_i)) if isinstance(_extra_off_visits_pdf.get(str(_slot_i)), dict) else {}
+        _inc_s = _inc_apps_pdf.get(str(_slot_i)) if isinstance(_inc_apps_pdf.get(str(_slot_i)), dict) else {}
+        _ec_addr = _ec_off.get("address") or _eov.get("address") or (_inc_s.get("office_address") if _inc_s.get("work_mode") == "OFFICE" else None) or ""
+        _ec_firm = _ec_off.get("firm_name") or ""
+        _ec_needs_off = bool(_eov.get("enabled") or _ec_row.get("needs_office_visit") or _ec_firm or _ec_addr)
+        if not _ec_needs_off:
+            continue
+        story.append(PageBreak())
+        add_firm_header(f"5.{_slot_i}")
+        story.append(Paragraph(f"__________Annexure ‘B’ (Applicant {_slot_i} — {str(_s_nm).strip()})__________<br/>Office Verification (Business/ Employer)", anx_title_style))
+        story.append(Spacer(1, 4))
+        _ec_refs_list = [
+            str(r).strip()
+            for r in [_ec_off.get("reference_1") or _ec_off.get("reference"), _ec_off.get("reference_2")]
+            if r and str(r).strip()
+        ]
+        _ec_refs_val = "<br/>".join(f"{idx_r + 1}. {rv}" for idx_r, rv in enumerate(_ec_refs_list)) or NOT_CAPTURED
+        _ec_grid = [
+            [Paragraph("<b>Firm Name</b>", table_cell_bold), Paragraph(_ec_firm or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>Premises Address</b>", table_cell_bold), Paragraph(_ec_addr or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>Established since</b>", table_cell_bold), Paragraph(_ec_off.get("established_since") or _ec_off.get("period_of_stay") or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>Line of Business / Position at Work</b>", table_cell_bold), Paragraph(_ec_off.get("position") or _ec_off.get("designation") or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>Reference</b>", table_cell_bold), Paragraph(_ec_refs_val, table_cell_style)],
+            [Paragraph("<b>Overall Assessment</b>", table_cell_bold), Paragraph("<font color='#059669'><b>POSITIVE</b></font>", table_cell_style)],
+            [Paragraph("<b>Who meet?</b>", table_cell_bold), Paragraph(_ec_off.get("who_meet") or NOT_CAPTURED, table_cell_style)],
+        ]
+        _t_ec_off = Table(_ec_grid, colWidths=[2.5 * inch, 5.0 * inch])
+        _t_ec_off.setStyle(TableStyle([
+            ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+            ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+            ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F8FAFC")),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+        ]))
+        story.append(_t_ec_off)
+
     # ================= PAGE 6 =================
     story.append(PageBreak())
     add_firm_header(6)
@@ -1830,27 +1877,31 @@ def generate_certified_cpv_report(
     # "CO_OFFICE_FACADE" etc., which is exactly what let the co-applicant's office photos get
     # pulled into the applicant's own Annexure E gallery (and vice versa) whenever the
     # co-applicant's docs happened to sort earlier/match a slot first.
+    def _is_extra_work_doc(doc, slot_num=None):
+        f = str(doc.get("folder") or (doc.get("ocr_data") or {}).get("folder") or "").lower()
+        if slot_num is not None:
+            return f == f"work_{slot_num}"
+        return f in ("work_3", "work_4", "work_5")
+
     def _is_co_work_doc(doc):
+        if _is_extra_work_doc(doc):
+            return False
         if doc.get("folder") == "co_work" or (doc.get("ocr_data") or {}).get("folder") == "co_work":
             return True
         return str(doc.get("doc_type") or "").upper().startswith("CO_OFFICE")
 
     def _is_work_doc(doc):
-        if _is_co_work_doc(doc):
+        if _is_extra_work_doc(doc) or _is_co_work_doc(doc):
             return False
         if doc.get("folder") == "work" or (doc.get("ocr_data") or {}).get("folder") == "work":
             return True
         dt = str(doc.get("doc_type") or "").upper()
         return any(w in dt for w in ["OFFICE", "WORK", "FACADE", "NAMEBOARD", "DESK"])
 
-    # Co-applicant residence photos (folder "co_residence") reuse the applicant's own generic
-    # residence doc types (PROPERTY_EXTERIOR/ELECTRICITY_METER/NEIGHBOR_VERIFICATION) - the
-    # folder tag is the only signal, so without this exclusion they would land in the
-    # applicant's own Annexure A gallery, the same class of bug co_work was fixed for above.
     def _is_co_residence_doc(doc):
         return doc.get("folder") == "co_residence" or (doc.get("ocr_data") or {}).get("folder") == "co_residence"
 
-    residence_sorted_docs = [d for d in sorted_docs if not _is_work_doc(d) and not _is_co_work_doc(d) and not _is_co_residence_doc(d)]
+    residence_sorted_docs = [d for d in sorted_docs if not _is_work_doc(d) and not _is_co_work_doc(d) and not _is_extra_work_doc(d) and not _is_co_residence_doc(d)]
     co_residence_sorted_docs = [d for d in sorted_docs if _is_co_residence_doc(d)]
 
     # A doc explicitly tagged slot_number > 4 is a genuine "Additional Photo" from the PWA's
@@ -2149,6 +2200,69 @@ def generate_certified_cpv_report(
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
             ]))
             story.append(t_co_off_photos)
+
+    # ================= APPLICANTS 3/4/5 OPTIONAL OFFICE PREMISES VISIT PHOTOGRAPHS =================
+    for _es_slot in (3, 4, 5):
+        _es_off_docs = [d for d in sorted_docs if _is_extra_work_doc(d, _es_slot)]
+        if not _es_off_docs:
+            continue
+        _es_slot_map = {1: None, 2: None, 3: None, 4: None}
+        _es_type_to_slot = {
+            "CO_OFFICE_FACADE": 1, "OFFICE_FACADE": 1,
+            "CO_OFFICE_NAMEBOARD": 2, "OFFICE_NAMEBOARD": 2,
+            "CO_OFFICE_INTERIOR": 3, "OFFICE_INTERIOR": 3,
+            "CO_OFFICE_SELFIE": 4, "OFFICE_SELFIE": 4,
+        }
+        for d in _es_off_docs:
+            if _is_explicit_extra(d):
+                continue
+            s_num = d.get("slot_number") or (d.get("ocr_data") or {}).get("slot_number")
+            if s_num:
+                try:
+                    s_int = int(s_num)
+                    if 1 <= s_int <= 4 and _es_slot_map[s_int] is None:
+                        cand = _resolve_img(d.get("watermarked_url") or d.get("storage_url"))
+                        if cand and os.path.exists(cand):
+                            _es_slot_map[s_int] = cand
+                except (ValueError, TypeError):
+                    pass
+        for d in _es_off_docs:
+            if _is_explicit_extra(d):
+                continue
+            t_slot = _es_type_to_slot.get(d.get("doc_type"))
+            if t_slot and _es_slot_map[t_slot] is None:
+                cand = _resolve_img(d.get("watermarked_url") or d.get("storage_url"))
+                if cand and os.path.exists(cand):
+                    _es_slot_map[t_slot] = cand
+        _es_slot_map = _apply_report_selection(_es_off_docs, _es_slot_map)
+        _es_photos = [_es_slot_map[s] for s in [1, 2, 3, 4] if _es_slot_map[s] and is_valid_image(_es_slot_map[s])]
+        if _es_photos:
+            _es_nm = case_data.get(f"applicant_{_es_slot}_name") or f"Applicant {_es_slot}"
+            story.append(PageBreak())
+            add_firm_header(f"9.{_es_slot}")
+            story.append(Paragraph(f"Annexure ‘E’ — Applicant {_es_slot} ({str(_es_nm).strip()}) Business / Employer Premises visit photographs:", anx_title_style))
+            story.append(Spacer(1, 4))
+
+            def _make_es_off_cell(idx, _imgs=_es_photos):
+                if idx < len(_imgs) and is_valid_image(_imgs[idx]):
+                    try:
+                        return [Image(_imgs[idx], width=3.3 * inch, height=2.45 * inch)]
+                    except Exception:
+                        pass
+                return [Paragraph("", table_cell_style)]
+
+            _es_grid = [
+                [_make_es_off_cell(0), _make_es_off_cell(1)],
+                [_make_es_off_cell(2), _make_es_off_cell(3)],
+            ]
+            _t_es_photos = Table(_es_grid, colWidths=[3.75 * inch, 3.75 * inch])
+            _t_es_photos.setStyle(TableStyle([
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 2),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]))
+            story.append(_t_es_photos)
 
     # ================= CO-APPLICANT RESIDENCE PREMISES VISIT PHOTOGRAPHS =================
     # Only printed when the CA office flagged the co-applicant as living at a separate address -

@@ -1079,10 +1079,29 @@
         : "";
 
     let extraCoApplicantsLines = "";
+    let ffForHandover = {};
+    try {
+      ffForHandover = typeof c.field_form_data === "string" ? JSON.parse(c.field_form_data || "{}") : (c.field_form_data || {});
+    } catch (_) {
+      ffForHandover = {};
+    }
+    const extraOffMap = (ffForHandover && typeof ffForHandover.extra_office_visits === "object" && ffForHandover.extra_office_visits) || {};
+    const extraCosArr = Array.isArray(ffForHandover && ffForHandover.extra_co_applicants) ? ffForHandover.extra_co_applicants : [];
+    const incAppMap = (ffForHandover && ffForHandover.income_status && ffForHandover.income_status.applicants) || {};
     [3, 4, 5].forEach((slotNum) => {
       const sName = String(c[`applicant_${slotNum}_name`] || "").trim();
       const sPhone = String(c[`applicant_${slotNum}_phone`] || "").trim();
       const sAddr = String(c[`applicant_${slotNum}_address`] || "").trim();
+      const ecMatch = extraCosArr.find((x) => x && Number(x.slot) === slotNum) || {};
+      const slotOffCfg = extraOffMap[String(slotNum)] || {};
+      const incSlot = incAppMap[String(slotNum)] || {};
+      const sOffAddr = String(
+        slotOffCfg.address ||
+        (ecMatch.office_details && ecMatch.office_details.address) ||
+        (incSlot.has_income && incSlot.work_mode === "OFFICE" ? incSlot.office_address : "") ||
+        ""
+      ).trim();
+      const sNeedsOff = Boolean(slotOffCfg.enabled || ecMatch.needs_office_visit || sOffAddr);
       if (sName) {
         extraCoApplicantsLines += `👥 *Co-Applicant ${slotNum - 1}:* ${sName}\n`;
         if (sPhone) {
@@ -1090,6 +1109,11 @@
         }
         if (sAddr) {
           extraCoApplicantsLines += `🏠 *Co-Applicant ${slotNum - 1} Residence Address:* ${sAddr}\n`;
+        }
+        if (sOffAddr) {
+          extraCoApplicantsLines += `🏢 *Co-Applicant ${slotNum - 1} Office / Workplace Address:* ${sOffAddr}\n`;
+        } else if (sNeedsOff) {
+          extraCoApplicantsLines += `🏢 *Co-Applicant ${slotNum - 1} Office Visit:* Required (check PWA)\n`;
         }
       }
     });
@@ -4802,17 +4826,71 @@
     }
   }
 
+  function toggleExtraSlotOfficeAddress(formPrefix, slot) {
+    const chk = document.getElementById(`${formPrefix}Slot${slot}NeedsOffice`);
+    const wrap = document.getElementById(`${formPrefix}Slot${slot}OfficeAddressWrap`);
+    const ta = document.getElementById(`${formPrefix}Slot${slot}OfficeAddress`);
+    const enabled = Boolean(chk && chk.checked);
+    if (wrap) wrap.classList.toggle("hidden", !enabled);
+    const incPrefix = formPrefix === "tabNc" ? "tabNcInc" : "ecInc";
+    const incChk = document.getElementById(`${incPrefix}_has_${slot}`);
+    const incAddr = document.getElementById(`${incPrefix}_addr_${slot}`);
+    if (enabled) {
+      if (incChk && !incChk.checked) incChk.checked = true;
+      document.querySelectorAll(`input[name="${incPrefix}_mode_${slot}"]`).forEach((r) => {
+        r.checked = r.value === "OFFICE";
+      });
+      if (incAddr && ta && ta.value.trim() && !incAddr.value.trim()) {
+        incAddr.value = ta.value.trim();
+      }
+      _syncIncomeRowUi(incPrefix, slot);
+    }
+  }
+
+  function syncExtraSlotOfficeAddressToIncome(formPrefix, slot) {
+    const ta = document.getElementById(`${formPrefix}Slot${slot}OfficeAddress`);
+    const incPrefix = formPrefix === "tabNc" ? "tabNcInc" : "ecInc";
+    const incAddr = document.getElementById(`${incPrefix}_addr_${slot}`);
+    if (ta && incAddr) {
+      incAddr.value = ta.value;
+    }
+  }
+
+  window.toggleExtraSlotOfficeAddress = toggleExtraSlotOfficeAddress;
+  window.syncExtraSlotOfficeAddressToIncome = syncExtraSlotOfficeAddressToIncome;
+
   function _readIncomeFromDom(prefix) {
     const n = _incActiveCount[prefix] || 1;
+    const formPrefix = prefix === "tabNcInc" ? "tabNc" : "ec";
     const applicants = {};
+    const extraOfficeVisits = {};
     let anyEarning = false;
     for (let i = 1; i <= n; i++) {
       const chk = document.getElementById(`${prefix}_has_${i}`);
-      const hasInc = Boolean(chk && chk.checked);
+      let hasInc = Boolean(chk && chk.checked);
       const modeEl = document.querySelector(`input[name="${prefix}_mode_${i}"]:checked`);
-      const workMode = hasInc ? (modeEl ? modeEl.value : "OFFICE") : "NONE";
+      let workMode = hasInc ? (modeEl ? modeEl.value : "OFFICE") : "NONE";
       const addrEl = document.getElementById(`${prefix}_addr_${i}`);
-      const officeAddress = hasInc && workMode === "OFFICE" && addrEl ? addrEl.value.trim() : "";
+      let officeAddress = hasInc && workMode === "OFFICE" && addrEl ? addrEl.value.trim() : "";
+
+      if (i >= 3) {
+        const slotChk = document.getElementById(`${formPrefix}Slot${i}NeedsOffice`);
+        const slotTa = document.getElementById(`${formPrefix}Slot${i}OfficeAddress`);
+        const slotChecked = Boolean(slotChk && slotChk.checked);
+        const slotOffAddr = slotTa ? slotTa.value.trim() : "";
+        const enabled = Boolean(slotChecked || slotOffAddr || (hasInc && workMode === "OFFICE"));
+        const effectiveOffAddr = slotOffAddr || officeAddress;
+        if (enabled) {
+          hasInc = true;
+          workMode = "OFFICE";
+          officeAddress = effectiveOffAddr;
+        }
+        extraOfficeVisits[String(i)] = {
+          enabled,
+          address: effectiveOffAddr,
+        };
+      }
+
       if (hasInc) anyEarning = true;
       applicants[String(i)] = {
         has_income: hasInc,
@@ -4820,11 +4898,12 @@
         office_address: officeAddress,
       };
     }
-    return { applicant_count: n, applicants, anyEarning };
+    return { applicant_count: n, applicants, extraOfficeVisits, anyEarning };
   }
 
   function _writeIncomeToDom(prefix, c, count) {
     const n = Math.max(1, Math.min(5, Number(count) || _inferApplicantCountFromCase(c) || 1));
+    const formPrefix = prefix === "tabNcInc" ? "tabNc" : "ec";
     let ff = {};
     if (c && c.field_form_data) {
       try {
@@ -4836,6 +4915,8 @@
     const inc = ff && typeof ff.income_status === "object" && ff.income_status && ff.income_status.applicants
       ? ff.income_status.applicants
       : null;
+    const extraOffMap = (ff && typeof ff.extra_office_visits === "object" && ff.extra_office_visits) || {};
+    const extraCos = Array.isArray(ff && ff.extra_co_applicants) ? ff.extra_co_applicants : [];
 
     for (let i = 1; i <= 5; i++) {
       const saved = inc && inc[String(i)] ? inc[String(i)] : null;
@@ -4848,11 +4929,35 @@
       });
       if (addrEl) addrEl.value = (saved && saved.office_address) || "";
       _syncIncomeRowUi(prefix, i);
+
+      if (i >= 3) {
+        const slotChk = document.getElementById(`${formPrefix}Slot${i}NeedsOffice`);
+        const slotWrap = document.getElementById(`${formPrefix}Slot${i}OfficeAddressWrap`);
+        const slotTa = document.getElementById(`${formPrefix}Slot${i}OfficeAddress`);
+        const ecRow = extraCos.find((x) => x && Number(x.slot) === i) || {};
+        const offCfg = extraOffMap[String(i)] || {};
+        const savedOffAddr = String(
+          offCfg.address ||
+          (ecRow.office_details && ecRow.office_details.address) ||
+          (saved && saved.work_mode === "OFFICE" ? saved.office_address : "") ||
+          ""
+        ).trim();
+        const isEnabled = Boolean(
+          offCfg.enabled ||
+          ecRow.needs_office_visit ||
+          savedOffAddr ||
+          (saved && saved.has_income && saved.work_mode === "OFFICE")
+        );
+        if (slotChk) slotChk.checked = isEnabled;
+        if (slotWrap) slotWrap.classList.toggle("hidden", !isEnabled);
+        if (slotTa) slotTa.value = savedOffAddr;
+      }
     }
     _setIncomeApplicantCount(prefix, n, c);
   }
 
   function _resetIncomeDom(prefix) {
+    const formPrefix = prefix === "tabNcInc" ? "tabNc" : "ec";
     for (let i = 1; i <= 5; i++) {
       const chk = document.getElementById(`${prefix}_has_${i}`);
       if (chk) chk.checked = false;
@@ -4862,6 +4967,14 @@
       const addrEl = document.getElementById(`${prefix}_addr_${i}`);
       if (addrEl) addrEl.value = "";
       _syncIncomeRowUi(prefix, i);
+      if (i >= 3) {
+        const slotChk = document.getElementById(`${formPrefix}Slot${i}NeedsOffice`);
+        const slotWrap = document.getElementById(`${formPrefix}Slot${i}OfficeAddressWrap`);
+        const slotTa = document.getElementById(`${formPrefix}Slot${i}OfficeAddress`);
+        if (slotChk) slotChk.checked = false;
+        if (slotWrap) slotWrap.classList.add("hidden");
+        if (slotTa) slotTa.value = "";
+      }
     }
     _setIncomeApplicantCount(prefix, 1);
   }
@@ -4907,15 +5020,21 @@
       } catch (_) {}
 
       const mergedExtras = [];
+      const extraOffVisitsPatch = {};
       for (let s = 3; s <= snap.applicant_count; s++) {
         const as = snap.applicants[String(s)] || { has_income: false, work_mode: "NONE", office_address: "" };
+        const eo = (snap.extraOfficeVisits && snap.extraOfficeVisits[String(s)]) || { enabled: false, address: "" };
+        const needsOff = Boolean(eo.enabled || (as.has_income && as.work_mode === "OFFICE"));
+        const effOffAddr = String(eo.address || as.office_address || "").trim();
+        extraOffVisitsPatch[String(s)] = { enabled: needsOff, address: effOffAddr };
+
         const prev = existingExtras.find((x) => x && Number(x.slot) === s) || {};
         const prevOff = prev.office_details && typeof prev.office_details === "object" ? prev.office_details : {};
         const nextOff = Object.assign({}, prevOff, {
           work_from_home: !as.has_income ? "NA" : as.work_mode === "WFH" ? "Yes" : "No",
         });
-        if (as.has_income && as.work_mode === "OFFICE" && as.office_address) {
-          nextOff.address = as.office_address;
+        if (needsOff && effOffAddr) {
+          nextOff.address = effOffAddr;
         }
         const phoneId = prefix === "tabNcInc" ? `tabNcSlot${s}Phone` : `ecSlot${s}Phone`;
         const phoneEl = document.getElementById(phoneId);
@@ -4926,14 +5045,16 @@
             slot: s,
             name: slotName,
             contact_number: slotPhone,
-            has_income: Boolean(as.has_income),
-            earning: as.has_income ? "Yes" : "No",
+            has_income: Boolean(as.has_income || needsOff),
+            earning: (as.has_income || needsOff) ? "Yes" : "No",
+            needs_office_visit: needsOff,
             office_details: nextOff,
           })
         );
       }
       if (mergedExtras.length > 0) {
         patch.extra_co_applicants = mergedExtras;
+        patch.extra_office_visits = extraOffVisitsPatch;
       }
     }
 

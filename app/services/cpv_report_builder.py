@@ -747,7 +747,15 @@ def build_cpv_report(data: Dict[str, Any], output_path: str) -> Dict[str, Any]:
     photos = data.get("photos") or {}
     co_office_valid = [p for p in (photos.get("co_office") or []) if p and os.path.exists(p)]
     co_res_valid = [p for p in (photos.get("co_residence") or []) if p and os.path.exists(p)]
-    expected_pages = (13 if co else 11) + (1 if co_office_valid else 0) + (1 if co_res_valid else 0)
+    extra_office_photo_map = photos.get("extra_office") if isinstance(photos.get("extra_office"), dict) else {}
+    extra_office_valid_sections = []
+    for _es in (3, 4, 5):
+        _es_imgs = [p for p in (extra_office_photo_map.get(_es) or extra_office_photo_map.get(str(_es)) or []) if p and os.path.exists(p)]
+        if _es_imgs:
+            _ec_match = next((x for x in extra_cos if isinstance(x, dict) and x.get("slot") == _es), None)
+            _ec_lbl = (_ec_match.get("display_name") or _ec_match.get("name")) if _ec_match else f"Applicant {_es}"
+            extra_office_valid_sections.append((f"Applicant {_es} ({_ec_lbl}) Business / Employer Premises visit", _es_imgs))
+    expected_pages = (13 if co else 11) + (1 if co_office_valid else 0) + (1 if co_res_valid else 0) + len(extra_office_valid_sections)
     _set_numpages_field(_ucells(T[1], 6)[-1], str(expected_pages))
     _set_cell(_ucells(T[2], 1)[-1], data.get("overall_status"))
 
@@ -791,6 +799,21 @@ def build_cpv_report(data: Dict[str, Any], output_path: str) -> Dict[str, Any]:
         else:
             _fill_office(T[8], applicant, builder_tie_up=data.get("builder_tie_up"))
             _fill_office(T[9], co)
+        # Clone Office Verification table for any Applicant 3/4/5 with office visit enabled/filled
+        if extra_cos:
+            import copy as _copy_off
+            from docx.table import Table as _DocxTableOff
+            off_anchor_tbl = T[9]._tbl if (T[9] not in tables_to_remove) else T[8]._tbl
+            for ec in extra_cos:
+                if not isinstance(ec, dict):
+                    continue
+                ec_off = ec.get("office") or {}
+                if ec.get("needs_office_visit") or ec_off.get("firm_name") or ec_off.get("address"):
+                    cloned_off_el = _copy_off.deepcopy(T[9]._tbl)
+                    off_anchor_tbl.addnext(cloned_off_el)
+                    cloned_off_tbl = _DocxTableOff(cloned_off_el, doc)
+                    _fill_office(cloned_off_tbl, ec)
+                    off_anchor_tbl = cloned_off_el
 
         app_has_itr = bool(applicant.get("itr"))
         co_has_itr = bool(co.get("itr"))
@@ -842,7 +865,7 @@ def build_cpv_report(data: Dict[str, Any], output_path: str) -> Dict[str, Any]:
 
     # Photo pages
     photos = data.get("photos") or {}
-    has_extra_photo_pages = bool(co_office_valid or co_res_valid)
+    has_extra_photo_pages = bool(co_office_valid or co_res_valid or extra_office_valid_sections)
     titles = list(PHOTO_SECTIONS.values())
     for i, (key, title) in enumerate(PHOTO_SECTIONS.items()):
         _fill_photo_section(
@@ -884,6 +907,8 @@ def build_cpv_report(data: Dict[str, Any], output_path: str) -> Dict[str, Any]:
             extra_sections.append(("Co-Applicant Residence premises Visit photographs", co_res_valid))
         if co_office_valid:
             extra_sections.append(("Co-Applicant Business / Employer Premises visit", co_office_valid))
+        for _ex_t, _ex_p in extra_office_valid_sections:
+            extra_sections.append((_ex_t, _ex_p))
         for idx_ex, (ex_title, ex_photos) in enumerate(extra_sections):
             is_last_extra = (idx_ex == len(extra_sections) - 1)
             # Add trailing page break only when anchoring before a <w:tbl> (since tables lack page_break_before)

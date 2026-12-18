@@ -1418,7 +1418,7 @@ async def assemble_cpv_report_data(
     )).scalars().all()
     site_docs = [
         d for d in all_site_docs
-        if _doc_folder(d) not in ("co_residence", "residence_co", "work", "co_work", "work_co", "home_3", "home_4", "home_5")
+        if _doc_folder(d) not in ("co_residence", "residence_co", "work", "co_work", "work_co", "home_3", "home_4", "home_5", "work_3", "work_4", "work_5")
     ]
     co_residence_site_docs = [
         d for d in all_site_docs
@@ -1463,12 +1463,23 @@ async def assemble_cpv_report_data(
     )).scalars().all()
     office_site_docs = [
         d for d in all_office_docs
-        if d.doc_type not in CO_OFFICE_PHOTO_TYPES and _doc_folder(d) not in ("co_work", "work_co")
+        if d.doc_type not in CO_OFFICE_PHOTO_TYPES and _doc_folder(d) not in ("co_work", "work_co", "work_3", "work_4", "work_5")
     ]
     co_office_site_docs = [
         d for d in all_office_docs
-        if d.doc_type in CO_OFFICE_PHOTO_TYPES or _doc_folder(d) in ("co_work", "work_co")
+        if _doc_folder(d) not in ("work_3", "work_4", "work_5") and (d.doc_type in CO_OFFICE_PHOTO_TYPES or _doc_folder(d) in ("co_work", "work_co"))
     ]
+    extra_office_photos: Dict[int, List[str]] = {}
+    for _es in (3, 4, 5):
+        _es_docs = [d for d in all_office_docs if _doc_folder(d) == f"work_{_es}"]
+        if _es_docs:
+            _es_list: List[str] = []
+            for d in _resolve_slot_photos(_es_docs):
+                resolved = _resolve_local_image_path(d.watermarked_url or d.storage_url)
+                if resolved and resolved not in _es_list:
+                    _es_list.append(resolved)
+            if _es_list:
+                extra_office_photos[_es] = _es_list
     office_photos = []
     for d in _resolve_slot_photos(office_site_docs):
         restamp_document_clean_watermark(d, loan_case, office_address=_eff_off_addr, co_office_address=_eff_co_off_addr)
@@ -1606,6 +1617,26 @@ async def assemble_cpv_report_data(
         clean_ec_name = _title(re.sub(r"^\s*(?:Mr\.?|Mrs\.?|Miss\.?|Ms\.?|Shri\.?|Smt\.?)\s+", "", str(slot_name), flags=re.I).strip())
         ec_sal = _salutation(ec_gender, ec_marital, age=ec_age, fallback_name=str(slot_name))
         ec_disp = f"{ec_sal} {clean_ec_name}".strip() if ec_sal else str(slot_name).strip()
+        ec_off_raw = (ec_dict.get("office_details") if (ec_dict and isinstance(ec_dict.get("office_details"), dict)) else {})
+        extra_off_cfg = (form.get("extra_office_visits") or {}).get(str(slot_idx)) if isinstance(form.get("extra_office_visits"), dict) else None
+        inc_slot_cfg = ((form.get("income_status") or {}).get("applicants") or {}).get(str(slot_idx)) if isinstance(form.get("income_status"), dict) else None
+        ec_off_addr = (
+            ec_off_raw.get("address")
+            or (extra_off_cfg.get("address") if isinstance(extra_off_cfg, dict) else None)
+            or (inc_slot_cfg.get("office_address") if isinstance(inc_slot_cfg, dict) and inc_slot_cfg.get("work_mode") == "OFFICE" else None)
+        )
+        ec_needs_off = bool(
+            (ec_dict.get("needs_office_visit") if ec_dict else False)
+            or (extra_off_cfg.get("enabled") if isinstance(extra_off_cfg, dict) else False)
+            or ec_off_raw.get("firm_name")
+            or ec_off_addr
+            or (extra_office_photos.get(slot_idx))
+        )
+        ec_off_refs = [
+            (r, "")
+            for r in [ec_off_raw.get("reference_1") or ec_off_raw.get("reference"), ec_off_raw.get("reference_2")]
+            if r and str(r).strip()
+        ]
         extra_co_applicants.append({
             "slot": slot_idx,
             "name": clean_ec_name,
@@ -1621,6 +1652,30 @@ async def assemble_cpv_report_data(
             "qualification": ec_qual,
             "occupation": ec_occ,
             "relation_to_applicant": ec_rel,
+            "needs_office_visit": ec_needs_off,
+            "office": {
+                "firm_name": ec_off_raw.get("firm_name") or None,
+                "address": ec_off_addr or None,
+                "landmark": ec_off_raw.get("landmark") or None,
+                "firm_type": ec_off_raw.get("firm_type") or None,
+                "premises_ownership": ec_off_raw.get("premises_ownership") or None,
+                "premises_owner": ec_off_raw.get("premises_owner") or None,
+                "owner_relation": None,
+                "employees": ec_off_raw.get("employees") or None,
+                "nameboard": ec_off_raw.get("nameboard") or None,
+                "infrastructure": ec_off_raw.get("infrastructure") or None,
+                "established_since": ec_off_raw.get("established_since") or ec_off_raw.get("period_of_stay") or None,
+                "experience": ec_off_raw.get("experience") or None,
+                "location": ec_off_raw.get("location") or None,
+                "assets": ec_off_raw.get("assets") or None,
+                "references": ec_off_refs,
+                "who_meet": ec_off_raw.get("who_meet") or None,
+                "position": ec_off_raw.get("position") or ec_off_raw.get("designation") or None,
+                "reg_or_emp_no": ec_off_raw.get("reg_no") or None,
+                "assessment": ec_off_raw.get("assessment") or "POSITIVE",
+                "area": ec_off_raw.get("area") or None,
+                "stay_period": ec_off_raw.get("period_of_stay") or None,
+            },
         })
 
     # Apply any explicit CA-office Report Editor overrides (stored under field_form_data.report_overrides)
@@ -1708,6 +1763,7 @@ async def assemble_cpv_report_data(
             "co_residence": co_residence_photos,
             "office": office_photos,
             "co_office": co_office_photos,
+            "extra_office": extra_office_photos,
         },
         "udin": udin,
         "place": "Ahmedabad",
