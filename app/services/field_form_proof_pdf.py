@@ -494,9 +494,13 @@ def build_field_agent_submitted_form_pdf(
     n2 = ff.get("neighbour_2") or (raw_neighbors[1] if len(raw_neighbors) > 1 else "")
     raw_assets = ff.get("assets_observed") or restore.get("active_asset_ids")
 
+    curr_res_addr = ff.get("current_residence_address") or ff.get("amended_target_address")
+    orig_res_addr = ff.get("original_target_address")
     res_addr_pairs = [
-        ("Target Residence Address", case_meta.get("target_address") or "—"),
+        ("Verified / Current Residence Address", curr_res_addr or case_meta.get("target_address") or "—"),
     ]
+    if orig_res_addr and curr_res_addr and str(orig_res_addr).strip() != str(curr_res_addr).strip():
+        res_addr_pairs.append(("Original Case / Document Address", orig_res_addr))
     story.append(_kv_grid(res_addr_pairs, two_col=False))
     story.append(Spacer(1, 2))
 

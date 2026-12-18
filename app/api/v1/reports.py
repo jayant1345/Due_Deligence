@@ -273,7 +273,7 @@ async def get_editable_report_content(
         "itr_filing_date": _s(ff.get("itr_filing_date")),
 
         # Residence
-        "target_address": _s(loan_case.target_address),
+        "target_address": _s(ro.get("target_address")) or _s(ff.get("current_residence_address")) or _s(ff.get("amended_target_address")) or _s(loan_case.target_address),
         "aadhaar_address": _s(ro.get("aadhaar_address")) or _s(res_d.get("aadhaar_address")),
         "landmark": _s(ff.get("landmark")) or _s(res_d.get("landmark")),
         "building_type": _s(ff.get("building_type")) or _s(res_d.get("building_type")),
@@ -521,6 +521,15 @@ async def save_edited_report_and_regenerate(
             ff = {}
     except Exception:
         ff = {}
+
+    if "target_address" in f and _clean("target_address"):
+        if ff.get("current_residence_address"):
+            ff["current_residence_address"] = loan_case.target_address
+        if ff.get("amended_target_address"):
+            ff["amended_target_address"] = loan_case.target_address
+        ro_sync = dict(ff.get("report_overrides") or {}) if isinstance(ff.get("report_overrides"), dict) else {}
+        ro_sync["target_address"] = loan_case.target_address
+        ff["report_overrides"] = ro_sync
 
     direct_ff_keys = (
         "ca_dealing_clerk",

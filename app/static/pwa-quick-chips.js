@@ -597,9 +597,7 @@
 
   function syncCaEnteredIncomeInPwa() {
     try {
-      const sel = document.getElementById("pwaCaseSelector");
-      const key = sel ? sel.value : null;
-      const c = key && typeof caseRegistryPwa !== "undefined" && caseRegistryPwa ? caseRegistryPwa[key] : null;
+      const c = _getActivePwaCaseEntry();
       if (!c || !c.id) {
         _renderPwaIncomeBannerAndAutofill(null, null);
         syncBuilderTieUpUiForCase(c, null);
@@ -610,17 +608,22 @@
         _renderPwaIncomeBannerAndAutofill(_pwaIncomeCache[cacheKey], c);
         syncBuilderTieUpUiForCase(c, _pwaPublicMetaCache[cacheKey] || null);
         syncPwaCancelBanner(c, _pwaPublicMetaCache[cacheKey] || null);
+        syncCurrentAddressFieldsInPwa(c, _pwaPublicMetaCache[cacheKey] || null);
         return;
       }
       // Show Builder Tie Up UI immediately if caseRegistryPwa already knows loan_type
       syncBuilderTieUpUiForCase(c, null);
       syncPwaCancelBanner(c, null);
+      syncCurrentAddressFieldsInPwa(c, null);
       fetch(`/api/v1/cases/public/${encodeURIComponent(c.id)}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           let inc = null;
           let btu = null;
           let canc = null;
+          let currRes = "";
+          let currOff = "";
+          let origRes = "";
           if (data && data.field_form_data) {
             const ff = typeof data.field_form_data === "string" ? JSON.parse(data.field_form_data || "{}") : data.field_form_data;
             if (ff && ff.income_status && typeof ff.income_status === "object") {
@@ -632,22 +635,31 @@
             if (ff && ff.cancellation && typeof ff.cancellation === "object") {
               canc = ff.cancellation;
             }
+            if (ff) {
+              currRes = String(ff.current_residence_address || ff.amended_target_address || "").trim();
+              currOff = String(ff.current_office_address || (ff.office_details && ff.office_details.address) || "").trim();
+              origRes = String(ff.original_target_address || "").trim();
+            }
           }
           _pwaIncomeCache[cacheKey] = inc;
           _pwaPublicMetaCache[cacheKey] = {
             loan_type: (data && data.loan_type) || "",
+            target_address: (data && data.target_address) || "",
             office_address: (data && data.office_address) || "",
             status: (data && data.status) || "",
             builder_tie_up: btu,
             cancellation: canc,
+            current_residence_address: currRes,
+            current_office_address: currOff,
+            original_target_address: origRes,
           };
           // Only render if this case is still the selected one
-          const curKey = sel ? sel.value : null;
-          const curC = curKey && typeof caseRegistryPwa !== "undefined" && caseRegistryPwa ? caseRegistryPwa[curKey] : null;
+          const curC = _getActivePwaCaseEntry();
           if (curC && String(curC.id) === cacheKey) {
             _renderPwaIncomeBannerAndAutofill(inc, curC);
             syncBuilderTieUpUiForCase(curC, _pwaPublicMetaCache[cacheKey]);
             syncPwaCancelBanner(curC, _pwaPublicMetaCache[cacheKey]);
+            syncCurrentAddressFieldsInPwa(curC, _pwaPublicMetaCache[cacheKey]);
           }
         })
         .catch(() => {});
@@ -1352,18 +1364,341 @@
 
   // ==========================================
   // LIVE ADDRESS AMENDMENT SYNC (PWA -> CASE RECORD -> FINAL REPORT)
-  // Captures any edit made to #formAddressVisited (Residence), #formCoResAddress (Co-App Residence),
-  // #formOfficeAddress, or #formCoOfficeAddress so saving/auto-saving updates LoanCase automatically.
+  // Supports BOTH:
+  //   (A) Instant 1-tap "Update Address" button on Top Case Card + "Save Current Address" in Module 2
+  //       + "Save Office Addr" in Module 3 via POST /api/v1/visits/cases/{id}/update-address
+  //   (B) Dedicated #formCurrentResidenceAddress + editable #formAddressVisited + #formOfficeAddress
+  //       + #formCoResAddress synced into collectPwaDueDiligencePayload() on form auto-save/submit.
   // ==========================================
   function _getActivePwaCaseEntry() {
     try {
+      if (typeof caseRegistryPwa === "undefined" || !caseRegistryPwa) return null;
       const sel = document.getElementById("pwaCaseSelector");
-      const key = sel ? sel.value : null;
-      return key && typeof caseRegistryPwa !== "undefined" && caseRegistryPwa ? caseRegistryPwa[key] : null;
+      const selKey = sel ? sel.value : null;
+      if (selKey && caseRegistryPwa[selKey]) return caseRegistryPwa[selKey];
+      if (typeof activeCaseKey !== "undefined" && activeCaseKey && caseRegistryPwa[activeCaseKey]) {
+        return caseRegistryPwa[activeCaseKey];
+      }
+      if (typeof sampleCaseId !== "undefined" && sampleCaseId && caseRegistryPwa[sampleCaseId]) {
+        return caseRegistryPwa[sampleCaseId];
+      }
+      return null;
     } catch (_) {
       return null;
     }
   }
+
+  function _getActivePwaCaseId(c) {
+    if (c && c.id) return String(c.id);
+    try {
+      if (typeof sampleCaseId !== "undefined" && sampleCaseId) return String(sampleCaseId);
+    } catch (_) {}
+    return null;
+  }
+
+  function _applyAddressUpdateToDomAndRegistry(c, newRes, newOff, origRes) {
+    try {
+      const topDisp = document.getElementById("targetAddressDisplay");
+      const propDisp = document.getElementById("pwaDocPropertyAddress");
+      const visitedEl = document.getElementById("formAddressVisited");
+      const currResEl = document.getElementById("formCurrentResidenceAddress");
+      const offEl = document.getElementById("formOfficeAddress");
+      const topBadge = document.getElementById("pwaTopAddrUpdatedBadge");
+      const origNote = document.getElementById("pwaOrigResAddrNote");
+
+      if (newRes) {
+        if (topDisp) topDisp.textContent = newRes;
+        if (propDisp) propDisp.textContent = newRes;
+        if (visitedEl && visitedEl.value.trim() !== newRes) visitedEl.value = newRes;
+        if (currResEl && currResEl.value.trim() !== newRes) currResEl.value = newRes;
+        if (c) {
+          c.address = newRes;
+          c._current_residence_address = newRes;
+          if (origRes && !c._initial_target_address) c._initial_target_address = origRes;
+        }
+        if (typeof caseRegistryPwa !== "undefined" && caseRegistryPwa && c) {
+          if (c.case_no && caseRegistryPwa[c.case_no]) {
+            caseRegistryPwa[c.case_no].address = newRes;
+            caseRegistryPwa[c.case_no]._current_residence_address = newRes;
+          }
+          if (c.id && caseRegistryPwa[c.id]) {
+            caseRegistryPwa[c.id].address = newRes;
+            caseRegistryPwa[c.id]._current_residence_address = newRes;
+          }
+        }
+        if (topBadge) topBadge.classList.remove("hidden");
+      }
+      if (origNote) {
+        if (origRes && newRes && origRes !== newRes) {
+          origNote.textContent = `Original Document Address (kept for audit): ${origRes}`;
+          origNote.classList.remove("hidden");
+        } else {
+          origNote.classList.add("hidden");
+        }
+      }
+      if (newOff) {
+        if (offEl && offEl.value.trim() !== newOff) offEl.value = newOff;
+        if (c) {
+          c.office_address = newOff;
+          c._current_office_address = newOff;
+        }
+        if (typeof caseRegistryPwa !== "undefined" && caseRegistryPwa && c) {
+          if (c.case_no && caseRegistryPwa[c.case_no]) caseRegistryPwa[c.case_no].office_address = newOff;
+          if (c.id && caseRegistryPwa[c.id]) caseRegistryPwa[c.id].office_address = newOff;
+        }
+      }
+    } catch (_) {}
+  }
+
+  function syncCurrentAddressFieldsInPwa(c, meta) {
+    try {
+      const caseKey = c ? String(c.id || c.case_no || "") : "";
+      const currResEl = document.getElementById("formCurrentResidenceAddress");
+      const visitedEl = document.getElementById("formAddressVisited");
+      const topBadge = document.getElementById("pwaTopAddrUpdatedBadge");
+      const origNote = document.getElementById("pwaOrigResAddrNote");
+      const resStatus = document.getElementById("pwaCurrentResAddrStatus");
+      const offStatus = document.getElementById("pwaCurrentOffAddrStatus");
+
+      if (c && !c._initial_target_address) {
+        c._initial_target_address = (meta && meta.original_target_address) || (meta && meta.target_address) || c.address || "";
+      }
+
+      const savedCurrRes = String(
+        (meta && meta.current_residence_address) || (c && c._current_residence_address) || ""
+      ).trim();
+      const origRes = String(
+        (meta && meta.original_target_address) || (c && c._initial_target_address) || ""
+      ).trim();
+      const serverTarget = String((meta && meta.target_address) || (c && c.address) || "").trim();
+
+      if (currResEl) {
+        if (!currResEl._userEditedForCase || currResEl._userEditedForCase !== caseKey) {
+          currResEl.value = savedCurrRes;
+        }
+      }
+      if (savedCurrRes) {
+        if (visitedEl && (!visitedEl._userEditedForCase || visitedEl._userEditedForCase !== caseKey)) {
+          visitedEl.value = savedCurrRes;
+        }
+        const topDisp = document.getElementById("targetAddressDisplay");
+        if (topDisp) topDisp.textContent = savedCurrRes;
+        if (topBadge) topBadge.classList.remove("hidden");
+      } else {
+        if (serverTarget && visitedEl && (!visitedEl._userEditedForCase || visitedEl._userEditedForCase !== caseKey)) {
+          visitedEl.value = serverTarget;
+        }
+        if (topBadge) topBadge.classList.add("hidden");
+      }
+
+      if (origNote) {
+        if (origRes && savedCurrRes && origRes !== savedCurrRes) {
+          origNote.textContent = `Original Document Address (kept for audit): ${origRes}`;
+          origNote.classList.remove("hidden");
+        } else {
+          origNote.classList.add("hidden");
+        }
+      }
+      if (resStatus && resStatus.dataset.caseKey !== caseKey) resStatus.classList.add("hidden");
+      if (offStatus && offStatus.dataset.caseKey !== caseKey) offStatus.classList.add("hidden");
+    } catch (_) {}
+  }
+
+  function openPwaUpdateAddressModal() {
+    const c = _getActivePwaCaseEntry();
+    const caseId = _getActivePwaCaseId(c);
+    if (!caseId) {
+      alert("Please wait for the case to finish loading first.");
+      return;
+    }
+    const modal = document.getElementById("pwaUpdateAddressModal");
+    if (!modal) return;
+    const sub = document.getElementById("pwaUpdateAddrSubtitle");
+    const resTa = document.getElementById("pwaModalResAddr");
+    const offTa = document.getElementById("pwaModalOffAddr");
+    const origNote = document.getElementById("pwaModalOrigResNote");
+    const msg = document.getElementById("pwaModalAddrMsg");
+
+    const meta = _pwaPublicMetaCache[caseId] || {};
+    const currResInput = document.getElementById("formCurrentResidenceAddress");
+    const visitedInput = document.getElementById("formAddressVisited");
+    const offInput = document.getElementById("formOfficeAddress");
+
+    const curRes =
+      (currResInput && currResInput.value.trim()) ||
+      (visitedInput && visitedInput.value.trim()) ||
+      meta.current_residence_address ||
+      meta.target_address ||
+      (c && c.address) ||
+      "";
+    const curOff =
+      (offInput && offInput.value.trim()) ||
+      meta.current_office_address ||
+      meta.office_address ||
+      (c && c.office_address) ||
+      "";
+
+    if (sub) sub.textContent = `[${(c && c.case_no) || ""}] ${(c && c.applicant) || ""}`;
+    if (resTa) resTa.value = curRes;
+    if (offTa) offTa.value = curOff;
+    if (origNote) {
+      const origR = meta.original_target_address || (c && c._initial_target_address) || "";
+      if (origR && origR !== curRes) {
+        origNote.textContent = `Original Document Address: ${origR}`;
+        origNote.classList.remove("hidden");
+      } else {
+        origNote.classList.add("hidden");
+      }
+    }
+    if (msg) {
+      msg.classList.add("hidden");
+      msg.textContent = "";
+    }
+    modal.classList.remove("hidden");
+    setTimeout(() => {
+      try { if (resTa) resTa.focus(); } catch (_) {}
+    }, 60);
+  }
+
+  function closePwaUpdateAddressModal() {
+    const modal = document.getElementById("pwaUpdateAddressModal");
+    if (modal) modal.classList.add("hidden");
+  }
+
+  async function savePwaUpdatedAddress(source) {
+    const c = _getActivePwaCaseEntry();
+    const caseId = _getActivePwaCaseId(c);
+    if (!caseId) {
+      alert("Case is still loading. Please wait a moment and try again.");
+      return;
+    }
+
+    let resAddr = "";
+    let offAddr = "";
+    let btn = null;
+
+    if (source === "modal") {
+      resAddr = ((document.getElementById("pwaModalResAddr") || {}).value || "").trim();
+      offAddr = ((document.getElementById("pwaModalOffAddr") || {}).value || "").trim();
+      btn = document.getElementById("btnConfirmPwaUpdateAddr");
+    } else if (source === "office_inline") {
+      offAddr = ((document.getElementById("formOfficeAddress") || {}).value || "").trim();
+      btn = document.getElementById("btnSaveCurrentOffAddr");
+    } else {
+      const currEl = document.getElementById("formCurrentResidenceAddress");
+      const visEl = document.getElementById("formAddressVisited");
+      resAddr = ((currEl && currEl.value) || (visEl && visEl.value) || "").trim();
+      btn = document.getElementById("btnSaveCurrentResAddr");
+    }
+
+    if (source === "office_inline") {
+      if (offAddr.length < 5) {
+        alert("Please enter the full Office / Workplace address (at least 5 characters) first.");
+        return;
+      }
+    } else if (resAddr.length < 5 && offAddr.length < 5) {
+      alert("Please enter the full Current / Visited Residence Address (at least 5 characters).");
+      return;
+    }
+
+    const reqBody = {};
+    if (resAddr.length >= 5) reqBody.current_residence_address = resAddr;
+    if (offAddr.length >= 5) reqBody.office_address = offAddr;
+
+    if (btn) btn.disabled = true;
+    const prevBtnHtml = btn ? btn.innerHTML : "";
+    if (btn) btn.innerHTML = '<span>Saving...</span>';
+
+    try {
+      const headers = { "Content-Type": "application/json" };
+      const tok =
+        localStorage.getItem("pwa_access_token") ||
+        localStorage.getItem("valuex_agent_token") ||
+        localStorage.getItem("access_token");
+      if (tok) headers["Authorization"] = `Bearer ${tok}`;
+
+      const resp = await fetch(`/api/v1/visits/cases/${encodeURIComponent(caseId)}/update-address`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(reqBody),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.detail || `HTTP ${resp.status}`);
+      }
+
+      const savedRes = (data.target_address && resAddr.length >= 5) ? data.target_address : (resAddr.length >= 5 ? resAddr : "");
+      const savedOff = (data.office_address && offAddr.length >= 5) ? data.office_address : (offAddr.length >= 5 ? offAddr : "");
+      const origRes = data.original_target_address || "";
+
+      _pwaPublicMetaCache[caseId] = Object.assign({}, _pwaPublicMetaCache[caseId] || {}, {
+        target_address: data.target_address || savedRes || (_pwaPublicMetaCache[caseId] || {}).target_address || "",
+        office_address: data.office_address || savedOff || (_pwaPublicMetaCache[caseId] || {}).office_address || "",
+        current_residence_address: savedRes || (_pwaPublicMetaCache[caseId] || {}).current_residence_address || "",
+        current_office_address: savedOff || (_pwaPublicMetaCache[caseId] || {}).current_office_address || "",
+        original_target_address: origRes || (_pwaPublicMetaCache[caseId] || {}).original_target_address || "",
+      });
+
+      _applyAddressUpdateToDomAndRegistry(c, savedRes, savedOff, origRes);
+
+      const caseKey = c ? String(c.id || c.case_no || "") : caseId;
+      const savedTime = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+      if (savedRes) {
+        const resStatus = document.getElementById("pwaCurrentResAddrStatus");
+        if (resStatus) {
+          resStatus.dataset.caseKey = caseKey;
+          resStatus.textContent = `✓ Saved & synced to CA Portal & Report (${savedTime})`;
+          resStatus.classList.remove("hidden");
+        }
+      }
+      if (savedOff) {
+        const offStatus = document.getElementById("pwaCurrentOffAddrStatus");
+        if (offStatus) {
+          offStatus.dataset.caseKey = caseKey;
+          offStatus.textContent = `✓ Office address updated & synced (${savedTime})`;
+          offStatus.classList.remove("hidden");
+        }
+      }
+      if (typeof window.savePwaFormDraftLocally === "function") {
+        try { window.savePwaFormDraftLocally(); } catch (_) {}
+      }
+
+      if (source === "modal") {
+        const msg = document.getElementById("pwaModalAddrMsg");
+        if (msg) {
+          msg.style.background = "#dcfce7";
+          msg.style.color = "#166534";
+          msg.style.border = "1px solid #86efac";
+          msg.textContent = "✓ Address updated & synced to CA Office Dashboard & Final Report!";
+          msg.classList.remove("hidden");
+        }
+        setTimeout(() => closePwaUpdateAddressModal(), 700);
+      }
+    } catch (err) {
+      if (source === "modal") {
+        const msg = document.getElementById("pwaModalAddrMsg");
+        if (msg) {
+          msg.style.background = "#fef2f2";
+          msg.style.color = "#991b1b";
+          msg.style.border = "1px solid #fecaca";
+          msg.textContent = `Could not save address: ${err.message}`;
+          msg.classList.remove("hidden");
+        }
+      } else {
+        alert(`Could not save address: ${err.message}`);
+      }
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = prevBtnHtml;
+      }
+    }
+  }
+
+  window.openPwaUpdateAddressModal = openPwaUpdateAddressModal;
+  window.closePwaUpdateAddressModal = closePwaUpdateAddressModal;
+  window.savePwaUpdatedAddress = savePwaUpdatedAddress;
 
   function syncCoResAddressInputInPwa() {
     try {
@@ -1379,7 +1714,8 @@
   }
 
   function installAddressAmendmentSync() {
-    // 1. Wrap collectPwaDueDiligencePayload so #formAddressVisited & #formCoResAddress are ALWAYS included
+    // 1. Wrap collectPwaDueDiligencePayload so #formCurrentResidenceAddress, #formAddressVisited,
+    //    #formOfficeAddress & #formCoResAddress are ALWAYS included cleanly in every save/submit
     if (
       typeof window.collectPwaDueDiligencePayload === "function" &&
       !window.collectPwaDueDiligencePayload._addrAmendWrapped
@@ -1389,15 +1725,30 @@
         const payload = origCollect.apply(this, arguments) || {};
         try {
           const c = _getActivePwaCaseEntry();
+          const currResEl = document.getElementById("formCurrentResidenceAddress");
           const addrEl = document.getElementById("formAddressVisited");
-          const curRes = addrEl ? addrEl.value.trim() : "";
-          if (curRes) {
-            payload.address_visited = curRes;
-            const origRes = c ? String(c._initial_target_address || c.address || "").trim() : "";
-            if (origRes && curRes !== origRes) {
-              payload.amended_target_address = curRes;
+          const curTypedRes = currResEl ? currResEl.value.trim() : "";
+          const visitedRes = addrEl ? addrEl.value.trim() : "";
+          const effectiveRes = curTypedRes || visitedRes;
+
+          if (curTypedRes.length >= 5) {
+            payload.current_residence_address = curTypedRes;
+            payload.amended_target_address = curTypedRes;
+            payload.address_visited = curTypedRes;
+          } else if (effectiveRes.length >= 5) {
+            payload.address_visited = effectiveRes;
+            const origRes = c ? String(c._initial_target_address || "").trim() : "";
+            if (!origRes || effectiveRes !== origRes) {
+              payload.amended_target_address = effectiveRes;
             }
           }
+
+          const offEl = document.getElementById("formOfficeAddress");
+          const curOff = offEl ? offEl.value.trim() : "";
+          if (curOff.length >= 5) {
+            payload.current_office_address = curOff;
+          }
+
           const coResEl = document.getElementById("formCoResAddress");
           const curCoRes = coResEl ? coResEl.value.trim() : "";
           if (curCoRes) {
@@ -1463,7 +1814,9 @@
       const wrappedMeaningful = function (p) {
         if (
           p &&
-          (p.amended_target_address ||
+          (p.current_residence_address ||
+            p.current_office_address ||
+            p.amended_target_address ||
             p.amended_co_applicant_address ||
             _hasAnyBuilderTieUpAnswer(p.builder_tie_up))
         ) {
@@ -1475,27 +1828,61 @@
       window.isMeaningfulPwaFormDraft = wrappedMeaningful;
     }
 
-    // 3. Bind live input handlers on #formAddressVisited & #formCoResAddress
-    const addrEl = document.getElementById("formAddressVisited");
-    if (addrEl && !addrEl._pwaAddrAmendBound) {
-      addrEl._pwaAddrAmendBound = true;
-      addrEl.addEventListener("input", () => {
+    // 3. Bind live input/change/blur handlers on #formCurrentResidenceAddress, #formAddressVisited,
+    //    #formOfficeAddress & #formCoResAddress so typing/pasting ALWAYS triggers auto-save
+    const currResEl = document.getElementById("formCurrentResidenceAddress");
+    if (currResEl && !currResEl._pwaAddrAmendBound) {
+      currResEl._pwaAddrAmendBound = true;
+      const onCurrResEdit = () => {
         const c = _getActivePwaCaseEntry();
+        const v = currResEl.value.trim();
         if (c) {
           if (!c._initial_target_address) c._initial_target_address = c.address || "";
-          const v = addrEl.value.trim();
-          if (v) c.address = v;
+          currResEl._userEditedForCase = String(c.id || c.case_no || "");
+          if (v.length >= 5) {
+            c.address = v;
+            c._current_residence_address = v;
+            const topDisp = document.getElementById("targetAddressDisplay");
+            if (topDisp) topDisp.textContent = v;
+            const visEl = document.getElementById("formAddressVisited");
+            if (visEl) visEl.value = v;
+          }
         }
         if (typeof window.schedulePwaFormAutoSave === "function") {
           try { window.schedulePwaFormAutoSave(); } catch (_) {}
         }
-      });
+      };
+      currResEl.addEventListener("input", onCurrResEdit);
+      currResEl.addEventListener("change", onCurrResEdit);
+    }
+
+    const addrEl = document.getElementById("formAddressVisited");
+    if (addrEl && !addrEl._pwaAddrAmendBound) {
+      addrEl._pwaAddrAmendBound = true;
+      const onVisitedEdit = () => {
+        const c = _getActivePwaCaseEntry();
+        const v = addrEl.value.trim();
+        if (c) {
+          if (!c._initial_target_address) c._initial_target_address = c.address || "";
+          addrEl._userEditedForCase = String(c.id || c.case_no || "");
+          if (v.length >= 5) {
+            c.address = v;
+            const topDisp = document.getElementById("targetAddressDisplay");
+            if (topDisp) topDisp.textContent = v;
+          }
+        }
+        if (typeof window.schedulePwaFormAutoSave === "function") {
+          try { window.schedulePwaFormAutoSave(); } catch (_) {}
+        }
+      };
+      addrEl.addEventListener("input", onVisitedEdit);
+      addrEl.addEventListener("change", onVisitedEdit);
     }
 
     const coResEl = document.getElementById("formCoResAddress");
     if (coResEl && !coResEl._pwaAddrAmendBound) {
       coResEl._pwaAddrAmendBound = true;
-      coResEl.addEventListener("input", () => {
+      const onCoResEdit = () => {
         const c = _getActivePwaCaseEntry();
         if (c) {
           if (!c._initial_co_address) c._initial_co_address = c.co_applicant_address || "";
@@ -1506,7 +1893,9 @@
         if (typeof window.schedulePwaFormAutoSave === "function") {
           try { window.schedulePwaFormAutoSave(); } catch (_) {}
         }
-      });
+      };
+      coResEl.addEventListener("input", onCoResEdit);
+      coResEl.addEventListener("change", onCoResEdit);
     }
   }
 

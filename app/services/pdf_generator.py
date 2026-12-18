@@ -88,11 +88,22 @@ def generate_certified_cpv_report(
     NOT_CAPTURED = "NA"
 
     applicant_name = case_data.get("applicant_name") or NOT_CAPTURED
-    raw_target_address = case_data.get("target_address")
-    target_address = raw_target_address if raw_target_address and raw_target_address != "Pending AI Extraction" else NOT_CAPTURED
+    raw_ff_init = case_data.get("field_form") or {}
+    _pdf_ro_early = raw_ff_init.get("report_overrides") if isinstance(raw_ff_init, dict) and isinstance(raw_ff_init.get("report_overrides"), dict) else {}
+    def _valid_pdf_addr(v: Any) -> Optional[str]:
+        s = str(v or "").strip()
+        if len(s) >= 5 and s.lower() not in ("na", "n/a", "none", "null", "-", "--", "pending", "pending ai extraction", "not yet captured"):
+            return s
+        return None
+    raw_target_address = (
+        _valid_pdf_addr(_pdf_ro_early.get("target_address"))
+        or (_valid_pdf_addr(raw_ff_init.get("current_residence_address")) if isinstance(raw_ff_init, dict) else None)
+        or (_valid_pdf_addr(raw_ff_init.get("amended_target_address")) if isinstance(raw_ff_init, dict) else None)
+        or _valid_pdf_addr(case_data.get("target_address"))
+    )
+    target_address = raw_target_address or NOT_CAPTURED
     from app.services.field_form_pdf_ingest import enrich_field_form_defaults, resolve_effective_loan_amount, _format_person_name_with_salutation
     from app.services.pdf_separator import _name_score as _ns_pdf_guard
-    raw_ff_init = case_data.get("field_form") or {}
     if isinstance(raw_ff_init, dict):
         ff_app_t_pdf = str(raw_ff_init.get("form_applicant_type") or "Applicant").strip()
         ff_pers_pdf = str(raw_ff_init.get("form_person_name") or "").strip()

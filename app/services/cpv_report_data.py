@@ -1009,10 +1009,23 @@ async def assemble_cpv_report_data(
 
     applicant_name = assign_relationships(pages, effective_case_app_name, effective_case_co_name) or effective_case_app_name
     summary = reconcile_case_documents(pages, effective_case_app_name, effective_case_co_name)
-    # The dashboard saves this literal placeholder when a case is created without typing a real
-    # address (awaiting a later AI/manual correction) - it must never be treated as an actual,
-    # verified address in a bank-facing report.
-    target_address = loan_case.target_address if loan_case.target_address != "Pending AI Extraction" else None
+    # Resolve effective Residence Address: CA Report Editor override -> Field Staff Current/Amended
+    # Residence Address (when visited address differs from documents) -> LoanCase.target_address.
+    _ro_addr_init = (raw_form_init.get("report_overrides") or {}) if isinstance(raw_form_init.get("report_overrides"), dict) else {}
+    def _valid_res_addr(v: Any) -> Optional[str]:
+        s = str(v or "").strip()
+        if len(s) >= 5 and s.lower() not in ("na", "n/a", "none", "null", "-", "--", "pending", "pending ai extraction", "not yet captured"):
+            return s
+        return None
+    _agent_curr_res_addr = (
+        _valid_res_addr(raw_form_init.get("current_residence_address"))
+        or _valid_res_addr(raw_form_init.get("amended_target_address"))
+    )
+    target_address = (
+        _valid_res_addr(_ro_addr_init.get("target_address"))
+        or _agent_curr_res_addr
+        or _valid_res_addr(loan_case.target_address)
+    )
     form = enrich_field_form_defaults(
         raw_form_init,
         applicant_name=applicant_name,
@@ -1280,7 +1293,7 @@ async def assemble_cpv_report_data(
         met_contact = loan_case.applicant_phone or form.get("contact_number") or None
 
     residence = {
-        "verified_address": target_address if visited else None,
+        "verified_address": target_address if (visited or bool(_agent_curr_res_addr)) else None,
         "aadhaar_address": (summary.get("applicant") or {}).get("residential_address"),
         "landmark": form.get("landmark") or None,
         "references": [(n, r) for n, r in refs if n],

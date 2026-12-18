@@ -172,10 +172,19 @@
 
       <div class="p-2.5 rounded-lg bg-surface-container-low border border-outline-variant flex items-start gap-2">
         <span class="material-symbols-outlined text-[18px] text-primary-container mt-0.5 shrink-0">apartment</span>
-        <div class="flex-1">
-          <p id="targetAddressDisplay" class="text-xs text-on-surface font-medium leading-snug">
-            31, Siddhivinayak Bungalows, Near Amrapura Gam, Sector 16, Gandhinagar 382016
-          </p>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-start justify-between gap-2">
+            <p id="targetAddressDisplay" class="text-xs text-on-surface font-medium leading-snug break-words flex-1">
+              31, Siddhivinayak Bungalows, Near Amrapura Gam, Sector 16, Gandhinagar 382016
+            </p>
+            <button type="button" onclick="openPwaUpdateAddressModal()" style="background:#ecfdf5;color:#065f46;border:1px solid #6ee7b7;" class="shrink-0 px-2 py-1 rounded-lg font-headline font-bold text-[10px] flex items-center gap-1 active:scale-95 transition-all cursor-pointer">
+              <span class="material-symbols-outlined text-[13px]">edit_location_alt</span>
+              <span>Update Address</span>
+            </button>
+          </div>
+          <div id="pwaTopAddrUpdatedBadge" class="hidden mt-1 font-mono text-[10px] font-bold px-2 py-0.5 rounded inline-flex items-center gap-1" style="background:#dcfce7;color:#166534;border:1px solid #86efac;">
+            ✓ Current Address Updated &amp; Synced to Report
+          </div>
           <div class="flex items-center gap-2 mt-1 font-mono text-[10px] text-outline">
             <span id="pinDisplay"></span>
             <span id="targetLatLonText" class="text-secondary font-bold">Target Lat: 23.2536°, Lon: 72.6322°</span>
@@ -645,11 +654,29 @@
           </div>
         </div>
 
-        <!-- Address Visited (PAGE 4) -->
-        <div>
-          <label class="font-mono text-[10px] text-outline block mb-1">Address (સરનામું જ્યાં વિઝિટ કરો તેનું)* <span class="text-emerald-700 font-bold">(Editable if applicant shifted)</span></label>
-          <input id="formAddressVisited" value="" class="w-full text-xs font-body rounded-lg border border-outline-variant bg-white p-2 text-on-surface font-semibold" placeholder="Edit here if applicant shifted to a new rented/current address"/>
-          <p class="font-mono text-[9px] text-emerald-700 mt-0.5">✏️ Any address edit here automatically updates the CA Dashboard &amp; Final Report.</p>
+        <!-- Address Visited & Current / Actual Residence Address (PAGE 4) -->
+        <div class="space-y-2">
+          <div>
+            <label class="font-mono text-[10px] text-outline block mb-1">Address as per Case / Documents (કેસ મુજબ સરનામું)*</label>
+            <input id="formAddressVisited" value="" class="w-full text-xs font-body rounded-lg border border-outline-variant bg-white p-2 text-on-surface font-semibold" placeholder="Residence address on file (editable)"/>
+          </div>
+          <div class="p-2.5 rounded-xl space-y-1.5" style="background:#f0fdf4;border:1.5px solid #86efac;">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <label for="formCurrentResidenceAddress" class="font-mono text-[10px] font-bold block" style="color:#166534;">
+                Current / Actual Residence Address (હાલનું / વાસ્તવિક રહેણાંક સરનામું — Fill if shifted / different from documents)
+              </label>
+              <button type="button" id="btnSaveCurrentResAddr" onclick="savePwaUpdatedAddress('residence_inline')" style="background:#15803d;color:#ffffff;" class="px-2.5 py-1 rounded-lg font-headline font-bold text-[10px] flex items-center gap-1 shadow-xs active:scale-95 transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[13px]">save</span>
+                <span>Save Current Address</span>
+              </button>
+            </div>
+            <textarea id="formCurrentResidenceAddress" rows="2" class="w-full text-xs font-body rounded-lg bg-white p-2 text-on-surface font-semibold" style="border:1px solid #86efac;" placeholder="Type actual visited residence address here if different from documents (e.g. shifted rented house). This will print in the Report's Residence Address column."></textarea>
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <p class="font-mono text-[9px]" style="color:#166534;">✓ Automatically updates CA Dashboard, Photo Watermark &amp; Final Report Residence Address column.</p>
+              <span id="pwaCurrentResAddrStatus" class="hidden font-mono text-[10px] font-bold" style="color:#15803d;"></span>
+            </div>
+            <p id="pwaOrigResAddrNote" class="hidden font-mono text-[9px]" style="color:#475569;"></p>
+          </div>
         </div>
 
         <!-- Ownership, Building Type, House Type & Duration of Stay (PAGE 4, 5, 6) -->
@@ -1105,8 +1132,15 @@
             <input id="formFirmName" value="" class="w-full text-xs font-bold rounded-lg border border-outline-variant bg-white p-2 text-primary-container" placeholder="Enter school / employer / company name"/>
           </div>
           <div>
-            <label class="font-mono text-[10px] text-outline block mb-1">Office / Workplace Address (ઓફીસ / શાળા નું સરનામું)*</label>
-            <input id="formOfficeAddress" value="" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface" placeholder="Enter office / workplace address"/>
+            <div class="flex items-center justify-between gap-1 mb-1">
+              <label class="font-mono text-[10px] text-outline block">Office / Workplace Address (ઓફીસ / શાળા નું સરનામું)*</label>
+              <button type="button" id="btnSaveCurrentOffAddr" onclick="savePwaUpdatedAddress('office_inline')" style="background:#0f766e;color:#ffffff;" class="px-2 py-0.5 rounded font-headline font-bold text-[9px] flex items-center gap-0.5 active:scale-95 transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[12px]">save</span>
+                <span>Save Office Addr</span>
+              </button>
+            </div>
+            <input id="formOfficeAddress" value="" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface" placeholder="Edit if office/shop shifted — updates CA Dashboard &amp; Report"/>
+            <span id="pwaCurrentOffAddrStatus" class="hidden font-mono text-[9px] font-bold mt-0.5 block" style="color:#0f766e;"></span>
           </div>
         </div>
 
@@ -2570,7 +2604,7 @@
 
   <!-- Interactive JavaScript Engine -->
   <script src="/static/agent-pwa.js?v=20"></script>
-  <script src="/static/pwa-quick-chips.js?v=9"></script>
+  <script src="/static/pwa-quick-chips.js?v=10"></script>
 
   <!-- FIELD AGENT AUTHENTICATION MODAL -->
   <div id="agentLoginModal" class="hidden fixed inset-0 z-50 bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-4">
@@ -2807,6 +2841,44 @@
           <button type="button" id="btnConfirmPwaCancel" onclick="confirmPwaCancelCase()" style="background:#dc2626;color:#ffffff;" class="px-3.5 py-2 rounded-lg font-headline font-bold text-xs flex items-center gap-1 shadow-sm cursor-pointer">
             <span class="material-symbols-outlined text-[15px]">cancel</span>
             <span>Confirm Cancel</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FIELD AGENT QUICK UPDATE CURRENT ADDRESS MODAL -->
+  <div id="pwaUpdateAddressModal" style="z-index: 9998; background: rgba(15, 23, 42, 0.8);" class="hidden fixed inset-0 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closePwaUpdateAddressModal()">
+    <div class="rounded-2xl max-w-md w-full shadow-2xl overflow-hidden" style="background:#ffffff;border:1px solid #cbd5e1;">
+      <div class="px-4 py-3 flex items-center justify-between gap-2" style="background:linear-gradient(90deg,#065f46,#047857);color:#ffffff;">
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-[20px]">edit_location_alt</span>
+          <div>
+            <h3 class="font-headline font-bold text-sm" style="color:#ffffff;">Update Current Visit Address (સરનામું બદલો)</h3>
+            <p id="pwaUpdateAddrSubtitle" class="font-mono text-[10px]" style="color:#a7f3d0;">Updates CA Portal, Photo Watermark &amp; Final Report</p>
+          </div>
+        </div>
+        <button type="button" onclick="closePwaUpdateAddressModal()" style="background:#064e3b;color:#ffffff;" class="px-2 py-1 rounded-lg font-mono text-xs font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div>
+          <label for="pwaModalResAddr" class="block font-mono text-[10px] font-bold uppercase mb-1" style="color:#166534;">Current / Actual Residence Address (હાલનું રહેણાંક સરનામું):</label>
+          <textarea id="pwaModalResAddr" rows="3" placeholder="Enter actual visited residence address (e.g. shifted rented house)..." class="w-full text-xs font-semibold rounded-lg border border-slate-300 bg-slate-50 p-2 text-slate-900"></textarea>
+          <p id="pwaModalOrigResNote" class="hidden font-mono text-[9px] mt-1" style="color:#64748b;"></p>
+        </div>
+        <div>
+          <label for="pwaModalOffAddr" class="block font-mono text-[10px] font-bold uppercase mb-1" style="color:#0f766e;">Current / Actual Office Address (ઓફીસ સરનામું — Optional):</label>
+          <textarea id="pwaModalOffAddr" rows="2" placeholder="Leave blank if unchanged, or enter new office/shop address..." class="w-full text-xs font-semibold rounded-lg border border-slate-300 bg-slate-50 p-2 text-slate-900"></textarea>
+        </div>
+        <div class="p-2 rounded-lg font-mono text-[10px]" style="background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;">
+          ✓ Saved immediately to the server. The updated Residence Address will print directly in the <b>Residence Address</b> column of the final Word &amp; PDF reports.
+        </div>
+        <div id="pwaModalAddrMsg" class="hidden font-mono text-[10px] font-bold p-2 rounded-lg"></div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+          <button type="button" onclick="closePwaUpdateAddressModal()" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;" class="px-3 py-2 rounded-lg font-headline font-bold text-xs cursor-pointer">Cancel</button>
+          <button type="button" id="btnConfirmPwaUpdateAddr" onclick="savePwaUpdatedAddress('modal')" style="background:#059669;color:#ffffff;" class="px-3.5 py-2 rounded-lg font-headline font-bold text-xs flex items-center gap-1 shadow-sm cursor-pointer">
+            <span class="material-symbols-outlined text-[15px]">check_circle</span>
+            <span>Save Updated Address</span>
           </button>
         </div>
       </div>

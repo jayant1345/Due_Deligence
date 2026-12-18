@@ -118,7 +118,14 @@ def _has_meaningful_field_form_answers(ff: Any) -> bool:
     """
     if not isinstance(ff, dict) or not ff:
         return False
-    if ff.get("form_person_name") or ff.get("_forms_merged_count") or ff.get("amended_target_address") or ff.get("amended_co_applicant_address"):
+    if (
+        ff.get("form_person_name")
+        or ff.get("_forms_merged_count")
+        or ff.get("current_residence_address")
+        or ff.get("current_office_address")
+        or ff.get("amended_target_address")
+        or ff.get("amended_co_applicant_address")
+    ):
         return True
     btu = ff.get("builder_tie_up")
     if isinstance(btu, dict) and any(
@@ -250,6 +257,10 @@ async def _compute_and_heal_case_visit_telemetry(db: AsyncSession, cases: List[L
         "original_office_address",
         "original_co_applicant_address",
         "original_co_applicant_office_address",
+        "current_residence_address",
+        "current_office_address",
+        "amended_target_address",
+        "amended_co_applicant_address",
         "builder_tie_up",
         "billing_tracker",
         "cancellation",

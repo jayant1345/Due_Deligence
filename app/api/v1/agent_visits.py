@@ -175,6 +175,10 @@ async def submit_field_visit_form(
         "original_office_address",
         "original_co_applicant_address",
         "original_co_applicant_office_address",
+        "current_residence_address",
+        "current_office_address",
+        "amended_target_address",
+        "amended_co_applicant_address",
         "builder_tie_up",
         "billing_tracker",
         "cancellation",
@@ -229,9 +233,77 @@ async def submit_field_visit_form(
         if loan_case.co_applicant_phone and not off_co.get("contact_number"):
             off_co["contact_number"] = loan_case.co_applicant_phone
 
-    # Enrich defaults (landmarks, owner relation, references, etc.) so report generation has zero blanks
-    # Preserve the raw UI 'restore' object submitted by the PWA so re-opening or switching back to
-    # this case in the PWA restores the exact dropdown/chip/family values the agent entered.
+    # Automatically update case Home / Office addresses whenever the field agent amends them in the
+    # Mobile PWA (e.g. rented applicant shifted to Address B on site, or visit address differs from
+    # documents). Original CA-entered addresses are preserved under original_* keys for audit trail.
+    def _is_real_addr(val: Any) -> bool:
+        s = str(val or "").strip()
+        return len(s) >= 5 and s.lower() not in (
+            "na", "n/a", "none", "null", "-", "--", "not yet captured", "pending", "pending ai extraction",
+        )
+
+    amended_fields: list = []
+
+    new_res_addr = str(
+        merged_ff.get("current_residence_address")
+        or merged_ff.get("amended_target_address")
+        or merged_ff.get("address_visited")
+        or ""
+    ).strip()
+    if _is_real_addr(new_res_addr):
+        old_res_addr = (loan_case.target_address or "").strip()
+        if new_res_addr != old_res_addr:
+            if old_res_addr and not merged_ff.get("original_target_address"):
+                merged_ff["original_target_address"] = old_res_addr
+            loan_case.target_address = new_res_addr
+            merged_ff["current_residence_address"] = new_res_addr
+            merged_ff["amended_target_address"] = new_res_addr
+            merged_ff["address_visited"] = new_res_addr
+            amended_fields.append("target_address")
+
+    off_main = merged_ff.get("office_details")
+    new_off_addr = str(
+        merged_ff.get("current_office_address")
+        or (off_main.get("address") if isinstance(off_main, dict) else "")
+        or ""
+    ).strip()
+    if _is_real_addr(new_off_addr):
+        old_off_addr = (loan_case.office_address or "").strip()
+        if new_off_addr != old_off_addr:
+            if old_off_addr and not merged_ff.get("original_office_address"):
+                merged_ff["original_office_address"] = old_off_addr
+            loan_case.office_address = new_off_addr
+            merged_ff["current_office_address"] = new_off_addr
+            if isinstance(off_main, dict):
+                off_main["address"] = new_off_addr
+            amended_fields.append("office_address")
+
+    res_co = merged_ff.get("residence_details_co")
+    new_co_res_addr = str(
+        merged_ff.get("amended_co_applicant_address")
+        or (res_co.get("address") if isinstance(res_co, dict) else "")
+        or ""
+    ).strip()
+    if _is_real_addr(new_co_res_addr):
+        old_co_res_addr = (loan_case.co_applicant_address or "").strip()
+        if new_co_res_addr != old_co_res_addr:
+            if old_co_res_addr and not merged_ff.get("original_co_applicant_address"):
+                merged_ff["original_co_applicant_address"] = old_co_res_addr
+            loan_case.co_applicant_address = new_co_res_addr
+            amended_fields.append("co_applicant_address")
+
+    if isinstance(off_co, dict):
+        new_co_off_addr = str(off_co.get("address") or "").strip()
+        if _is_real_addr(new_co_off_addr):
+            old_co_off_addr = (loan_case.co_applicant_office_address or "").strip()
+            if new_co_off_addr != old_co_off_addr:
+                if old_co_off_addr and not merged_ff.get("original_co_applicant_office_address"):
+                    merged_ff["original_co_applicant_office_address"] = old_co_off_addr
+                loan_case.co_applicant_office_address = new_co_off_addr
+                amended_fields.append("co_applicant_office_address")
+
+    # Enrich defaults (landmarks, owner relation, references, etc.) AFTER syncing any amended
+    # addresses so landmarks & narrative defaults reflect the agent's actual visited address.
     raw_incoming_restore = (
         dict(incoming_ff["restore"])
         if isinstance(incoming_ff.get("restore"), dict)
@@ -272,59 +344,6 @@ async def submit_field_visit_form(
                     merged_ff[f"applicant_{idx_ec}_phone"] = ec_phone
                     if not (getattr(loan_case, f"applicant_{idx_ec}_phone", None) or "").strip():
                         setattr(loan_case, f"applicant_{idx_ec}_phone", ec_phone)
-
-    # Automatically update case Home / Office addresses whenever the field agent amends them in the
-    # Mobile PWA (e.g. rented applicant shifted to Address B on site). Original CA-entered addresses
-    # are preserved under original_* keys in field_form_data for a complete audit trail.
-    def _is_real_addr(val: Any) -> bool:
-        s = str(val or "").strip()
-        return len(s) >= 5 and s.lower() not in ("na", "n/a", "none", "null", "-", "not yet captured", "pending")
-
-    amended_fields: list = []
-
-    new_res_addr = str(merged_ff.get("amended_target_address") or merged_ff.get("address_visited") or "").strip()
-    if _is_real_addr(new_res_addr):
-        old_res_addr = (loan_case.target_address or "").strip()
-        if new_res_addr != old_res_addr:
-            if old_res_addr and not merged_ff.get("original_target_address"):
-                merged_ff["original_target_address"] = old_res_addr
-            loan_case.target_address = new_res_addr
-            amended_fields.append("target_address")
-
-    off_main = merged_ff.get("office_details")
-    if isinstance(off_main, dict):
-        new_off_addr = str(off_main.get("address") or "").strip()
-        if _is_real_addr(new_off_addr):
-            old_off_addr = (loan_case.office_address or "").strip()
-            if new_off_addr != old_off_addr:
-                if old_off_addr and not merged_ff.get("original_office_address"):
-                    merged_ff["original_office_address"] = old_off_addr
-                loan_case.office_address = new_off_addr
-                amended_fields.append("office_address")
-
-    res_co = merged_ff.get("residence_details_co")
-    new_co_res_addr = str(
-        merged_ff.get("amended_co_applicant_address")
-        or (res_co.get("address") if isinstance(res_co, dict) else "")
-        or ""
-    ).strip()
-    if _is_real_addr(new_co_res_addr):
-        old_co_res_addr = (loan_case.co_applicant_address or "").strip()
-        if new_co_res_addr != old_co_res_addr:
-            if old_co_res_addr and not merged_ff.get("original_co_applicant_address"):
-                merged_ff["original_co_applicant_address"] = old_co_res_addr
-            loan_case.co_applicant_address = new_co_res_addr
-            amended_fields.append("co_applicant_address")
-
-    if isinstance(off_co, dict):
-        new_co_off_addr = str(off_co.get("address") or "").strip()
-        if _is_real_addr(new_co_off_addr):
-            old_co_off_addr = (loan_case.co_applicant_office_address or "").strip()
-            if new_co_off_addr != old_co_off_addr:
-                if old_co_off_addr and not merged_ff.get("original_co_applicant_office_address"):
-                    merged_ff["original_co_applicant_office_address"] = old_co_off_addr
-                loan_case.co_applicant_office_address = new_co_off_addr
-                amended_fields.append("co_applicant_office_address")
 
     loan_case.field_form_data = json.dumps(merged_ff)
 
@@ -829,3 +848,130 @@ async def cancel_case_by_field_agent(
     ))
     await db.commit()
     return {"status": "CANCELLED", "case_id": str(loan_case.id), "cancellation": canc_info}
+
+
+@router.post("/cases/{case_id}/update-address")
+async def update_case_address_by_field_agent(
+    case_id: uuid.UUID,
+    req: dict,
+    db: AsyncSession = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user_optional),
+):
+    """
+    Dedicated 1-tap Mobile PWA endpoint so field staff can immediately update the Current /
+    Actual Visited Residence Address (or Office / Co-Applicant address) whenever it differs from
+    the document address (e.g. rented location change) — even before filling the full form or
+    capturing photos. Updates LoanCase immediately so Dashboard, photo watermarks, Report Editor,
+    DOCX, and PDF all reflect the current address automatically while keeping original_* for audit.
+    """
+    import json
+
+    res = await db.execute(select(LoanCase).where(LoanCase.id == case_id))
+    loan_case = res.scalar_one_or_none()
+    if not loan_case:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loan case not found")
+
+    if loan_case.status == CaseStatus.CERTIFIED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This case is already Certified. Please ask the CA Office to edit the address.",
+        )
+
+    acting_user = await _resolve_agent_or_default(db, current_user, loan_case)
+    payload = req if isinstance(req, dict) else {}
+
+    def _is_real_addr(val: Any) -> bool:
+        s = str(val or "").strip()
+        return len(s) >= 5 and s.lower() not in (
+            "na", "n/a", "none", "null", "-", "--", "not yet captured", "pending", "pending ai extraction",
+        )
+
+    try:
+        ff = json.loads(loan_case.field_form_data or "{}")
+        if not isinstance(ff, dict):
+            ff = {}
+    except Exception:
+        ff = {}
+
+    amended: list = []
+
+    new_res = str(
+        payload.get("current_residence_address")
+        or payload.get("target_address")
+        or payload.get("amended_target_address")
+        or ""
+    ).strip()
+    if _is_real_addr(new_res):
+        old_res = (loan_case.target_address or "").strip()
+        if old_res and old_res != new_res and not ff.get("original_target_address"):
+            ff["original_target_address"] = old_res
+        loan_case.target_address = new_res
+        ff["current_residence_address"] = new_res
+        ff["amended_target_address"] = new_res
+        ff["address_visited"] = new_res
+        amended.append("target_address")
+
+    new_off = str(payload.get("office_address") or payload.get("current_office_address") or "").strip()
+    if _is_real_addr(new_off):
+        old_off = (loan_case.office_address or "").strip()
+        if old_off and old_off != new_off and not ff.get("original_office_address"):
+            ff["original_office_address"] = old_off
+        loan_case.office_address = new_off
+        ff["current_office_address"] = new_off
+        off_dict = dict(ff.get("office_details") or {}) if isinstance(ff.get("office_details"), dict) else {}
+        off_dict["address"] = new_off
+        ff["office_details"] = off_dict
+        amended.append("office_address")
+
+    new_co_res = str(payload.get("co_applicant_address") or "").strip()
+    if _is_real_addr(new_co_res):
+        old_co_res = (loan_case.co_applicant_address or "").strip()
+        if old_co_res and old_co_res != new_co_res and not ff.get("original_co_applicant_address"):
+            ff["original_co_applicant_address"] = old_co_res
+        loan_case.co_applicant_address = new_co_res
+        ff["amended_co_applicant_address"] = new_co_res
+        res_co_d = dict(ff.get("residence_details_co") or {}) if isinstance(ff.get("residence_details_co"), dict) else {}
+        res_co_d["address"] = new_co_res
+        ff["residence_details_co"] = res_co_d
+        amended.append("co_applicant_address")
+
+    new_co_off = str(payload.get("co_applicant_office_address") or "").strip()
+    if _is_real_addr(new_co_off):
+        old_co_off = (loan_case.co_applicant_office_address or "").strip()
+        if old_co_off and old_co_off != new_co_off and not ff.get("original_co_applicant_office_address"):
+            ff["original_co_applicant_office_address"] = old_co_off
+        loan_case.co_applicant_office_address = new_co_off
+        off_co_d = dict(ff.get("office_details_co") or {}) if isinstance(ff.get("office_details_co"), dict) else {}
+        off_co_d["address"] = new_co_off
+        ff["office_details_co"] = off_co_d
+        amended.append("co_applicant_office_address")
+
+    if not amended:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please enter a valid address (at least 5 characters).",
+        )
+
+    loan_case.field_form_data = json.dumps(ff)
+    db.add(AuditLog(
+        case_id=loan_case.id,
+        user_id=acting_user.id,
+        action="ADDRESS_UPDATED_BY_AGENT",
+        extra_metadata={
+            "agent_name": acting_user.full_name,
+            "amended_fields": amended,
+            "target_address": loan_case.target_address,
+            "office_address": loan_case.office_address,
+        },
+    ))
+    await db.commit()
+    return {
+        "status": "updated",
+        "case_id": str(loan_case.id),
+        "amended_fields": amended,
+        "target_address": loan_case.target_address,
+        "office_address": loan_case.office_address,
+        "co_applicant_address": loan_case.co_applicant_address,
+        "co_applicant_office_address": loan_case.co_applicant_office_address,
+        "original_target_address": ff.get("original_target_address"),
+    }
