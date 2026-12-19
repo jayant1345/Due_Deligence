@@ -120,11 +120,12 @@ Return ONLY a JSON object with exactly these keys:
 
 
 def _call_gemini_extraction(image_paths: List[str], applicant_name: str, page_texts: Optional[List[str]] = None) -> Dict[str, Any]:
-    api_key = settings.OPENROUTER_API_KEY
-    candidate_models = settings.get_openrouter_models(settings.OPENROUTER_EXTRACTION_MODEL)
-    base_url = settings.OPENROUTER_BASE_URL or "https://openrouter.ai/api/v1"
-    if not api_key:
-        raise RuntimeError("OPENROUTER_API_KEY is not configured on the server")
+    endpoints = settings.get_llm_endpoints(
+        primary_gemini=settings.GEMINI_EXTRACTION_MODEL,
+        primary_openrouter=settings.OPENROUTER_EXTRACTION_MODEL,
+    )
+    if not endpoints:
+        raise RuntimeError("Neither GEMINI_API_KEY nor OPENROUTER_API_KEY is configured on the server")
 
     import base64
     import mimetypes
@@ -155,15 +156,22 @@ def _call_gemini_extraction(image_paths: List[str], applicant_name: str, page_te
             b64_img = base64.b64encode(f.read()).decode("utf-8")
         content.append({"type": "image_url", "image_url": {"url": f"data:{mime_type or 'image/jpeg'};base64,{b64_img}"}})
 
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "HTTP-Referer": "https://duedeligence-production.up.railway.app",
-        "X-Title": settings.PROJECT_NAME,
-        "Content-Type": "application/json",
-    }
-
     last_error = "unknown error"
-    for model in candidate_models:
+    failed_providers = set()
+    for ep in endpoints:
+        provider = ep["provider"]
+        if provider in failed_providers:
+            continue
+        model = ep["model"]
+        base_url = ep["base_url"]
+        api_key = ep["api_key"]
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        if provider == "OpenRouter":
+            headers["HTTP-Referer"] = "https://duedeligence-production.up.railway.app"
+            headers["X-Title"] = settings.PROJECT_NAME
         payload = {
             "model": model,
             "messages": [{"role": "user", "content": content}],
@@ -176,7 +184,10 @@ def _call_gemini_extraction(image_paths: List[str], applicant_name: str, page_te
                 with httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as client:
                     resp = client.post(f"{base_url}/chat/completions", headers=headers, json=payload)
                 if resp.status_code != 200:
-                    last_error = f"OpenRouter HTTP {resp.status_code} ({model}): {resp.text[:200]}"
+                    last_error = f"{provider} HTTP {resp.status_code} ({model}): {resp.text[:200]}"
+                    if resp.status_code in (401, 402, 403):
+                        failed_providers.add(provider)
+                        break
                     if resp.status_code in (404, 410):
                         break
                 else:
@@ -184,7 +195,7 @@ def _call_gemini_extraction(image_paths: List[str], applicant_name: str, page_te
                     return _parse_model_json(raw_content)
             except Exception as e:
                 last_error = f"{type(e).__name__}: {e}"
-            logger.warning("Field-form PDF extraction attempt %d failed (%s): %s", attempt, model, last_error)
+            logger.warning("Field-form PDF extraction attempt %d failed (%s %s): %s", attempt, provider, model, last_error)
     raise RuntimeError(f"Gemini extraction failed: {last_error}")
 
 

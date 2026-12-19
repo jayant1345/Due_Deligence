@@ -1,6 +1,6 @@
 import os
 import re
-from typing import List, Union
+from typing import Dict, List, Union
 from pydantic import AnyHttpUrl, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -72,7 +72,28 @@ class Settings(BaseSettings):
     S3_BUCKET_NAME: str = os.getenv("S3_BUCKET_NAME", "ca-verification-vault")
     S3_ENDPOINT_URL: str = os.getenv("S3_ENDPOINT_URL", "")  # For Cloudflare R2 or MinIO
 
-    # OpenRouter Gemini Vision for High-Accuracy, Cost-Effective Scanning
+    # Direct Google Gemini API (Primary when GEMINI_API_KEY is configured — no OpenRouter surcharge)
+    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
+    GEMINI_BASE_URL: str = os.getenv(
+        "GEMINI_BASE_URL",
+        "https://generativelanguage.googleapis.com/v1beta/openai",
+    )
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    GEMINI_EXTRACTION_MODEL: str = os.getenv("GEMINI_EXTRACTION_MODEL", "gemini-3.5-flash-lite")
+    GEMINI_FALLBACK_MODELS: List[str] = [
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-3.8-flash",
+        "gemini-3-flash-preview",
+    ]
+    RETIRED_GEMINI_DIRECT_MODELS: set = {
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-001",
+    }
+
+    # OpenRouter Gemini Vision (Automatic Secondary Fallback if Direct Google Gemini is unavailable)
     OPENROUTER_API_KEY: str = os.getenv("OPENROUTER_API_KEY", "")
     OPENROUTER_MODEL: str = os.getenv("OPENROUTER_MODEL", "google/gemini-3.5-flash-lite")
     OPENROUTER_BASE_URL: str = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
@@ -90,6 +111,19 @@ class Settings(BaseSettings):
         "google/gemini-2.0-flash-001",
     }
 
+    def get_gemini_direct_models(self, primary: str = "") -> List[str]:
+        """Return deduplicated ordered direct Google Gemini vision models, skipping retired 404 IDs."""
+        candidates: List[str] = []
+        p = (primary or "").strip()
+        if p.startswith("google/"):
+            p = p[len("google/"):]
+        if p and p not in self.RETIRED_GEMINI_DIRECT_MODELS:
+            candidates.append(p)
+        for m in self.GEMINI_FALLBACK_MODELS:
+            if m and m not in candidates and m not in self.RETIRED_GEMINI_DIRECT_MODELS:
+                candidates.append(m)
+        return candidates or ["gemini-3.5-flash-lite"]
+
     def get_openrouter_models(self, primary: str = "") -> List[str]:
         """Return deduplicated ordered OpenRouter vision models, skipping retired 404 IDs."""
         candidates: List[str] = []
@@ -100,6 +134,41 @@ class Settings(BaseSettings):
             if m and m not in candidates and m not in self.RETIRED_OPENROUTER_MODELS:
                 candidates.append(m)
         return candidates or ["google/gemini-3.5-flash-lite"]
+
+    def get_llm_endpoints(
+        self,
+        primary_gemini: str = "",
+        primary_openrouter: str = "",
+    ) -> List[Dict[str, str]]:
+        """
+        Return ordered OpenAI-compatible vision endpoints:
+        1. Direct Google Gemini API FIRST whenever GEMINI_API_KEY is configured.
+        2. OpenRouter API SECOND as automatic fallback if OPENROUTER_API_KEY is configured.
+        """
+        endpoints: List[Dict[str, str]] = []
+        gemini_key = (self.GEMINI_API_KEY or "").strip()
+        if gemini_key:
+            gemini_base = (
+                self.GEMINI_BASE_URL or "https://generativelanguage.googleapis.com/v1beta/openai"
+            ).rstrip("/")
+            for model in self.get_gemini_direct_models(primary_gemini or self.GEMINI_EXTRACTION_MODEL):
+                endpoints.append({
+                    "provider": "Google Gemini Direct",
+                    "base_url": gemini_base,
+                    "api_key": gemini_key,
+                    "model": model,
+                })
+        openrouter_key = (self.OPENROUTER_API_KEY or "").strip()
+        if openrouter_key:
+            openrouter_base = (self.OPENROUTER_BASE_URL or "https://openrouter.ai/api/v1").rstrip("/")
+            for model in self.get_openrouter_models(primary_openrouter or self.OPENROUTER_EXTRACTION_MODEL):
+                endpoints.append({
+                    "provider": "OpenRouter",
+                    "base_url": openrouter_base,
+                    "api_key": openrouter_key,
+                    "model": model,
+                })
+        return endpoints
 
     # CPV Geofencing Rules
     GEOFENCE_MAX_DISTANCE_METERS: float = 150.0  # Safe harbor limit

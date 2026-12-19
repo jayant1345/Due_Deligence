@@ -1157,13 +1157,14 @@ def call_openrouter_gemini_page_classifier(
     applicant_name: str = "",
     target_address: str = "",
 ) -> Dict[str, Any]:
-    """Classify and extract one page with Gemini Vision (auto-falls back on retired 404 models). Never guesses on failure."""
-    api_key = settings.OPENROUTER_API_KEY
-    candidate_models = settings.get_openrouter_models(settings.OPENROUTER_EXTRACTION_MODEL)
-    base_url = settings.OPENROUTER_BASE_URL or "https://openrouter.ai/api/v1"
+    """Classify and extract one page with Gemini Vision (Google Direct primary, OpenRouter automatic fallback). Never guesses on failure."""
+    endpoints = settings.get_llm_endpoints(
+        primary_gemini=settings.GEMINI_EXTRACTION_MODEL,
+        primary_openrouter=settings.OPENROUTER_EXTRACTION_MODEL,
+    )
 
-    if not api_key:
-        return _scan_failed_result("OPENROUTER_API_KEY is not configured on the server")
+    if not endpoints:
+        return _scan_failed_result("Neither GEMINI_API_KEY nor OPENROUTER_API_KEY is configured on the server")
 
     mime_type, b64_img = _read_image_b64_for_llm(image_path)
 
@@ -1178,15 +1179,24 @@ def call_openrouter_gemini_page_classifier(
             + str(raw_page_text).strip()[:6000]
         )
 
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "HTTP-Referer": "https://duedeligence-production.up.railway.app",
-        "X-Title": settings.PROJECT_NAME,
-        "Content-Type": "application/json",
-    }
-
     last_error = "unknown error"
-    for model in candidate_models:
+    failed_providers = set()
+    for ep in endpoints:
+        provider = ep["provider"]
+        if provider in failed_providers:
+            continue
+        model = ep["model"]
+        base_url = ep["base_url"]
+        api_key = ep["api_key"]
+
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        if provider == "OpenRouter":
+            headers["HTTP-Referer"] = "https://duedeligence-production.up.railway.app"
+            headers["X-Title"] = settings.PROJECT_NAME
+
         payload = {
             "model": model,
             "messages": [{
@@ -1207,26 +1217,31 @@ def call_openrouter_gemini_page_classifier(
                 with httpx.Client(timeout=REQUEST_TIMEOUT_SECONDS) as client:
                     resp = client.post(f"{base_url}/chat/completions", headers=headers, json=payload)
                 if resp.status_code != 200:
-                    last_error = f"OpenRouter HTTP {resp.status_code} ({model}): {resp.text[:200]}"
+                    last_error = f"{provider} HTTP {resp.status_code} ({model}): {resp.text[:200]}"
+                    if resp.status_code in (401, 402, 403):
+                        logger.warning("%s auth/billing/limit error (%d) — skipping remaining %s models.", provider, resp.status_code, provider)
+                        failed_providers.add(provider)
+                        model_unavailable = True
+                        break
                     if resp.status_code in (404, 410) or (
                         resp.status_code == 400
                         and any(
                             k in resp.text.lower()
-                            for k in ("no longer available", "not a valid model", "no endpoints found")
+                            for k in ("no longer available", "not a valid model", "no endpoints found", "not found")
                         )
                     ):
-                        logger.warning("OpenRouter model %s unavailable (%d) — switching to fallback model.", model, resp.status_code)
+                        logger.warning("%s model %s unavailable (%d) — switching to fallback model.", provider, model, resp.status_code)
                         model_unavailable = True
                         break
                 else:
                     content = resp.json()["choices"][0]["message"]["content"]
                     raw = _parse_model_json(content)
                     result = _normalize_extraction(raw, applicant_name, target_address, raw_page_text=raw_page_text)
-                    result["scanned_by"] = f"OpenRouter ({model})"
+                    result["scanned_by"] = f"{provider} ({model})"
                     return _deep_mask(result)
             except Exception as e:  # network error, malformed JSON, missing keys
                 last_error = f"{type(e).__name__}: {e}"
-            logger.warning("Gemini page scan attempt %d failed for %s: %s", attempt, image_path, last_error)
+            logger.warning("Gemini page scan attempt %d failed for %s (%s %s): %s", attempt, image_path, provider, model, last_error)
             time.sleep(2 * attempt)
         if not model_unavailable:
             # Transient error already retried on primary live model — still try next fallback model once
@@ -1859,10 +1874,11 @@ def _reattribute_form16_signatory_pages(results: List[Dict[str, Any]]) -> None:
 
 def detect_document_rotation_with_llm(image_path: str) -> int:
     """Ask Gemini Vision solely for the document's upright orientation and return clockwise degrees (0, 90, 180, 270)."""
-    api_key = settings.OPENROUTER_API_KEY
-    candidate_models = settings.get_openrouter_models(settings.OPENROUTER_EXTRACTION_MODEL)
-    base_url = settings.OPENROUTER_BASE_URL or "https://openrouter.ai/api/v1"
-    if not api_key or not os.path.exists(image_path):
+    endpoints = settings.get_llm_endpoints(
+        primary_gemini=settings.GEMINI_EXTRACTION_MODEL,
+        primary_openrouter=settings.OPENROUTER_EXTRACTION_MODEL,
+    )
+    if not endpoints or not os.path.exists(image_path):
         return 0
     mime_type, b64_img = _read_image_b64_for_llm(image_path)
     prompt = (
@@ -1875,13 +1891,21 @@ def detect_document_rotation_with_llm(image_path: str) -> int:
         "- 'BOTTOM': the document is upside-down (needs 180° rotation).\n"
         "Return ONLY JSON: {\"header_edge\": \"TOP | RIGHT | BOTTOM | LEFT\", \"rotation_needed\": 0 | 90 | 180 | 270}"
     )
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "HTTP-Referer": "https://duedeligence-production.up.railway.app",
-        "X-Title": settings.PROJECT_NAME,
-        "Content-Type": "application/json",
-    }
-    for model in candidate_models:
+    failed_providers = set()
+    for ep in endpoints:
+        provider = ep["provider"]
+        if provider in failed_providers:
+            continue
+        model = ep["model"]
+        base_url = ep["base_url"]
+        api_key = ep["api_key"]
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        if provider == "OpenRouter":
+            headers["HTTP-Referer"] = "https://duedeligence-production.up.railway.app"
+            headers["X-Title"] = settings.PROJECT_NAME
         payload = {
             "model": model,
             "messages": [{
@@ -1906,10 +1930,13 @@ def detect_document_rotation_with_llm(image_path: str) -> int:
                     return edge_map[edge]
                 deg = int(str(raw.get("rotation_needed") or 0).strip()) % 360
                 return deg if deg in (90, 180, 270) else 0
+            if resp.status_code in (401, 402, 403):
+                failed_providers.add(provider)
+                continue
             if resp.status_code in (404, 410):
                 continue
         except Exception as e:
-            logger.warning("Auto-rotate detection failed for %s (%s): %s", image_path, model, e)
+            logger.warning("Auto-rotate detection failed for %s (%s %s): %s", image_path, provider, model, e)
         break
     return 0
 

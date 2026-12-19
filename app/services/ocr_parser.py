@@ -58,11 +58,15 @@ def scan_with_gemini_openrouter(
     doc_type: str = "OTHER",
 ) -> Optional[Dict[str, Any]]:
     """
-    Scan and analyze documents using OpenRouter with cost-effective, high-accuracy
-    Google Gemini (e.g., google/gemini-2.0-flash-001).
+    Scan and analyze documents using Google Gemini Vision (Direct Google API primary,
+    OpenRouter automatic fallback).
     Performs forensic OCR (full, unmasked Aadhaar number per CA office instruction) and fuzzy matching.
     """
-    if not settings.OPENROUTER_API_KEY:
+    endpoints = settings.get_llm_endpoints(
+        primary_gemini=settings.GEMINI_MODEL,
+        primary_openrouter=settings.OPENROUTER_MODEL,
+    )
+    if not endpoints:
         return None
 
     try:
@@ -115,14 +119,23 @@ Return ONLY a valid JSON object with the following keys:
 }}
 """
 
-        headers = {
-            "Authorization": f"Bearer {settings.OPENROUTER_API_KEY}",
-            "HTTP-Referer": "https://railway.app",
-            "X-Title": settings.PROJECT_NAME,
-            "Content-Type": "application/json",
-        }
+        failed_providers = set()
+        for ep in endpoints:
+            provider = ep["provider"]
+            if provider in failed_providers:
+                continue
+            model = ep["model"]
+            base_url = ep["base_url"]
+            api_key = ep["api_key"]
 
-        for model in settings.get_openrouter_models(settings.OPENROUTER_MODEL):
+            headers = {
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            }
+            if provider == "OpenRouter":
+                headers["HTTP-Referer"] = "https://railway.app"
+                headers["X-Title"] = settings.PROJECT_NAME
+
             payload = {
                 "model": model,
                 "messages": [
@@ -144,7 +157,7 @@ Return ONLY a valid JSON object with the following keys:
 
             with httpx.Client(timeout=30.0) as client:
                 response = client.post(
-                    f"{settings.OPENROUTER_BASE_URL}/chat/completions",
+                    f"{base_url}/chat/completions",
                     headers=headers,
                     json=payload,
                 )
@@ -161,8 +174,11 @@ Return ONLY a valid JSON object with the following keys:
                         det_dt, parsed_json.get("summary")
                     ):
                         parsed_json["gst_number"] = None
-                parsed_json["scanned_by"] = f"OpenRouter ({model})"
+                parsed_json["scanned_by"] = f"{provider} ({model})"
                 return parsed_json
+            if response.status_code in (401, 402, 403):
+                failed_providers.add(provider)
+                continue
             if response.status_code in (404, 410):
                 continue
             break
