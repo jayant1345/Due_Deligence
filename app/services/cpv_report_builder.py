@@ -454,7 +454,7 @@ def _fill_residence(t_premises, t_details, res: Dict[str, Any]) -> None:
     _set_cell_or_na(_ucells(t_details, 10)[-1], met.get("relation"))
 
 
-def _fill_office(table, person: Dict[str, Any], builder_tie_up: Optional[Dict[str, Any]] = None) -> None:
+def _fill_office(table, person: Dict[str, Any], builder_tie_up: Optional[Dict[str, Any]] = None, quotation_verification: Optional[Dict[str, Any]] = None) -> None:
     o = person.get("office") or {}
     _set_or_na(table, 0, 1, person.get("display_name"))
     _set_or_na(table, 1, 1, o.get("firm_name"))
@@ -510,6 +510,43 @@ def _fill_office(table, person: Dict[str, Any], builder_tie_up: Optional[Dict[st
         if btu_rows and len(table.rows) > 10:
             proto_tr = table.rows[10]._tr
             for lbl, val in btu_rows:
+                new_tr = copy.deepcopy(proto_tr)
+                table._tbl.append(new_tr)
+                new_idx = len(table.rows) - 1
+                cells = _ucells(table, new_idx)
+                if len(cells) >= 2:
+                    _set_cell(cells[0], lbl)
+                    _set_cell(cells[-1], val)
+
+    # Quotation / Proforma Invoice Verification rows (appended ONLY when populated)
+    if isinstance(quotation_verification, dict):
+        qv_rows = []
+        if quotation_verification.get("business_activity"):
+            qv_rows.append(("Nature of Business / Products", quotation_verification["business_activity"]))
+        if quotation_verification.get("business_years"):
+            qv_rows.append(("Business Vintage (Years)", quotation_verification["business_years"]))
+        if quotation_verification.get("property_ownership"):
+            qv_rows.append(("Business Property Ownership", quotation_verification["property_ownership"]))
+        if quotation_verification.get("property_owner_name"):
+            qv_rows.append(("Property Owner / Landlord Name", quotation_verification["property_owner_name"]))
+        if quotation_verification.get("labour_staff"):
+            qv_rows.append(("Labour / Workshop Staff", quotation_verification["labour_staff"]))
+        if quotation_verification.get("buyer_firm_name"):
+            qv_rows.append(("Applicant / Buyer Firm", quotation_verification["buyer_firm_name"]))
+        if quotation_verification.get("quotation_date"):
+            qv_rows.append(("Quotation / Proforma Date", quotation_verification["quotation_date"]))
+        if quotation_verification.get("bank_name_branch") or quotation_verification.get("bank_account_no"):
+            bk_txt = " | ".join(filter(None, [
+                quotation_verification.get("bank_name_branch"),
+                f"A/c: {quotation_verification['bank_account_no']}" if quotation_verification.get("bank_account_no") else "",
+                quotation_verification.get("bank_account_type"),
+                f"IFSC: {quotation_verification['bank_ifsc']}" if quotation_verification.get("bank_ifsc") else "",
+            ]))
+            if bk_txt:
+                qv_rows.append(("Supplier Bank Details", bk_txt))
+        if qv_rows and len(table.rows) > 10:
+            proto_tr = table.rows[10]._tr
+            for lbl, val in qv_rows:
                 new_tr = copy.deepcopy(proto_tr)
                 table._tbl.append(new_tr)
                 new_idx = len(table.rows) - 1
@@ -797,7 +834,7 @@ def build_cpv_report(data: Dict[str, Any], output_path: str) -> Dict[str, Any]:
             if len(offices_pars) > 1 and offices_pars[1]._p.getparent() is not None:
                 offices_pars[1]._p.getparent().remove(offices_pars[1]._p)
         else:
-            _fill_office(T[8], applicant, builder_tie_up=data.get("builder_tie_up"))
+            _fill_office(T[8], applicant, builder_tie_up=data.get("builder_tie_up"), quotation_verification=data.get("quotation_verification"))
             _fill_office(T[9], co)
         # Clone Office Verification table for any Applicant 3/4/5 with office visit enabled/filled
         if extra_cos:
@@ -830,7 +867,7 @@ def build_cpv_report(data: Dict[str, Any], output_path: str) -> Dict[str, Any]:
     else:
         _fill_identity(T[3], applicant)
         family_t, prem_t, det_t = T[4], T[5], T[6]
-        _fill_office(T[7], applicant, builder_tie_up=data.get("builder_tie_up"))
+        _fill_office(T[7], applicant, builder_tie_up=data.get("builder_tie_up"), quotation_verification=data.get("quotation_verification"))
         _fill_itr(T[8], applicant.get("itr") or [])
         _fill_bank(T[9], applicant.get("bank") or {})
     _fill_family(family_t, data.get("family") or [])

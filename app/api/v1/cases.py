@@ -133,6 +133,11 @@ def _has_meaningful_field_form_answers(ff: Any) -> bool:
         for v in btu.values()
     ):
         return True
+    qv = ff.get("quotation_verification")
+    if isinstance(qv, dict) and any(
+        str(v or "").strip() for k, v in qv.items() if k != "bank_account_type"
+    ):
+        return True
     for k in (
         "person_met",
         "period_of_stay",
@@ -293,6 +298,7 @@ async def _compute_and_heal_case_visit_telemetry(db: AsyncSession, cases: List[L
         "amended_target_address",
         "amended_co_applicant_address",
         "builder_tie_up",
+        "quotation_verification",
         "billing_tracker",
         "cancellation",
     )

@@ -604,19 +604,22 @@
       if (!c || !c.id) {
         _renderPwaIncomeBannerAndAutofill(null, null);
         syncBuilderTieUpUiForCase(c, null);
+        syncQuotationVerificationUiForCase(c, null);
         return;
       }
       const cacheKey = String(c.id);
       if (Object.prototype.hasOwnProperty.call(_pwaIncomeCache, cacheKey)) {
         _renderPwaIncomeBannerAndAutofill(_pwaIncomeCache[cacheKey], c);
         syncBuilderTieUpUiForCase(c, _pwaPublicMetaCache[cacheKey] || null);
+        syncQuotationVerificationUiForCase(c, _pwaPublicMetaCache[cacheKey] || null);
         syncPwaCancelBanner(c, _pwaPublicMetaCache[cacheKey] || null);
         syncCurrentAddressFieldsInPwa(c, _pwaPublicMetaCache[cacheKey] || null);
         syncExtraApplicantOfficeUiInPwa(c, _pwaPublicMetaCache[cacheKey] || null);
         return;
       }
-      // Show Builder Tie Up UI immediately if caseRegistryPwa already knows loan_type
+      // Show Builder Tie Up / Quotation Verification UI immediately if caseRegistryPwa already knows loan_type
       syncBuilderTieUpUiForCase(c, null);
+      syncQuotationVerificationUiForCase(c, null);
       syncPwaCancelBanner(c, null);
       syncCurrentAddressFieldsInPwa(c, null);
       syncExtraApplicantOfficeUiInPwa(c, null);
@@ -625,6 +628,7 @@
         .then((data) => {
           let inc = null;
           let btu = null;
+          let qv = null;
           let canc = null;
           let currRes = "";
           let currOff = "";
@@ -638,6 +642,9 @@
             }
             if (ff && ff.builder_tie_up && typeof ff.builder_tie_up === "object") {
               btu = ff.builder_tie_up;
+            }
+            if (ff && ff.quotation_verification && typeof ff.quotation_verification === "object") {
+              qv = ff.quotation_verification;
             }
             if (ff && ff.cancellation && typeof ff.cancellation === "object") {
               canc = ff.cancellation;
@@ -661,6 +668,7 @@
             office_address: (data && data.office_address) || "",
             status: (data && data.status) || "",
             builder_tie_up: btu,
+            quotation_verification: qv,
             cancellation: canc,
             current_residence_address: currRes,
             current_office_address: currOff,
@@ -674,6 +682,7 @@
           if (curC && String(curC.id) === cacheKey) {
             _renderPwaIncomeBannerAndAutofill(inc, curC);
             syncBuilderTieUpUiForCase(curC, _pwaPublicMetaCache[cacheKey]);
+            syncQuotationVerificationUiForCase(curC, _pwaPublicMetaCache[cacheKey]);
             syncPwaCancelBanner(curC, _pwaPublicMetaCache[cacheKey]);
             syncCurrentAddressFieldsInPwa(curC, _pwaPublicMetaCache[cacheKey]);
             syncExtraApplicantOfficeUiInPwa(curC, _pwaPublicMetaCache[cacheKey]);
@@ -1815,6 +1824,28 @@
               }
             }
           }
+          const qvSec = document.getElementById("quotationVerificationSection");
+          if (qvSec && !qvSec.classList.contains("hidden")) {
+            const qvData = collectQuotationVerificationData();
+            if (_hasAnyQuotationVerificationAnswer(qvData)) {
+              payload.quotation_verification = qvData;
+              payload.occupation = "Business";
+              if (!payload.office_details || typeof payload.office_details !== "object") {
+                payload.office_details = {};
+              }
+              if (qvData.firm_name) payload.office_details.firm_name = qvData.firm_name;
+              if (qvData.firm_type) payload.office_details.firm_type = qvData.firm_type;
+              if (qvData.premises_address) payload.office_details.address = qvData.premises_address;
+              if (qvData.business_years) payload.office_details.established_since = qvData.business_years;
+              if (qvData.business_activity) payload.office_details.position = qvData.business_activity;
+              if (qvData.property_ownership) payload.office_details.premises_ownership = qvData.property_ownership;
+              if (qvData.property_owner_name) payload.office_details.premises_owner = qvData.property_owner_name;
+              if (qvData.labour_staff) payload.office_details.employees = qvData.labour_staff;
+              if (qvData.person_met_formatted) payload.office_details.who_meet = qvData.person_met_formatted;
+              payload.office_details.occupation = "Business";
+              payload.office_details.work_from_home = "No";
+            }
+          }
         } catch (_) {}
         return payload;
       };
@@ -1822,7 +1853,7 @@
       window.collectPwaDueDiligencePayload = wrappedCollect;
     }
 
-    // 2. Wrap isMeaningfulPwaFormDraft so amending an address or filling Builder Tie Up alone is saved immediately
+    // 2. Wrap isMeaningfulPwaFormDraft so amending an address or filling Builder Tie Up / Quotation Verification alone is saved immediately
     if (
       typeof window.isMeaningfulPwaFormDraft === "function" &&
       !window.isMeaningfulPwaFormDraft._addrAmendWrapped
@@ -1841,7 +1872,8 @@
             p.surroundings ||
             p.landmark ||
             p.assets_observed ||
-            _hasAnyBuilderTieUpAnswer(p.builder_tie_up))
+            _hasAnyBuilderTieUpAnswer(p.builder_tie_up) ||
+            _hasAnyQuotationVerificationAnswer(p.quotation_verification))
         ) {
           return true;
         }
@@ -2304,6 +2336,348 @@
     };
     wrappedLoad._extraWorkWrapped = true;
     window.loadCaseDocumentsIntoPwa = wrappedLoad;
+  }
+
+  // ==========================================
+  // QUOTATION / PROFORMA INVOICE VERIFICATION (SUPPLIER / FACTORY VISIT — NO HOME VISIT)
+  // Shown ONLY when Loan Facility is "Quotation Verification" (or case ref contains -QV-).
+  // Hides Module 2 (Home Visit) and Residence Photo Tab, auto-switches to Supplier/Factory Photos.
+  // ==========================================
+  const QV_RADIO_CONFIGS = [
+    {
+      inputId: "qvPersonMetRole",
+      containerId: "qvChipsPersonMetRole",
+      options: ["Owner", "Proprietor", "Partner", "Director", "Manager", "Sales Executive", "Accountant"],
+      allowCustom: true,
+    },
+    {
+      inputId: "qvFirmType",
+      containerId: "qvChipsFirmType",
+      options: ["Proprietorship", "Partnership", "LLP", "Pvt. Ltd.", "Public Ltd.", "HUF"],
+      allowCustom: true,
+    },
+    {
+      inputId: "qvBusinessYears",
+      containerId: "qvChipsBusinessYears",
+      options: ["< 1 Year", "1-2 Years", "3 Years", "5 Years", "5-10 Years", "10+ Years"],
+      allowCustom: false,
+    },
+    {
+      inputId: "qvPropertyOwnership",
+      containerId: "qvChipsPropertyOwnership",
+      options: ["Rented", "Owned", "Leased", "GIDC Shed (Rented)", "GIDC Shed (Owned)"],
+      allowCustom: true,
+    },
+    {
+      inputId: "qvLabourStaff",
+      containerId: "qvChipsLabourStaff",
+      options: ["1-5", "5-10", "10-20", "20-50", "50+"],
+      allowCustom: false,
+    },
+  ];
+
+  const QV_BUSINESS_CHIPS = [
+    "Machine Manufacturing",
+    "Power Press",
+    "CNC Cutting",
+    "UV Inkjet",
+    "Air Cooled Machine",
+    "Engineering Works",
+    "Fabrication",
+    "Solar / Electrical",
+    "Trading / Dealer",
+    "Auto / Vehicle Dealer",
+  ];
+
+  let _qvHydratedCaseKey = null;
+  let _qvHydratedFromServer = false;
+  let _qvStdOfficeExpanded = false;
+  let _qvListenersBound = false;
+
+  function _isQuotationVerificationCase(c, publicMeta) {
+    const lt1 = String((publicMeta && publicMeta.loan_type) || "").toLowerCase();
+    const lt2 = String((c && c.loan_type) || "").toLowerCase();
+    const cn = String((c && c.case_no) || "").toUpperCase();
+    return (
+      lt1.includes("quotation") ||
+      lt2.includes("quotation") ||
+      lt1.includes("proforma") ||
+      lt2.includes("proforma") ||
+      cn.includes("-QV-")
+    );
+  }
+
+  function _hasAnyQuotationVerificationAnswer(qv) {
+    if (!qv || typeof qv !== "object") return false;
+    return Object.keys(qv).some((k) => {
+      if (k === "bank_account_type") return false;
+      const v = qv[k];
+      return v != null && String(v).trim() !== "";
+    });
+  }
+
+  function _renderQvRadioChips(cfg) {
+    const box = document.getElementById(cfg.containerId);
+    const inp = document.getElementById(cfg.inputId);
+    if (!box || !inp) return;
+    const curVal = String(inp.value || "").trim();
+    const isPreset = cfg.options.some((o) => o.toLowerCase() === curVal.toLowerCase());
+    const showOther = cfg.allowCustom && Boolean(curVal && !isPreset);
+
+    const makeBtn = (label, active, onClick) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = active ? `✓ ${label}` : label;
+      btn.className = "px-2.5 py-1 rounded-full font-mono text-[10px] font-bold cursor-pointer transition-all";
+      btn.style.cssText = active
+        ? "background:#047857;color:#ffffff;border:1px solid #065f46;"
+        : "background:#f8fafc;color:#334155;border:1px solid #cbd5e1;";
+      btn.addEventListener("click", onClick);
+      return btn;
+    };
+
+    box.innerHTML = "";
+    cfg.options.forEach((opt) => {
+      const active = curVal.toLowerCase() === opt.toLowerCase();
+      box.appendChild(
+        makeBtn(opt, active, () => {
+          inp.value = active ? "" : opt;
+          if (cfg.allowCustom) inp.classList.add("hidden");
+          _renderQvRadioChips(cfg);
+          _triggerQvAutoSave();
+        })
+      );
+    });
+    if (cfg.allowCustom) {
+      box.appendChild(
+        makeBtn("Other", showOther, () => {
+          inp.classList.remove("hidden");
+          if (isPreset) inp.value = "";
+          inp.focus();
+          _renderQvRadioChips(cfg);
+        })
+      );
+      if (showOther) inp.classList.remove("hidden");
+    }
+  }
+
+  function _renderQvBusinessChips() {
+    const box = document.getElementById("qvChipsBusinessActivity");
+    const ta = document.getElementById("qvBusinessActivity");
+    if (!box || !ta) return;
+    const curText = String(ta.value || "");
+    const curLow = curText.toLowerCase();
+    box.innerHTML = "";
+    QV_BUSINESS_CHIPS.forEach((chip) => {
+      const active = curLow.includes(chip.toLowerCase());
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = active ? `✓ ${chip}` : `+ ${chip}`;
+      btn.className = "px-2 py-1 rounded-full font-mono text-[10px] font-bold cursor-pointer transition-all";
+      btn.style.cssText = active
+        ? "background:#047857;color:#ffffff;border:1px solid #065f46;"
+        : "background:#f8fafc;color:#334155;border:1px solid #cbd5e1;";
+      btn.addEventListener("click", () => {
+        const parts = String(ta.value || "")
+          .split(/\s*&\s*|\s*,\s*/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const idx = parts.findIndex((p) => p.toLowerCase() === chip.toLowerCase());
+        if (idx >= 0) {
+          parts.splice(idx, 1);
+        } else {
+          parts.push(chip);
+        }
+        ta.value = parts.join(" & ");
+        _renderQvBusinessChips();
+        _triggerQvAutoSave();
+      });
+      box.appendChild(btn);
+    });
+  }
+
+  function _triggerQvAutoSave() {
+    try {
+      if (typeof window.schedulePwaFormAutoSave === "function") {
+        window.schedulePwaFormAutoSave();
+      }
+    } catch (_) {}
+  }
+
+  function collectQuotationVerificationData() {
+    const g = (id) => {
+      const el = document.getElementById(id);
+      return el ? String(el.value || "").trim() : "";
+    };
+    const pName = g("qvPersonMetName");
+    const pPhone = g("qvPersonMetPhone");
+    const pRole = g("qvPersonMetRole");
+    const personMetFormatted = [pName, pPhone, pRole].filter(Boolean).join(" - ");
+    return {
+      person_met_name: pName,
+      person_met_phone: pPhone,
+      person_met_role: pRole,
+      person_met_formatted: personMetFormatted,
+      firm_type: g("qvFirmType"),
+      firm_name: g("qvFirmName"),
+      premises_address: g("qvPremisesAddress"),
+      business_years: g("qvBusinessYears"),
+      business_activity: g("qvBusinessActivity"),
+      property_ownership: g("qvPropertyOwnership"),
+      property_owner_name: g("qvPropertyOwnerName"),
+      labour_staff: g("qvLabourStaff"),
+      buyer_firm_name: g("qvBuyerFirmName"),
+      quotation_date: g("qvQuotationDate"),
+      principal_supplier: g("qvPrincipalSupplier"),
+      bank_name_branch: g("qvBankNameBranch"),
+      bank_account_no: g("qvBankAccountNo"),
+      bank_account_type: g("qvBankAccountType") || "Current A/c.",
+      bank_ifsc: g("qvBankIfsc").toUpperCase(),
+    };
+  }
+
+  function _hydrateQuotationVerificationFields(qv, c, publicMeta) {
+    const d = qv && typeof qv === "object" ? qv : {};
+    const s = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = val || "";
+    };
+    s("qvPersonMetName", d.person_met_name);
+    s("qvPersonMetPhone", d.person_met_phone);
+    s("qvPersonMetRole", d.person_met_role);
+    s("qvFirmType", d.firm_type);
+    s("qvFirmName", d.firm_name || (c && c.firm_name) || (c && c.applicant) || "");
+    const fallbackAddr =
+      d.premises_address ||
+      (publicMeta && (publicMeta.office_address || publicMeta.target_address)) ||
+      (c && (c.office_address || c.address)) ||
+      "";
+    s("qvPremisesAddress", fallbackAddr);
+    s("qvBusinessYears", d.business_years);
+    s("qvBusinessActivity", d.business_activity);
+    s("qvPropertyOwnership", d.property_ownership);
+    s("qvPropertyOwnerName", d.property_owner_name);
+    s("qvLabourStaff", d.labour_staff);
+    s("qvBuyerFirmName", d.buyer_firm_name);
+    s("qvQuotationDate", d.quotation_date);
+    s("qvPrincipalSupplier", d.principal_supplier);
+    s("qvBankNameBranch", d.bank_name_branch);
+    s("qvBankAccountNo", d.bank_account_no);
+    s("qvBankAccountType", d.bank_account_type || "Current A/c.");
+    s("qvBankIfsc", d.bank_ifsc);
+
+    QV_RADIO_CONFIGS.forEach(_renderQvRadioChips);
+    _renderQvBusinessChips();
+  }
+
+  function _bindQvListenersOnce() {
+    if (_qvListenersBound) return;
+    _qvListenersBound = true;
+    [
+      "qvPersonMetName", "qvPersonMetPhone", "qvPersonMetRole", "qvFirmType", "qvFirmName",
+      "qvPremisesAddress", "qvBusinessYears", "qvBusinessActivity", "qvPropertyOwnership",
+      "qvPropertyOwnerName", "qvLabourStaff", "qvBuyerFirmName", "qvQuotationDate",
+      "qvPrincipalSupplier", "qvBankNameBranch", "qvBankAccountNo", "qvBankAccountType", "qvBankIfsc",
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("input", () => {
+        if (id === "qvBusinessActivity") _renderQvBusinessChips();
+        const cfg = QV_RADIO_CONFIGS.find((x) => x.inputId === id);
+        if (cfg) _renderQvRadioChips(cfg);
+        _triggerQvAutoSave();
+      });
+      el.addEventListener("change", _triggerQvAutoSave);
+    });
+    const togBtn = document.getElementById("qvToggleStdOfficeBtn");
+    if (togBtn) {
+      togBtn.addEventListener("click", () => {
+        _qvStdOfficeExpanded = !_qvStdOfficeExpanded;
+        const stdWrap = document.getElementById("officeFieldsWrap");
+        if (stdWrap) stdWrap.classList.toggle("hidden", !_qvStdOfficeExpanded);
+        const lbl = document.getElementById("qvToggleStdOfficeLabel");
+        if (lbl) {
+          lbl.textContent = _qvStdOfficeExpanded
+            ? "Hide Extra Standard Office Fields ▴"
+            : "Show Extra Standard Office Fields (Landmark / Assets / Remarks) ▾";
+        }
+      });
+    }
+  }
+
+  function syncQuotationVerificationUiForCase(c, publicMeta) {
+    _bindQvListenersOnce();
+    const sec = document.getElementById("quotationVerificationSection");
+    const resCard = document.getElementById("pwaResidenceModuleCard");
+    const notice = document.getElementById("qvNoHomeVisitNotice");
+    const tabRes = document.getElementById("pwaTabResidence");
+    const tabOff = document.getElementById("pwaTabOffice");
+    const stdWrap = document.getElementById("officeFieldsWrap");
+    if (!sec) return;
+
+    const isQv = _isQuotationVerificationCase(c, publicMeta);
+    if (!isQv) {
+      sec.classList.add("hidden");
+      if (notice) notice.classList.add("hidden");
+      if (resCard) resCard.classList.remove("hidden");
+      if (tabRes) tabRes.classList.remove("hidden");
+      if (tabOff) {
+        const sp = tabOff.querySelector("span:last-child");
+        if (sp && sp.textContent.includes("Supplier / Factory")) {
+          sp.textContent = "Office Evidence (ઓફીસ / શાળા - 4)";
+        }
+      }
+      _qvHydratedCaseKey = null;
+      _qvHydratedFromServer = false;
+      return;
+    }
+
+    // Quotation Verification active: NO Home Visit! Hide Module 2 + Residence Photo Tab, switch to Supplier/Factory Visit Photos!
+    sec.classList.remove("hidden");
+    if (notice) notice.classList.remove("hidden");
+    if (resCard) resCard.classList.add("hidden");
+    if (tabRes) tabRes.classList.add("hidden");
+    if (tabOff) {
+      tabOff.classList.remove("hidden");
+      const sp = tabOff.querySelector("span:last-child");
+      if (sp) sp.textContent = "Supplier / Factory Visit Photos (4)";
+    }
+    if (typeof currentPwaFolder !== "undefined" && currentPwaFolder === "residence" && typeof window.switchPwaPhotoFolder === "function") {
+      window.switchPwaPhotoFolder("office");
+    }
+
+    const caseKey = c ? String(c.id || c.case_no || "") : "";
+    const isNewCase = caseKey !== _qvHydratedCaseKey;
+    const serverQv = publicMeta && publicMeta.quotation_verification ? publicMeta.quotation_verification : null;
+
+    if (isNewCase) {
+      _qvHydratedCaseKey = caseKey;
+      _qvHydratedFromServer = Boolean(publicMeta);
+      _qvStdOfficeExpanded = false;
+      let localQv = null;
+      if (c && typeof window.loadPwaFormDraftLocally === "function") {
+        try {
+          const ld = window.loadPwaFormDraftLocally(c.id, c.case_no);
+          if (ld && ld.quotation_verification && _hasAnyQuotationVerificationAnswer(ld.quotation_verification)) {
+            localQv = ld.quotation_verification;
+          }
+        } catch (_) {}
+      }
+      _hydrateQuotationVerificationFields(localQv || serverQv || {}, c, publicMeta);
+      const lbl = document.getElementById("qvToggleStdOfficeLabel");
+      if (lbl) lbl.textContent = "Show Extra Standard Office Fields (Landmark / Assets / Remarks) ▾";
+    } else if (publicMeta && !_qvHydratedFromServer) {
+      _qvHydratedFromServer = true;
+      if (!_hasAnyQuotationVerificationAnswer(collectQuotationVerificationData()) && serverQv) {
+        _hydrateQuotationVerificationFields(serverQv, c, publicMeta);
+      }
+    }
+
+    if (stdWrap) stdWrap.classList.toggle("hidden", !_qvStdOfficeExpanded);
+    const fOcc = document.getElementById("formOccupation");
+    if (fOcc && (fOcc.value === "Job" || !fOcc.value)) {
+      fOcc.value = "Business";
+    }
   }
 
   function _syncAllChips() {

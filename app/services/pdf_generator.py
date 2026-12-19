@@ -496,6 +496,216 @@ def generate_certified_cpv_report(
         story.append(Paragraph(f"{page_num} | P a g e", page_num_style))
         story.append(Spacer(1, 4))
 
+    # ================= SPECIAL FORMAT: QUOTATION / PROFORMA INVOICE VERIFICATION (NO HOME VISIT) =================
+    # Matches Naimish N. Shah & Co.'s official "Authentication of Quotation/Proforma Invoice"
+    # certificate (e.g. Vedant Industries Report) + Supplier Field Visit Summary + Visit Pics.
+    qv_data = field_form.get("quotation_verification") if isinstance(field_form, dict) and isinstance(field_form.get("quotation_verification"), dict) else {}
+    _is_qv_loan = (
+        "quotation" in str(loan_type or "").lower()
+        or "proforma" in str(loan_type or "").lower()
+        or "-QV-" in str(case_no or "").upper()
+        or any(str(v or "").strip() for k, v in qv_data.items() if k != "bank_account_type")
+    )
+    if _is_qv_loan:
+        from datetime import timedelta as _td_qv, timezone as _tz_qv
+        ist_now_qv = datetime.now(_tz_qv(_td_qv(hours=5, minutes=30)))
+        qv_rep_date = str(case_data.get("report_date") or "").replace("-", "/") or ist_now_qv.strftime("%d/%m/%Y")
+        qv_visit_date = str((field_form.get("visit_date") if isinstance(field_form, dict) else None) or qv_rep_date).replace("-", "/")
+        qv_udin = udin or f"26033747QV{ist_now_qv.strftime('%y%m%d%H%M')}"
+        qv_firm = (
+            qv_data.get("firm_name")
+            or (field_form.get("office_details") or {}).get("firm_name")
+            or (applicant_name if applicant_name != NOT_CAPTURED else None)
+            or "Supplier Firm"
+        )
+        qv_firm_disp = qv_firm if re.match(r"^\s*M/?s\.?\s", str(qv_firm), re.I) else f"M/s. {qv_firm}"
+        qv_addr = (
+            qv_data.get("premises_address")
+            or case_data.get("office_address")
+            or (field_form.get("office_details") or {}).get("address")
+            or (target_address if target_address != NOT_CAPTURED else None)
+            or NOT_CAPTURED
+        )
+        qv_buyer = qv_data.get("buyer_firm_name") or (applicant_name if applicant_name != NOT_CAPTURED and str(applicant_name).strip().lower() != str(qv_firm).strip().lower() else "")
+        qv_quote_dt = qv_data.get("quotation_date") or ""
+        qv_principal = qv_data.get("principal_supplier") or ""
+        qv_activity = qv_data.get("business_activity") or (field_form.get("office_details") or {}).get("position") or "Business / Manufacturing & Supply Works"
+        qv_bank_name = qv_data.get("bank_name_branch") or ""
+        qv_bank_ac = qv_data.get("bank_account_no") or ""
+        qv_bank_type = qv_data.get("bank_account_type") or "Current A/c."
+        qv_bank_ifsc = qv_data.get("bank_ifsc") or ""
+
+        cert_body = ParagraphStyle(
+            "QvCertBody", parent=styles["Normal"], fontName="Helvetica",
+            fontSize=10.5, leading=15, textColor=colors.HexColor("#0F172A"), spaceAfter=8,
+        )
+        cert_bold = ParagraphStyle(
+            "QvCertBold", parent=cert_body, fontName="Helvetica-Bold",
+        )
+        cert_sub = ParagraphStyle(
+            "QvCertSub", parent=cert_bold, fontSize=11, leading=15, spaceBefore=6, spaceAfter=8,
+        )
+
+        # PAGE 1: Authentication of Quotation/Proforma Invoice Certificate Letter
+        add_firm_header(1)
+        to_block = f"<b>To,<br/>The Branch Manager,<br/>{bank_name},</b>"
+        if branch and branch != NOT_CAPTURED:
+            to_block += f"<br/><b>{branch}</b>"
+        hdr_row = Table(
+            [[Paragraph(to_block, cert_body), Paragraph(f"<b>Date: {qv_rep_date}</b>", ParagraphStyle("QvDt", parent=cert_body, alignment=2))]],
+            colWidths=[5.1 * inch, 2.4 * inch],
+        )
+        hdr_row.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+        story.append(hdr_row)
+        story.append(Spacer(1, 6))
+        story.append(Paragraph("Dear Sir,", cert_body))
+        story.append(Paragraph("<u>Sub: Authentication of Quotation/Proforma Invoice</u>", cert_sub))
+        story.append(Paragraph(
+            f"Pursuant to your request on the above subject we have to state that, we have carried out visit on "
+            f"<b>{qv_visit_date}</b> of <b>{qv_firm_disp}</b> Situated at {qv_addr}.",
+            cert_body,
+        ))
+        if qv_buyer or qv_quote_dt or qv_principal:
+            sup_ref = f"said supplier of <b>{qv_principal}</b>" if qv_principal else f"said supplier <b>{qv_firm_disp}</b>"
+            dt_ref = f" dated <b>{qv_quote_dt}</b>" if qv_quote_dt else ""
+            buyer_ref = f" to the applicant <b>{qv_buyer}</b>" if qv_buyer else ""
+            story.append(Paragraph(
+                f"This is to further state that, {sup_ref} has issued a Quotation/ Proforma invoice{dt_ref}{buyer_ref}.",
+                cert_body,
+            ))
+
+        if qv_bank_name or qv_bank_ac or qv_bank_ifsc:
+            story.append(Paragraph(
+                "The Supplier of the applicant firm has furnished following bank details where payment shall be credited viz:",
+                cert_body,
+            ))
+            bank_cell_lines = "<br/>".join(filter(None, [
+                qv_bank_name,
+                f"A/C. NO: {qv_bank_ac}" if qv_bank_ac else "",
+            ])) or NOT_CAPTURED
+            t_qv_bk = Table(
+                [
+                    [Paragraph("<b><u>Name of the Bank</u></b>", table_cell_bold), Paragraph("<b><u>Type of Account</u></b>", table_cell_bold), Paragraph("<b><u>IFSC Code</u></b>", table_cell_bold)],
+                    [Paragraph(bank_cell_lines, table_cell_style), Paragraph(qv_bank_type, table_cell_style), Paragraph(qv_bank_ifsc or NOT_CAPTURED, table_cell_bold)],
+                ],
+                colWidths=[3.3 * inch, 2.0 * inch, 2.2 * inch],
+            )
+            t_qv_bk.setStyle(TableStyle([
+                ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#0F172A")),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#334155")),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ]))
+            story.append(t_qv_bk)
+            story.append(Spacer(1, 10))
+
+        story.append(Paragraph(
+            f"This is to certify that, the said quotation/Proforma invoice is bona-fide and "
+            f"<b>{qv_firm_disp}</b> Situated at {qv_addr}. {qv_activity}.",
+            cert_body,
+        ))
+        story.append(Spacer(1, 6))
+
+        # Field Visit Verification Summary Table (All 8 CA Office Questionnaire Points — Business Only, No Home Visit)
+        qv_summary_rows = [
+            [Paragraph("<b>Field Verification Parameter (Supplier / Factory Visit — No Home Visit)</b>", table_hdr_style), Paragraph("<b>Verified Observation</b>", table_hdr_style)],
+            [Paragraph("<b>1. Person Met (Name / Mobile / Role)</b>", table_cell_bold), Paragraph(qv_data.get("person_met_formatted") or (field_form.get("office_details") or {}).get("who_meet") or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>2. Type of Firm (Constitution)</b>", table_cell_bold), Paragraph(qv_data.get("firm_type") or (field_form.get("office_details") or {}).get("firm_type") or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>3. Supplier Firm Name</b>", table_cell_bold), Paragraph(str(qv_firm), table_cell_bold)],
+            [Paragraph("<b>4. Business Years (Vintage)</b>", table_cell_bold), Paragraph(qv_data.get("business_years") or (field_form.get("office_details") or {}).get("established_since") or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>5. Business / Products / Manufacturing</b>", table_cell_bold), Paragraph(qv_activity, table_cell_style)],
+            [Paragraph("<b>6. Business Property Ownership</b>", table_cell_bold), Paragraph(qv_data.get("property_ownership") or (field_form.get("office_details") or {}).get("premises_ownership") or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>7. Property Owner / Landlord Name</b>", table_cell_bold), Paragraph(qv_data.get("property_owner_name") or (field_form.get("office_details") or {}).get("premises_owner") or NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>8. Labour / Workshop Staff</b>", table_cell_bold), Paragraph(qv_data.get("labour_staff") or (field_form.get("office_details") or {}).get("employees") or NOT_CAPTURED, table_cell_style)],
+        ]
+        t_qv_sum = Table(qv_summary_rows, colWidths=[2.9 * inch, 4.6 * inch])
+        t_qv_sum.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1E3A8A")),
+            ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#1E3A8A")),
+            ("INNERGRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ("LEFTPADDING", (0, 0), (-1, -1), 6),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ]))
+        story.append(t_qv_sum)
+        story.append(Spacer(1, 14))
+
+        story.append(Paragraph("Thanking you.", cert_body))
+        sig_img_path = os.path.join("app", "static", "pranav_signature.png")
+        sig_right = [
+            Paragraph("<b>For, NAIMISH N. SHAH &amp; CO.</b>", ParagraphStyle("QvSig1", parent=cert_bold, alignment=1, spaceAfter=1)),
+            Paragraph("<b>CHARTERED ACCOUNTANTS</b>", ParagraphStyle("QvSig2", parent=cert_bold, alignment=1, spaceAfter=1)),
+            Paragraph("<b>(F.R. No. 106829W)</b>", ParagraphStyle("QvSig3", parent=cert_bold, alignment=1, spaceAfter=4)),
+        ]
+        if os.path.exists(sig_img_path):
+            sig_right.append(Image(sig_img_path, width=1.45 * inch, height=0.45 * inch, hAlign="CENTER"))
+        else:
+            sig_right.append(Spacer(1, 22))
+        sig_right.extend([
+            Paragraph("<b>(CA PRANAV N. SHAH)</b>", ParagraphStyle("QvSig4", parent=cert_bold, alignment=1, spaceBefore=3, spaceAfter=1)),
+            Paragraph("<b>PARTNER</b>", ParagraphStyle("QvSig5", parent=cert_bold, alignment=1, spaceAfter=1)),
+            Paragraph("<b>M. NO. : 033747</b>", ParagraphStyle("QvSig6", parent=cert_bold, alignment=1, spaceAfter=1)),
+            Paragraph(f"<b>UDIN: <font color='#1E40AF'>{qv_udin}</font></b>", ParagraphStyle("QvSig7", parent=cert_bold, alignment=1)),
+        ])
+        sig_tbl = Table([["", sig_right]], colWidths=[3.9 * inch, 3.6 * inch])
+        sig_tbl.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        story.append(KeepTogether(sig_tbl))
+
+        # PAGE 2: Visit Pics (All uploaded Supplier/Factory/Site photos — NO Home Visit section)
+        qv_photo_paths: List[str] = []
+        for _qd in (document_items or []):
+            _qdt = str(_qd.get("doc_type") or "").upper()
+            _qocr = _qd.get("ocr_data") or {}
+            if _qocr.get("source") == "pdf_ingest":
+                continue
+            if _qdt in ("AADHAAR_CARD", "PAN_CARD", "UTILITY_BILL", "SALARY_SLIP", "PROPERTY_TITLE_DEED", "FORM_16", "ITR_ACKNOWLEDGEMENT", "COMPUTATION_OF_INCOME", "PROFIT_LOSS_BALANCE_SHEET", "BANK_STATEMENT", "GST_CERTIFICATE"):
+                continue
+            _raw_p = _qd.get("watermarked_url") or _qd.get("storage_url") or ""
+            _cand = _raw_p.lstrip("/") if _raw_p.startswith("/storage_uploads/") else _raw_p
+            if _cand and os.path.exists(_cand) and _cand not in qv_photo_paths:
+                qv_photo_paths.append(_cand)
+
+        if qv_photo_paths:
+            story.append(PageBreak())
+            add_firm_header(2)
+            story.append(Paragraph("<u><b>Visit Pics:</b></u>", section_title_style))
+            story.append(Spacer(1, 6))
+            photo_rows = []
+            for idx_p in range(0, len(qv_photo_paths[:6]), 2):
+                row_imgs = []
+                for p_item in qv_photo_paths[idx_p:idx_p + 2]:
+                    try:
+                        row_imgs.append(Image(p_item, width=3.45 * inch, height=2.55 * inch, kind="proportional"))
+                    except Exception:
+                        row_imgs.append(Paragraph("[Visit Photo]", table_cell_style))
+                if len(row_imgs) == 1:
+                    row_imgs.append("")
+                photo_rows.append(row_imgs)
+            t_qv_pics = Table(photo_rows, colWidths=[3.75 * inch, 3.75 * inch])
+            t_qv_pics.setStyle(TableStyle([
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ]))
+            story.append(t_qv_pics)
+
+        doc.build(story)
+        sha256_hash = hashlib.sha256()
+        with open(output_pdf_path, "rb") as _f:
+            for _chunk in iter(lambda: _f.read(4096), b""):
+                sha256_hash.update(_chunk)
+        return {
+            "pdf_path": output_pdf_path,
+            "sha256": sha256_hash.hexdigest(),
+            "udin": qv_udin,
+        }
+
     # ================= PAGE 1 =================
     add_firm_header(1)
     story.append(Paragraph("Contact Point Verification (CPV) report for loan process", section_title_style))

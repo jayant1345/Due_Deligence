@@ -583,6 +583,30 @@ def build_field_agent_submitted_form_pdf(
         story.append(_kv_grid(btu_pairs, two_col=True))
         story.append(Spacer(1, 7))
 
+    # Quotation / Proforma Invoice Verification questionnaire block (rendered ONLY when populated)
+    qv = ff.get("quotation_verification") if isinstance(ff.get("quotation_verification"), dict) else None
+    if qv and any(str(v or "").strip() for k, v in qv.items() if k != "bank_account_type"):
+        story.append(_section_banner("E3. QUOTATION VERIFICATION — SUPPLIER / FACTORY FIELD VISIT QUESTIONNAIRE (NO HOME VISIT)"))
+        story.append(Spacer(1, 3))
+        qv_pairs = [
+            ("1. Person Met (Name / Mobile / Role)", qv.get("person_met_formatted")),
+            ("2. Type of Firm (Constitution)", qv.get("firm_type")),
+            ("3. Supplier Firm Name", qv.get("firm_name")),
+            ("3B. Supplier Premises Address", qv.get("premises_address")),
+            ("4. Business Years (Vintage)", qv.get("business_years")),
+            ("5. Business / Products / Manufacturing", qv.get("business_activity")),
+            ("6. Business Property Ownership", qv.get("property_ownership")),
+            ("7. Property Owner / Landlord Name", qv.get("property_owner_name")),
+            ("8. Labour / Workshop Staff", qv.get("labour_staff")),
+            ("9A. Applicant / Buyer Firm Name", qv.get("buyer_firm_name")),
+            ("9B. Quotation / Proforma Date", qv.get("quotation_date")),
+            ("9C. Supplier Bank & Branch", qv.get("bank_name_branch")),
+            ("9D. Supplier Bank A/c No. & Type", " / ".join(filter(None, [qv.get("bank_account_no"), qv.get("bank_account_type")])) or None),
+            ("9E. Supplier Bank IFSC Code", qv.get("bank_ifsc")),
+        ]
+        story.append(_kv_grid(qv_pairs, two_col=True))
+        story.append(Spacer(1, 7))
+
     # -------------------------------------------------------------------------
     # 7. CO-APPLICANT (APPLICANT 2) & ADDITIONAL CO-APPLICANTS (3..5)
     # -------------------------------------------------------------------------

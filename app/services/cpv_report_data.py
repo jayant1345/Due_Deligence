@@ -1069,6 +1069,28 @@ async def assemble_cpv_report_data(
             applicant_office_form["occupation"] = "Business"
         if not applicant_office_form.get("position") and not applicant_office_form.get("designation"):
             applicant_office_form["position"] = "Builder / Developer"
+    qv_raw = form.get("quotation_verification") if isinstance(form.get("quotation_verification"), dict) else None
+    if qv_raw:
+        if qv_raw.get("firm_name") and not applicant_office_form.get("firm_name"):
+            applicant_office_form["firm_name"] = qv_raw["firm_name"]
+        if qv_raw.get("firm_type") and not applicant_office_form.get("firm_type"):
+            applicant_office_form["firm_type"] = qv_raw["firm_type"]
+        if qv_raw.get("premises_address") and not applicant_office_form.get("address"):
+            applicant_office_form["address"] = qv_raw["premises_address"]
+        if qv_raw.get("business_years") and not applicant_office_form.get("established_since"):
+            applicant_office_form["established_since"] = qv_raw["business_years"]
+        if qv_raw.get("business_activity") and not applicant_office_form.get("position"):
+            applicant_office_form["position"] = qv_raw["business_activity"]
+        if qv_raw.get("property_ownership") and not applicant_office_form.get("premises_ownership"):
+            applicant_office_form["premises_ownership"] = qv_raw["property_ownership"]
+        if qv_raw.get("property_owner_name") and not applicant_office_form.get("premises_owner"):
+            applicant_office_form["premises_owner"] = qv_raw["property_owner_name"]
+        if qv_raw.get("labour_staff") and not applicant_office_form.get("employees"):
+            applicant_office_form["employees"] = qv_raw["labour_staff"]
+        if qv_raw.get("person_met_formatted") and not applicant_office_form.get("who_meet"):
+            applicant_office_form["who_meet"] = qv_raw["person_met_formatted"]
+        if not applicant_office_form.get("occupation"):
+            applicant_office_form["occupation"] = "Business"
     if form.get("age_community") or form.get("age"):
         applicant_office_form.setdefault("age", form.get("age_community") or form.get("age"))
 
@@ -1774,4 +1796,5 @@ async def assemble_cpv_report_data(
         "signature_path": sig_path,
         "cross_check": summary,
         "builder_tie_up": btu_raw,
+        "quotation_verification": qv_raw,
     })

@@ -187,6 +187,7 @@ async def submit_field_visit_form(
         "amended_target_address",
         "amended_co_applicant_address",
         "builder_tie_up",
+        "quotation_verification",
         "billing_tracker",
         "cancellation",
     )

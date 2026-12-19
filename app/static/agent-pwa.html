@@ -530,8 +530,17 @@
         </div>
       </div>
 
+      <!-- Quotation / Proforma Invoice Verification Notice (shown ONLY when Loan Type is Quotation Verification — No Home Visit) -->
+      <div id="qvNoHomeVisitNotice" class="hidden p-3 rounded-xl flex items-center gap-2.5 text-xs" style="background:#ecfdf5;border:1.5px solid #10b981;color:#065f46;">
+        <span class="material-symbols-outlined text-[22px] shrink-0" style="color:#059669;">factory</span>
+        <div>
+          <div class="font-headline font-bold">Quotation / Proforma Invoice Verification — Business / Factory Visit Only</div>
+          <div class="font-mono text-[10px] mt-0.5">No Home Visit required for this loan type. Complete the Supplier / Factory questionnaire below &amp; capture Supplier Visit Photos.</div>
+        </div>
+      </div>
+
       <!-- MODULE 2: Residential Details & Borrower Verification (ઘર ની વિગત - PAGE 2 TO 7) -->
-      <div class="p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/80 space-y-3.5">
+      <div id="pwaResidenceModuleCard" class="p-3.5 rounded-xl bg-surface-container-low border border-outline-variant/80 space-y-3.5">
         <div class="flex items-center justify-between pb-1 border-b border-outline-variant/60">
           <div class="flex items-center gap-2">
             <span class="material-symbols-outlined text-secondary text-[20px]">home</span>
@@ -1103,6 +1112,140 @@
             <button type="button" id="btuToggleStdOfficeBtn" class="cursor-pointer w-full py-1.5 px-3 rounded-lg text-[11px] font-mono font-bold flex items-center justify-center gap-1" style="background:#ffffff;color:#475569;border:1px dashed #94a3b8;">
               <span class="material-symbols-outlined text-[15px]">tune</span>
               <span id="btuToggleStdOfficeLabel">Show Extra Standard Office Fields (Landmark / Ownership / Assets / Remarks) ▾</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- SPECIAL QUESTIONNAIRE: QUOTATION / PROFORMA INVOICE VERIFICATION (SUPPLIER / FACTORY VISIT — NO HOME VISIT)
+             Automatically shown ONLY when Loan Facility is "Quotation Verification" (or case ref contains -QV-). -->
+        <div id="quotationVerificationSection" class="hidden space-y-3 rounded-xl p-3" style="background:#ecfdf5;border:1.5px solid #10b981;">
+          <div class="flex items-center justify-between gap-2 flex-wrap pb-2" style="border-bottom:1px solid #a7f3d0;">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-[20px]" style="color:#047857;">factory</span>
+              <div>
+                <div class="font-headline font-bold text-xs sm:text-sm" style="color:#064e3b;">Quotation Verification — Supplier / Factory Field Visit</div>
+                <div class="font-mono text-[10px]" style="color:#065f46;">સપ્લાયર / ફેક્ટરી તપાસ પ્રશ્નાવલી (No Home Visit • Tap Chips)</div>
+              </div>
+            </div>
+            <span class="font-mono text-[9px] px-2 py-0.5 rounded-full font-bold uppercase" style="background:#d1fae5;color:#065f46;border:1px solid #10b981;">Quotation Verification</span>
+          </div>
+
+          <!-- 1. Person Met (Name - Mobile - Designation) -->
+          <div class="p-2.5 rounded-lg bg-white space-y-2" style="border:1px solid #a7f3d0;">
+            <label class="font-mono text-[10px] font-bold block" style="color:#064e3b;">1. Person Met — Name, Mobile &amp; Designation (કોને મળ્યા — નામ, નંબર અને હોદ્દો)*</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <input id="qvPersonMetName" type="text" placeholder="e.g. Chandubhai Savaliya" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+              <input id="qvPersonMetPhone" type="tel" inputmode="numeric" placeholder="Mobile (e.g. 9974943630)" class="w-full text-xs font-mono font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+            </div>
+            <div>
+              <span class="font-mono text-[10px] text-outline block mb-1">Designation / Role (હોદ્દો પસંદ કરો):</span>
+              <div id="qvChipsPersonMetRole" class="flex flex-wrap gap-1.5"></div>
+              <input id="qvPersonMetRole" type="text" placeholder="Type custom role..." class="hidden mt-1.5 w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+            </div>
+          </div>
+
+          <!-- 2. Firm Type & 3. Firm Name & Premises Address -->
+          <div class="p-2.5 rounded-lg bg-white space-y-2.5" style="border:1px solid #a7f3d0;">
+            <div>
+              <label class="font-mono text-[10px] font-bold block mb-1" style="color:#064e3b;">2. Type of Firm (ફર્મ નો પ્રકાર — Proprietorship / Partnership / LLP / Pvt Ltd)*</label>
+              <div id="qvChipsFirmType" class="flex flex-wrap gap-1.5"></div>
+              <input id="qvFirmType" type="text" placeholder="Type custom firm constitution..." class="hidden mt-1.5 w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+            </div>
+            <div>
+              <label class="font-mono text-[10px] font-bold block mb-1" style="color:#064e3b;">3. Supplier Firm Name (સપ્લાયર ફર્મનું નામ)*</label>
+              <input id="qvFirmName" type="text" placeholder="e.g. Vedant Industries" class="w-full text-xs font-bold rounded-lg border border-outline-variant bg-white p-2 text-primary-container"/>
+            </div>
+            <div>
+              <label class="font-mono text-[10px] font-bold block mb-1 text-outline">Supplier Factory / Business Premises Address (સરનામું — Editable)</label>
+              <input id="qvPremisesAddress" type="text" placeholder="e.g. Plot No. 119, Vidya Ind. Estate, Odhav GIDC, Ahmedabad-382415" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+            </div>
+          </div>
+
+          <!-- 4. Business Years -->
+          <div class="p-2.5 rounded-lg bg-white space-y-1.5" style="border:1px solid #a7f3d0;">
+            <label class="font-mono text-[10px] font-bold block" style="color:#064e3b;">4. Business Years (ધંધો કેટલા વર્ષથી ચાલે છે)*</label>
+            <div id="qvChipsBusinessYears" class="flex flex-wrap gap-1.5"></div>
+            <input id="qvBusinessYears" type="text" placeholder="e.g. 5 Years" class="mt-1.5 w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+          </div>
+
+          <!-- 5. Nature of Business / Manufacturing / Products -->
+          <div class="p-2.5 rounded-lg bg-white space-y-2" style="border:1px solid #a7f3d0;">
+            <label class="font-mono text-[10px] font-bold block" style="color:#064e3b;">5. Business / Manufacturing / Products (ધંધાની વિગત)*</label>
+            <div id="qvChipsBusinessActivity" class="flex flex-wrap gap-1.5"></div>
+            <textarea id="qvBusinessActivity" rows="2" placeholder="e.g. Power Press &amp; CNC Cutting &amp; UV Inkjet &amp; Air Cooled Machine Manufacturing" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"></textarea>
+          </div>
+
+          <!-- 6. Business Property Ownership & 7. Property Owner / Landlord Name -->
+          <div class="p-2.5 rounded-lg bg-white space-y-2.5" style="border:1px solid #a7f3d0;">
+            <div>
+              <label class="font-mono text-[10px] font-bold block mb-1" style="color:#064e3b;">6. Business Property Ownership (જગ્યાની માલિકી — Rented / Owned)*</label>
+              <div id="qvChipsPropertyOwnership" class="flex flex-wrap gap-1.5"></div>
+              <input id="qvPropertyOwnership" type="text" placeholder="Type ownership status..." class="hidden mt-1.5 w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+            </div>
+            <div>
+              <label class="font-mono text-[10px] font-bold block mb-1" style="color:#064e3b;">7. Property Owner / Landlord Name (જગ્યાના માલિકનું નામ)*</label>
+              <input id="qvPropertyOwnerName" type="text" placeholder="e.g. Kuttarmal Suthar" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+            </div>
+          </div>
+
+          <!-- 8. Labour / Workshop Staff Count -->
+          <div class="p-2.5 rounded-lg bg-white space-y-1.5" style="border:1px solid #a7f3d0;">
+            <label class="font-mono text-[10px] font-bold block" style="color:#064e3b;">8. Labour / Workshop Staff (કુલ કારીગર / સ્ટાફ)*</label>
+            <div id="qvChipsLabourStaff" class="flex flex-wrap gap-1.5"></div>
+            <input id="qvLabourStaff" type="text" placeholder="Exact count (e.g. 7)" class="mt-1.5 w-full text-xs font-mono font-bold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+          </div>
+
+          <!-- 9. Optional Quotation & Supplier Bank Details (For Authentication Certificate) -->
+          <details class="p-2.5 rounded-lg bg-white" style="border:1px dashed #6ee7b7;">
+            <summary class="font-mono text-[10px] font-bold cursor-pointer select-none" style="color:#047857;">
+              + Quotation / Proforma Invoice &amp; Supplier Bank Details (Optional — Direct to Certificate) ▾
+            </summary>
+            <div class="mt-2.5 space-y-2 text-xs">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label class="font-mono text-[10px] text-outline block mb-0.5">Applicant / Buyer Firm Name</label>
+                  <input id="qvBuyerFirmName" type="text" placeholder="e.g. M/s. Aruna Enterprise" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+                </div>
+                <div>
+                  <label class="font-mono text-[10px] text-outline block mb-0.5">Quotation / Proforma Date</label>
+                  <input id="qvQuotationDate" type="text" placeholder="DD/MM/YYYY (e.g. 15/10/2026)" class="w-full text-xs font-mono font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+                </div>
+              </div>
+              <div>
+                <label class="font-mono text-[10px] text-outline block mb-0.5">Principal / Brand Supplier (if dealer/sub-supplier, optional)</label>
+                <input id="qvPrincipalSupplier" type="text" placeholder="e.g. M/s. Australian Premium Solar (leave blank if direct)" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label class="font-mono text-[10px] text-outline block mb-0.5">Supplier Bank Name &amp; Branch</label>
+                  <input id="qvBankNameBranch" type="text" placeholder="e.g. Kotak Mahindra Bank, Nikol" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+                </div>
+                <div>
+                  <label class="font-mono text-[10px] text-outline block mb-0.5">Supplier Account Number</label>
+                  <input id="qvBankAccountNo" type="text" placeholder="e.g. 9150098493" class="w-full text-xs font-mono font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label class="font-mono text-[10px] text-outline block mb-0.5">Account Type</label>
+                  <select id="qvBankAccountType" class="w-full text-xs font-semibold rounded-lg border border-outline-variant bg-white p-2 text-on-surface">
+                    <option value="Current A/c." selected>Current A/c.</option>
+                    <option value="CC / OD A/c.">CC / OD A/c.</option>
+                    <option value="Savings A/c.">Savings A/c.</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="font-mono text-[10px] text-outline block mb-0.5">IFSC Code</label>
+                  <input id="qvBankIfsc" type="text" placeholder="e.g. KKBK0002603" class="w-full text-xs font-mono font-bold uppercase rounded-lg border border-outline-variant bg-white p-2 text-on-surface"/>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div class="pt-0.5">
+            <button type="button" id="qvToggleStdOfficeBtn" class="cursor-pointer w-full py-1.5 px-3 rounded-lg text-[11px] font-mono font-bold flex items-center justify-center gap-1" style="background:#ffffff;color:#475569;border:1px dashed #94a3b8;">
+              <span class="material-symbols-outlined text-[15px]">tune</span>
+              <span id="qvToggleStdOfficeLabel">Show Extra Standard Office Fields (Landmark / Assets / Remarks) ▾</span>
             </button>
           </div>
         </div>
@@ -3438,7 +3581,7 @@
 
   <!-- Interactive JavaScript Engine -->
   <script src="/static/agent-pwa.js?v=21"></script>
-  <script src="/static/pwa-quick-chips.js?v=13"></script>
+  <script src="/static/pwa-quick-chips.js?v=14"></script>
 
   <!-- FIELD AGENT AUTHENTICATION MODAL -->
   <div id="agentLoginModal" class="hidden fixed inset-0 z-50 bg-slate-900/90 backdrop-blur-md flex items-center justify-center p-4">
