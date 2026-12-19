@@ -265,10 +265,19 @@ async def async_generate_report_pdf(
         "applicant_4_phone": loan_case.applicant_4_phone,
         "applicant_5_name": loan_case.applicant_5_name,
         "applicant_5_phone": loan_case.applicant_5_phone,
+        "applicant_6_name": loan_case.applicant_6_name,
+        "applicant_6_phone": loan_case.applicant_6_phone,
+        "applicant_7_name": loan_case.applicant_7_name,
+        "applicant_7_phone": loan_case.applicant_7_phone,
+        "applicant_8_name": loan_case.applicant_8_name,
+        "applicant_8_phone": loan_case.applicant_8_phone,
         "applicant_home_sharing": loan_case.applicant_home_sharing,
         "applicant_3_address": loan_case.applicant_3_address,
         "applicant_4_address": loan_case.applicant_4_address,
         "applicant_5_address": loan_case.applicant_5_address,
+        "applicant_6_address": loan_case.applicant_6_address,
+        "applicant_7_address": loan_case.applicant_7_address,
+        "applicant_8_address": loan_case.applicant_8_address,
     }
 
     # CA office-settable report date, per their explicit request, so the certified report can be

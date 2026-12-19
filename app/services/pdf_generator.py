@@ -505,7 +505,7 @@ def generate_certified_cpv_report(
     if co_applicant_name:
         loan_persons_text += f"<br/>Co-Applicant: <b>{co_applicant_name}</b>"
     extra_cos_pdf = (field_form.get("extra_co_applicants") if isinstance(field_form, dict) and isinstance(field_form.get("extra_co_applicants"), list) else [])
-    for slot_i in (3, 4, 5):
+    for slot_i in (3, 4, 5, 6, 7, 8):
         s_nm = case_data.get(f"applicant_{slot_i}_name") or (field_form.get(f"applicant_{slot_i}_name") if isinstance(field_form, dict) else None)
         if not s_nm:
             ec_match = next((x for x in extra_cos_pdf if isinstance(x, dict) and x.get("slot") == slot_i), None)
@@ -1115,8 +1115,8 @@ def generate_certified_cpv_report(
         story.append(t_anxA_p3_co)
         story.append(Spacer(1, 8))
 
-    # Render Annexure A Identity table for any additional Co-Applicants (Applicants 3, 4, 5)
-    for slot_i in (3, 4, 5):
+    # Render Annexure A Identity table for any additional Co-Applicants (Applicants 3..8)
+    for slot_i in (3, 4, 5, 6, 7, 8):
         ec_item = next((x for x in extra_cos_pdf if isinstance(x, dict) and x.get("slot") == slot_i), None)
         if not ec_item and (slot_i - 3) < len(extra_cos_pdf) and isinstance(extra_cos_pdf[slot_i - 3], dict):
             ec_item = extra_cos_pdf[slot_i - 3]
@@ -1513,10 +1513,10 @@ def generate_certified_cpv_report(
         ]))
         story.append(t_p5_co)
 
-    # Optional Office Verification Annexure 'B' for Applicants 3, 4, 5 when CA enabled Office Visit / address
+    # Optional Office Verification Annexure 'B' for Applicants 3..8 when CA enabled Office Visit / address
     _extra_off_visits_pdf = (field_form.get("extra_office_visits") if isinstance(field_form, dict) and isinstance(field_form.get("extra_office_visits"), dict) else {})
     _inc_apps_pdf = ((field_form.get("income_status") or {}).get("applicants") if isinstance(field_form, dict) and isinstance(field_form.get("income_status"), dict) else {})
-    for _slot_i in (3, 4, 5):
+    for _slot_i in (3, 4, 5, 6, 7, 8):
         _s_nm = case_data.get(f"applicant_{_slot_i}_name") or (field_form.get(f"applicant_{_slot_i}_name") if isinstance(field_form, dict) else None)
         _ec_row = next((x for x in extra_cos_pdf if isinstance(x, dict) and str(x.get("slot")) == str(_slot_i)), None) or {}
         if not _s_nm:
@@ -1881,7 +1881,7 @@ def generate_certified_cpv_report(
         f = str(doc.get("folder") or (doc.get("ocr_data") or {}).get("folder") or "").lower()
         if slot_num is not None:
             return f == f"work_{slot_num}"
-        return f in ("work_3", "work_4", "work_5")
+        return f in ("work_3", "work_4", "work_5", "work_6", "work_7", "work_8")
 
     def _is_co_work_doc(doc):
         if _is_extra_work_doc(doc):
@@ -1901,7 +1901,14 @@ def generate_certified_cpv_report(
     def _is_co_residence_doc(doc):
         return doc.get("folder") == "co_residence" or (doc.get("ocr_data") or {}).get("folder") == "co_residence"
 
-    residence_sorted_docs = [d for d in sorted_docs if not _is_work_doc(d) and not _is_co_work_doc(d) and not _is_extra_work_doc(d) and not _is_co_residence_doc(d)]
+    def _is_extra_home_doc(doc):
+        f = str(doc.get("folder") or (doc.get("ocr_data") or {}).get("folder") or "").lower()
+        return f in ("home_3", "home_4", "home_5", "home_6", "home_7", "home_8")
+
+    residence_sorted_docs = [
+        d for d in sorted_docs
+        if not _is_work_doc(d) and not _is_co_work_doc(d) and not _is_extra_work_doc(d) and not _is_co_residence_doc(d) and not _is_extra_home_doc(d)
+    ]
     co_residence_sorted_docs = [d for d in sorted_docs if _is_co_residence_doc(d)]
 
     # A doc explicitly tagged slot_number > 4 is a genuine "Additional Photo" from the PWA's
@@ -2201,8 +2208,8 @@ def generate_certified_cpv_report(
             ]))
             story.append(t_co_off_photos)
 
-    # ================= APPLICANTS 3/4/5 OPTIONAL OFFICE PREMISES VISIT PHOTOGRAPHS =================
-    for _es_slot in (3, 4, 5):
+    # ================= APPLICANTS 3..8 OPTIONAL OFFICE PREMISES VISIT PHOTOGRAPHS =================
+    for _es_slot in (3, 4, 5, 6, 7, 8):
         _es_off_docs = [d for d in sorted_docs if _is_extra_work_doc(d, _es_slot)]
         if not _es_off_docs:
             continue
@@ -2333,13 +2340,9 @@ def generate_certified_cpv_report(
         ]))
         story.append(t_co_res_photos)
 
-    # ================= ADDITIONAL APPLICANTS (SLOTS 3-5) =================
-    # Per bank rule, applicants 3-5 require only a home visit (no office) - printed as a
-    # compact additive section so it never disturbs the single/dual-applicant layout above.
-    # A slot sharing another applicant's home (applicant_home_sharing) cross-references that
-    # applicant's own residence gallery instead of duplicating the same photos.
+    # ================= ADDITIONAL APPLICANTS (SLOTS 3-8) =================
     extra_slots = []
-    for _slot in (3, 4, 5):
+    for _slot in (3, 4, 5, 6, 7, 8):
         _name = case_data.get(f"applicant_{_slot}_name")
         if _name:
             extra_slots.append((_slot, _name, case_data.get(f"applicant_{_slot}_phone") or NOT_CAPTURED))

@@ -158,6 +158,12 @@ async def submit_field_visit_form(
         "applicant_4_phone",
         "applicant_5_name",
         "applicant_5_phone",
+        "applicant_6_name",
+        "applicant_6_phone",
+        "applicant_7_name",
+        "applicant_7_phone",
+        "applicant_8_name",
+        "applicant_8_phone",
         "co_applicant_name",
         "co_applicant_contact",
         "co_applicant_age",
@@ -550,9 +556,9 @@ async def zero_lag_upload_document(
             watermarked_path = os.path.join(dir_name, f"wm_{base_name}")
 
             # Extract Office Address from field form data if workplace photo.
-            # Handle Applicant 3/4/5 optional office visits (folders "work_3", "work_4", "work_5")
+            # Handle Applicant 3..8 optional office visits (folders "work_3".."work_8")
             # BEFORE co_work/work checks because their doc_type reuses CO_OFFICE_*!
-            work_slot_match = norm_folder in ("work_3", "work_4", "work_5")
+            work_slot_match = norm_folder in ("work_3", "work_4", "work_5", "work_6", "work_7", "work_8")
             is_co_work = (not work_slot_match) and ((norm_folder == "co_work") or "CO_OFFICE" in doc_type_str)
             office_address = None
             ffd_wm = {}
@@ -584,7 +590,7 @@ async def zero_lag_upload_document(
 
             is_work = is_co_work or (norm_folder == "work") or ((not work_slot_match) and any(w in doc_type_str for w in ["OFFICE", "WORK", "FACADE", "NAMEBOARD", "DESK"]))
             is_co_residence = (norm_folder == "co_residence")
-            home_slot_match = norm_folder in ("home_3", "home_4", "home_5")
+            home_slot_match = norm_folder in ("home_3", "home_4", "home_5", "home_6", "home_7", "home_8")
             if work_slot_match:
                 slot_num = norm_folder.split("_")[1]
                 visit_type = f"APPLICANT {slot_num} WORKPLACE / OFFICE"

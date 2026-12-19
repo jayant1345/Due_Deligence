@@ -28,10 +28,19 @@ class CaseCreate(BaseModel):
     applicant_4_phone: Optional[str] = None
     applicant_5_name: Optional[str] = None
     applicant_5_phone: Optional[str] = None
+    applicant_6_name: Optional[str] = None
+    applicant_6_phone: Optional[str] = None
+    applicant_7_name: Optional[str] = None
+    applicant_7_phone: Optional[str] = None
+    applicant_8_name: Optional[str] = None
+    applicant_8_phone: Optional[str] = None
     applicant_home_sharing: Optional[str] = None
     applicant_3_address: Optional[str] = None
     applicant_4_address: Optional[str] = None
     applicant_5_address: Optional[str] = None
+    applicant_6_address: Optional[str] = None
+    applicant_7_address: Optional[str] = None
+    applicant_8_address: Optional[str] = None
     field_form_data: Optional[str] = None
 
 
@@ -56,10 +65,19 @@ class CaseUpdate(BaseModel):
     applicant_4_phone: Optional[str] = None
     applicant_5_name: Optional[str] = None
     applicant_5_phone: Optional[str] = None
+    applicant_6_name: Optional[str] = None
+    applicant_6_phone: Optional[str] = None
+    applicant_7_name: Optional[str] = None
+    applicant_7_phone: Optional[str] = None
+    applicant_8_name: Optional[str] = None
+    applicant_8_phone: Optional[str] = None
     applicant_home_sharing: Optional[str] = None
     applicant_3_address: Optional[str] = None
     applicant_4_address: Optional[str] = None
     applicant_5_address: Optional[str] = None
+    applicant_6_address: Optional[str] = None
+    applicant_7_address: Optional[str] = None
+    applicant_8_address: Optional[str] = None
     field_form_data: Optional[str] = None
     target_lat: Optional[float] = None
     target_lon: Optional[float] = None
@@ -101,10 +119,19 @@ class CaseResponse(BaseModel):
     applicant_4_phone: Optional[str] = None
     applicant_5_name: Optional[str] = None
     applicant_5_phone: Optional[str] = None
+    applicant_6_name: Optional[str] = None
+    applicant_6_phone: Optional[str] = None
+    applicant_7_name: Optional[str] = None
+    applicant_7_phone: Optional[str] = None
+    applicant_8_name: Optional[str] = None
+    applicant_8_phone: Optional[str] = None
     applicant_home_sharing: Optional[str] = None
     applicant_3_address: Optional[str] = None
     applicant_4_address: Optional[str] = None
     applicant_5_address: Optional[str] = None
+    applicant_6_address: Optional[str] = None
+    applicant_7_address: Optional[str] = None
+    applicant_8_address: Optional[str] = None
     assigned_agent_id: Optional[uuid.UUID] = None
     created_by_id: uuid.UUID
     created_at: datetime

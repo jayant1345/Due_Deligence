@@ -219,19 +219,21 @@
     const uploadedHome3Slots = { 1: false, 2: false, 3: false, 4: false };
     const uploadedHome4Slots = { 1: false, 2: false, 3: false, 4: false };
     const uploadedHome5Slots = { 1: false, 2: false, 3: false, 4: false };
+    const uploadedHome6Slots = { 1: false, 2: false, 3: false, 4: false };
+    const uploadedHome7Slots = { 1: false, 2: false, 3: false, 4: false };
+    const uploadedHome8Slots = { 1: false, 2: false, 3: false, 4: false };
     const uploadedSlots = uploadedResidenceSlots; // backward compatibility
 
     // Additional (unbounded) photos beyond the 4 mandatory named slots per section - tracked
     // by slot number > 4 so they reuse the exact same capture/review/upload pipeline as the
     // mandatory slots (geotagging, server watermarking, offline queueing) without being counted
     // toward the "X of 4 complete" mandatory checklist.
-    const extraPhotoNextSlot = { residence: 4, office: 4, co_office: 4, co_residence: 4, home_3: 4, home_4: 4, home_5: 4 };
+    const extraPhotoNextSlot = { residence: 4, office: 4, co_office: 4, co_residence: 4, home_3: 4, home_4: 4, home_5: 4, home_6: 4, home_7: 4, home_8: 4 };
 
     // Single lookup table for everything that varies per folder, so handlePhotoUpload/
     // finalizePhotoCapture/discardAndRetakePhoto/updateEvidenceProgress each branch on
     // this instead of re-deriving folder-specific IDs/keys/params in several places.
-    // home_3/4/5 are applicants 3-5's home-visit-only slots (per bank rule, no office visit for
-    // these) - same 4-slot structure as co_residence, just one static folder per extra slot.
+    // home_3..8 are applicants 3-8's residence slots - same 4-slot structure as co_residence.
     const PWA_FOLDER_INFO = {
       residence: { slotIdPrefix: "slot", storageKey: "slot", uploadFolder: "residence", defaultDocType: "PROPERTY_EXTERIOR", label: "Residence", slotsMap: uploadedResidenceSlots },
       office: { slotIdPrefix: "slotOffice", storageKey: "office_slot", uploadFolder: "work", defaultDocType: "OFFICE_FACADE", label: "Office", slotsMap: uploadedOfficeSlots },
@@ -240,6 +242,9 @@
       home_3: { slotIdPrefix: "slotHome3", storageKey: "home_3_slot", uploadFolder: "home_3", defaultDocType: "PROPERTY_EXTERIOR", label: "Applicant 3 Residence", slotsMap: uploadedHome3Slots },
       home_4: { slotIdPrefix: "slotHome4", storageKey: "home_4_slot", uploadFolder: "home_4", defaultDocType: "PROPERTY_EXTERIOR", label: "Applicant 4 Residence", slotsMap: uploadedHome4Slots },
       home_5: { slotIdPrefix: "slotHome5", storageKey: "home_5_slot", uploadFolder: "home_5", defaultDocType: "PROPERTY_EXTERIOR", label: "Applicant 5 Residence", slotsMap: uploadedHome5Slots },
+      home_6: { slotIdPrefix: "slotHome6", storageKey: "home_6_slot", uploadFolder: "home_6", defaultDocType: "PROPERTY_EXTERIOR", label: "Applicant 6 Residence", slotsMap: uploadedHome6Slots },
+      home_7: { slotIdPrefix: "slotHome7", storageKey: "home_7_slot", uploadFolder: "home_7", defaultDocType: "PROPERTY_EXTERIOR", label: "Applicant 7 Residence", slotsMap: uploadedHome7Slots },
+      home_8: { slotIdPrefix: "slotHome8", storageKey: "home_8_slot", uploadFolder: "home_8", defaultDocType: "PROPERTY_EXTERIOR", label: "Applicant 8 Residence", slotsMap: uploadedHome8Slots },
     };
 
     // Snapshot every mandatory slot's pristine, no-photo-yet markup (thumb icon, "PENDING"
@@ -436,16 +441,19 @@
     // Office / Co-Applicant Residence photo folders in the PWA. Co-Applicant Residence only
     // applies when the CA office has flagged the co-applicant as living at a different address
     // from the primary applicant - most dual-applicant cases share one home and never show it.
-    const PWA_FOLDER_TAB_IDS = { residence: "pwaTabResidence", office: "pwaTabOffice", co_office: "pwaTabCoOffice", co_residence: "pwaTabCoResidence", home_3: "pwaTabHome3", home_4: "pwaTabHome4", home_5: "pwaTabHome5" };
-    const PWA_FOLDER_CONTAINER_IDS = { residence: "pwaResidenceSlotsContainer", office: "pwaOfficeSlotsContainer", co_office: "pwaCoOfficeSlotsContainer", co_residence: "pwaCoResidenceSlotsContainer", home_3: "pwaHome3SlotsContainer", home_4: "pwaHome4SlotsContainer", home_5: "pwaHome5SlotsContainer" };
+    const PWA_FOLDER_TAB_IDS = { residence: "pwaTabResidence", office: "pwaTabOffice", co_office: "pwaTabCoOffice", co_residence: "pwaTabCoResidence", home_3: "pwaTabHome3", home_4: "pwaTabHome4", home_5: "pwaTabHome5", home_6: "pwaTabHome6", home_7: "pwaTabHome7", home_8: "pwaTabHome8" };
+    const PWA_FOLDER_CONTAINER_IDS = { residence: "pwaResidenceSlotsContainer", office: "pwaOfficeSlotsContainer", co_office: "pwaCoOfficeSlotsContainer", co_residence: "pwaCoResidenceSlotsContainer", home_3: "pwaHome3SlotsContainer", home_4: "pwaHome4SlotsContainer", home_5: "pwaHome5SlotsContainer", home_6: "pwaHome6SlotsContainer", home_7: "pwaHome7SlotsContainer", home_8: "pwaHome8SlotsContainer" };
     const PWA_FOLDER_INSTRUCTIONS = {
       residence: "Upload mandatory geotagged residential photographs in the designated slots below. For employed/business applicants, switch to Office Evidence to capture workplace photos.",
       office: "🏢 OFFICE / WORKPLACE EVIDENCE: Capture school/office entrance, signboard/nameplate, work area/staff desk, and field staff workplace verification selfie.",
       co_office: "🏢 CO-APPLICANT OFFICE / WORKPLACE EVIDENCE: Capture the co-applicant's own office/school entrance, signboard, work area, and field staff verification selfie.",
       co_residence: "🏠 CO-APPLICANT RESIDENCE EVIDENCE: The co-applicant lives at a separate address - capture their society/building gate, house door & nameplate, living room & meter, and the person met at their site.",
-      home_3: "🏠 APPLICANT 3 RESIDENCE EVIDENCE: Home visit only (no office visit required) - capture society/building gate, house door & nameplate, living room & meter, and the person met at site.",
-      home_4: "🏠 APPLICANT 4 RESIDENCE EVIDENCE: Home visit only (no office visit required) - capture society/building gate, house door & nameplate, living room & meter, and the person met at site.",
-      home_5: "🏠 APPLICANT 5 RESIDENCE EVIDENCE: Home visit only (no office visit required) - capture society/building gate, house door & nameplate, living room & meter, and the person met at site.",
+      home_3: "🏠 APPLICANT 3 RESIDENCE EVIDENCE: Capture society/building gate, house door & nameplate, living room & meter, and the person met at site.",
+      home_4: "🏠 APPLICANT 4 RESIDENCE EVIDENCE: Capture society/building gate, house door & nameplate, living room & meter, and the person met at site.",
+      home_5: "🏠 APPLICANT 5 RESIDENCE EVIDENCE: Capture society/building gate, house door & nameplate, living room & meter, and the person met at site.",
+      home_6: "🏠 APPLICANT 6 RESIDENCE EVIDENCE: Capture society/building gate, house door & nameplate, living room & meter, and the person met at site.",
+      home_7: "🏠 APPLICANT 7 RESIDENCE EVIDENCE: Capture society/building gate, house door & nameplate, living room & meter, and the person met at site.",
+      home_8: "🏠 APPLICANT 8 RESIDENCE EVIDENCE: Capture society/building gate, house door & nameplate, living room & meter, and the person met at site.",
     };
     const PWA_TAB_ACTIVE_CLASS = "flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 bg-primary-container text-white shadow-xs";
     const PWA_TAB_INACTIVE_CLASS = "flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container";
@@ -1066,8 +1074,8 @@
       if (coResTab && !coResTab.classList.contains("hidden")) {
         items.push(Object.values(uploadedCoResidenceSlots).every(Boolean));
       }
-      const homeSlotMaps = { 3: uploadedHome3Slots, 4: uploadedHome4Slots, 5: uploadedHome5Slots };
-      [3, 4, 5].forEach(slotNum => {
+      const homeSlotMaps = { 3: uploadedHome3Slots, 4: uploadedHome4Slots, 5: uploadedHome5Slots, 6: uploadedHome6Slots, 7: uploadedHome7Slots, 8: uploadedHome8Slots };
+      [3, 4, 5, 6, 7, 8].forEach(slotNum => {
         const homeTab = document.getElementById(`pwaTabHome${slotNum}`);
         if (homeTab && !homeTab.classList.contains("hidden")) {
           items.push(Object.values(homeSlotMaps[slotNum]).every(Boolean));
@@ -2744,7 +2752,7 @@
       if (c && c.co_applicant_name) {
         rows.push(`<div><b>Co-Applicant 1:</b> ${c.co_applicant_name.replace(/</g, "&lt;")}${c.co_applicant_phone ? " • 📞 " + c.co_applicant_phone.replace(/</g, "&lt;") : ""}${c.co_office_address ? " • 🏢 " + c.co_office_address.replace(/</g, "&lt;") : ""}</div>`);
       }
-      [3, 4, 5].forEach((slotNum, idx) => {
+      [3, 4, 5, 6, 7, 8].forEach((slotNum, idx) => {
         const sName = (c && c[`applicant_${slotNum}_name`]) || (pwaExtraCoApplicants[idx] && pwaExtraCoApplicants[idx].name);
         const sPhone = (c && c[`applicant_${slotNum}_phone`]) || (pwaExtraCoApplicants[idx] && pwaExtraCoApplicants[idx].contact_number);
         if (sName) {
@@ -3823,12 +3831,12 @@
         if (fCoAge) fCoAge.value = "";
       }
 
-      // Restore 2nd/3rd/4th Co-Applicants (Applicants 3, 4, 5)
+      // Restore Additional Co-Applicants (Applicants 3..8)
       if (Array.isArray(c.extra_co_applicants) && c.extra_co_applicants.length > 0) {
         pwaExtraCoApplicants = JSON.parse(JSON.stringify(c.extra_co_applicants));
       } else {
         pwaExtraCoApplicants = [];
-        [3, 4, 5].forEach(slotNum => {
+        [3, 4, 5, 6, 7, 8].forEach(slotNum => {
           const sName = c[`applicant_${slotNum}_name`];
           const sPhone = c[`applicant_${slotNum}_phone`];
           if (sName) {
@@ -3881,7 +3889,7 @@
       // applicant's home visit.
       let switchHomeSharingMap = {};
       try { switchHomeSharingMap = JSON.parse(c.applicant_home_sharing || "{}") || {}; } catch (e) { switchHomeSharingMap = {}; }
-      [3, 4, 5].forEach(slotNum => {
+      [3, 4, 5, 6, 7, 8].forEach(slotNum => {
         const slotName = c[`applicant_${slotNum}_name`];
         const sharesWith = switchHomeSharingMap[String(slotNum)];
         const hasOwnHomeVisit = !!slotName && !sharesWith;
@@ -3974,9 +3982,9 @@
           if (btnCoRes) btnCoRes.textContent = (defCoRes && defCoRes.btnText) ? defCoRes.btnText : "Capture Photo";
           if (thumbCoRes) thumbCoRes.innerHTML = (defCoRes && defCoRes.thumbHTML) ? defCoRes.thumbHTML : `<span class="material-symbols-outlined text-[22px]">photo_camera</span>`;
         }
-        // 5. Applicant 3/4/5 Residence Slots (home_3, home_4, home_5)
-        [3, 4, 5].forEach(slotNum => {
-          const homeSlotsMapRef = { 3: uploadedHome3Slots, 4: uploadedHome4Slots, 5: uploadedHome5Slots }[slotNum];
+        // 5. Applicant 3..8 Residence Slots (home_3..home_8)
+        [3, 4, 5, 6, 7, 8].forEach(slotNum => {
+          const homeSlotsMapRef = { 3: uploadedHome3Slots, 4: uploadedHome4Slots, 5: uploadedHome5Slots, 6: uploadedHome6Slots, 7: uploadedHome7Slots, 8: uploadedHome8Slots }[slotNum];
           homeSlotsMapRef[i] = false;
           const bHome = document.getElementById(`slotHome${slotNum}${i}Badge`);
           const btnHome = document.getElementById(`slotHome${slotNum}${i}BtnText`);
@@ -4294,6 +4302,12 @@
             applicant_4_phone: target.applicant_4_phone || "",
             applicant_5_name: target.applicant_5_name || "",
             applicant_5_phone: target.applicant_5_phone || "",
+            applicant_6_name: target.applicant_6_name || "",
+            applicant_6_phone: target.applicant_6_phone || "",
+            applicant_7_name: target.applicant_7_name || "",
+            applicant_7_phone: target.applicant_7_phone || "",
+            applicant_8_name: target.applicant_8_name || "",
+            applicant_8_phone: target.applicant_8_phone || "",
             applicant_home_sharing: target.applicant_home_sharing || "",
             applicant: target.applicant_name,
             phone: target.applicant_phone,
@@ -4407,7 +4421,7 @@
           // of its own to capture, so its tab stays hidden.
           let homeSharingMap = {};
           try { homeSharingMap = JSON.parse(mergedCase.applicant_home_sharing || "{}") || {}; } catch (e) { homeSharingMap = {}; }
-          [3, 4, 5].forEach(slotNum => {
+          [3, 4, 5, 6, 7, 8].forEach(slotNum => {
             const slotName = mergedCase[`applicant_${slotNum}_name`];
             const sharesWith = homeSharingMap[String(slotNum)];
             const hasOwnHomeVisit = !!slotName && !sharesWith;
@@ -4778,10 +4792,11 @@
           !isCoWorkDoc(d) &&
           !isCoResidenceDoc(d) &&
           !isHomeSlotDoc(d, 3) && !isHomeSlotDoc(d, 4) && !isHomeSlotDoc(d, 5) &&
+          !isHomeSlotDoc(d, 6) && !isHomeSlotDoc(d, 7) && !isHomeSlotDoc(d, 8) &&
           !isKycDoc(d)
         );
-        const homeSlotDocs = { 3: [], 4: [], 5: [] };
-        [3, 4, 5].forEach(slotNum => {
+        const homeSlotDocs = { 3: [], 4: [], 5: [], 6: [], 7: [], 8: [] };
+        [3, 4, 5, 6, 7, 8].forEach(slotNum => {
           homeSlotDocs[slotNum] = (docs || []).filter(d =>
             d.doc_type !== "AGENT_SELFIE" &&
             !(d.ocr_data && d.ocr_data.source === "pdf_ingest") &&
@@ -4821,7 +4836,7 @@
         sortNewest(officeDocs);
         sortNewest(coOfficeDocs);
         sortNewest(coResidenceDocs);
-        [3, 4, 5].forEach(slotNum => sortNewest(homeSlotDocs[slotNum]));
+        [3, 4, 5, 6, 7, 8].forEach(slotNum => sortNewest(homeSlotDocs[slotNum]));
 
         // 1. Restore Residence Slots
         const serverResSlotMap = { 1: null, 2: null, 3: null, 4: null };
@@ -5209,7 +5224,7 @@
         }
         restoreExtraPhotosForFolder('co_residence', coResidenceDocs, serverCoResSlotMap);
 
-        [3, 4, 5].forEach(slotNum => {
+        [3, 4, 5, 6, 7, 8].forEach(slotNum => {
           const slotDocs = homeSlotDocs[slotNum];
           const serverHomeSlotMap = { 1: null, 2: null, 3: null, 4: null };
           slotDocs.forEach((d, idx) => {
@@ -5234,7 +5249,7 @@
             }
           });
 
-          const homeSlotsMapRef = { 3: uploadedHome3Slots, 4: uploadedHome4Slots, 5: uploadedHome5Slots }[slotNum];
+          const homeSlotsMapRef = { 3: uploadedHome3Slots, 4: uploadedHome4Slots, 5: uploadedHome5Slots, 6: uploadedHome6Slots, 7: uploadedHome7Slots, 8: uploadedHome8Slots }[slotNum];
           for (let s = 1; s <= 4; s++) {
             const d = serverHomeSlotMap[s];
             const homeCacheKey1 = `pwa_evidence_${sampleCaseId}_home_${slotNum}_slot_${s}`;

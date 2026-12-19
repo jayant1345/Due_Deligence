@@ -118,6 +118,12 @@ class LoanCase(Base, TimestampMixin):
     applicant_4_phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     applicant_5_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     applicant_5_phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    applicant_6_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    applicant_6_phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    applicant_7_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    applicant_7_phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    applicant_8_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    applicant_8_phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     # JSON string map of {"<slot>": "<earlier slot it shares a home with>"}, e.g. {"2":"1"}
     # means applicant 2 shares applicant 1's home - one shared visit/photo set covers both.
     # Reuses the JSON-as-text pattern field_form_data already uses; no new table.
@@ -128,6 +134,9 @@ class LoanCase(Base, TimestampMixin):
     applicant_3_address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     applicant_4_address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     applicant_5_address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    applicant_6_address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    applicant_7_address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    applicant_8_address: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     # Foreign Keys
     assigned_agent_id: Mapped[Optional[uuid.UUID]] = mapped_column(

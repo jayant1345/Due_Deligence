@@ -1418,7 +1418,11 @@ async def assemble_cpv_report_data(
     )).scalars().all()
     site_docs = [
         d for d in all_site_docs
-        if _doc_folder(d) not in ("co_residence", "residence_co", "work", "co_work", "work_co", "home_3", "home_4", "home_5", "work_3", "work_4", "work_5")
+        if _doc_folder(d) not in (
+            "co_residence", "residence_co", "work", "co_work", "work_co",
+            "home_3", "home_4", "home_5", "home_6", "home_7", "home_8",
+            "work_3", "work_4", "work_5", "work_6", "work_7", "work_8",
+        )
     ]
     co_residence_site_docs = [
         d for d in all_site_docs
@@ -1463,14 +1467,14 @@ async def assemble_cpv_report_data(
     )).scalars().all()
     office_site_docs = [
         d for d in all_office_docs
-        if d.doc_type not in CO_OFFICE_PHOTO_TYPES and _doc_folder(d) not in ("co_work", "work_co", "work_3", "work_4", "work_5")
+        if d.doc_type not in CO_OFFICE_PHOTO_TYPES and _doc_folder(d) not in ("co_work", "work_co", "work_3", "work_4", "work_5", "work_6", "work_7", "work_8")
     ]
     co_office_site_docs = [
         d for d in all_office_docs
-        if _doc_folder(d) not in ("work_3", "work_4", "work_5") and (d.doc_type in CO_OFFICE_PHOTO_TYPES or _doc_folder(d) in ("co_work", "work_co"))
+        if _doc_folder(d) not in ("work_3", "work_4", "work_5", "work_6", "work_7", "work_8") and (d.doc_type in CO_OFFICE_PHOTO_TYPES or _doc_folder(d) in ("co_work", "work_co"))
     ]
     extra_office_photos: Dict[int, List[str]] = {}
-    for _es in (3, 4, 5):
+    for _es in (3, 4, 5, 6, 7, 8):
         _es_docs = [d for d in all_office_docs if _doc_folder(d) == f"work_{_es}"]
         if _es_docs:
             _es_list: List[str] = []
@@ -1596,10 +1600,10 @@ async def assemble_cpv_report_data(
         or (f"{loan_case.bank_name}, {loan_case.branch}" if loan_case.branch else loan_case.bank_name)
     )
 
-    # Build extra_co_applicants (Applicants 3, 4, 5) if present in field_form_data or LoanCase
+    # Build extra_co_applicants (Applicants 3..8) if present in field_form_data or LoanCase
     extra_co_applicants: List[Dict[str, Any]] = []
     raw_extra_cos = form.get("extra_co_applicants") if isinstance(form.get("extra_co_applicants"), list) else []
-    for slot_idx in (3, 4, 5):
+    for slot_idx in (3, 4, 5, 6, 7, 8):
         ec_dict = next((x for x in raw_extra_cos if isinstance(x, dict) and x.get("slot") == slot_idx), None)
         if not ec_dict and (slot_idx - 3) < len(raw_extra_cos) and isinstance(raw_extra_cos[slot_idx - 3], dict):
             ec_dict = raw_extra_cos[slot_idx - 3]

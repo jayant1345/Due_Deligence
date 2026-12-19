@@ -272,6 +272,12 @@ async def _compute_and_heal_case_visit_telemetry(db: AsyncSession, cases: List[L
         "applicant_4_phone",
         "applicant_5_name",
         "applicant_5_phone",
+        "applicant_6_name",
+        "applicant_6_phone",
+        "applicant_7_name",
+        "applicant_7_phone",
+        "applicant_8_name",
+        "applicant_8_phone",
         "extra_co_applicants",
         "pdf_ingest",
         "document_checklist",
@@ -750,10 +756,19 @@ async def create_case(
         applicant_4_phone=(req.applicant_4_phone or "").strip() or None,
         applicant_5_name=(req.applicant_5_name or "").strip() or None,
         applicant_5_phone=(req.applicant_5_phone or "").strip() or None,
+        applicant_6_name=(req.applicant_6_name or "").strip() or None,
+        applicant_6_phone=(req.applicant_6_phone or "").strip() or None,
+        applicant_7_name=(req.applicant_7_name or "").strip() or None,
+        applicant_7_phone=(req.applicant_7_phone or "").strip() or None,
+        applicant_8_name=(req.applicant_8_name or "").strip() or None,
+        applicant_8_phone=(req.applicant_8_phone or "").strip() or None,
         applicant_home_sharing=(req.applicant_home_sharing or "").strip() or None,
         applicant_3_address=(req.applicant_3_address or "").strip() or None,
         applicant_4_address=(req.applicant_4_address or "").strip() or None,
         applicant_5_address=(req.applicant_5_address or "").strip() or None,
+        applicant_6_address=(req.applicant_6_address or "").strip() or None,
+        applicant_7_address=(req.applicant_7_address or "").strip() or None,
+        applicant_8_address=(req.applicant_8_address or "").strip() or None,
         assigned_agent_id=req.assigned_agent_id,
         created_by_id=current_user.id,
         field_form_data=req.field_form_data,
@@ -2379,11 +2394,11 @@ async def list_case_documents(
                 if k in ocr_payload
             }
 
-        # Applicant 3/4/5 optional office photos (folders work_3/work_4/work_5) reuse CO_OFFICE_*
+        # Applicant 3..8 optional office photos (folders work_3..work_8) reuse CO_OFFICE_*
         # enum values in PostgreSQL. Expose doc_type="OTHER" (keeping raw_doc_type) in this API
         # response ONLY so legacy isCoWorkDoc() filters in ca-portal.js / agent-pwa.js never pull
-        # Applicant 3/4/5 office photos into Co-Applicant 1's Office Evidence slots!
-        api_doc_type = "OTHER" if doc_folder in ("work_3", "work_4", "work_5") else doc_type_val
+        # Applicant 3..8 office photos into Co-Applicant 1's Office Evidence slots!
+        api_doc_type = "OTHER" if doc_folder in ("work_3", "work_4", "work_5", "work_6", "work_7", "work_8") else doc_type_val
         formatted.append({
             "id": str(d.id),
             "doc_type": api_doc_type,
@@ -2637,6 +2652,9 @@ async def _refresh_case_relationships(db: AsyncSession, loan_case: LoanCase) -> 
         3: loan_case.applicant_3_name,
         4: loan_case.applicant_4_name,
         5: loan_case.applicant_5_name,
+        6: loan_case.applicant_6_name,
+        7: loan_case.applicant_7_name,
+        8: loan_case.applicant_8_name,
     })
     for d, page in zip(docs, pages):
         if page != d.ocr_data:
@@ -3082,7 +3100,7 @@ async def ingest_field_form_pdf(
     if merged_payload.get("co_applicant_contact") and not loan_case.co_applicant_phone:
         loan_case.co_applicant_phone = str(merged_payload["co_applicant_contact"]).strip()
 
-    for slot_idx in (3, 4, 5):
+    for slot_idx in (3, 4, 5, 6, 7, 8):
         s_name = merged_payload.get(f"applicant_{slot_idx}_name")
         s_phone = merged_payload.get(f"applicant_{slot_idx}_phone")
         if s_name and not getattr(loan_case, f"applicant_{slot_idx}_name", None):
@@ -3118,6 +3136,12 @@ async def ingest_field_form_pdf(
         "applicant_4_phone": loan_case.applicant_4_phone,
         "applicant_5_name": loan_case.applicant_5_name,
         "applicant_5_phone": loan_case.applicant_5_phone,
+        "applicant_6_name": loan_case.applicant_6_name,
+        "applicant_6_phone": loan_case.applicant_6_phone,
+        "applicant_7_name": loan_case.applicant_7_name,
+        "applicant_7_phone": loan_case.applicant_7_phone,
+        "applicant_8_name": loan_case.applicant_8_name,
+        "applicant_8_phone": loan_case.applicant_8_phone,
         "field_form_data": field_form_payload,
         "message": "Field visit form(s) extracted and saved. Review the Residential/Office Details tab, then generate the report.",
     }

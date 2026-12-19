@@ -1092,7 +1092,7 @@
     const extraOffMap = (ffForHandover && typeof ffForHandover.extra_office_visits === "object" && ffForHandover.extra_office_visits) || {};
     const extraCosArr = Array.isArray(ffForHandover && ffForHandover.extra_co_applicants) ? ffForHandover.extra_co_applicants : [];
     const incAppMap = (ffForHandover && ffForHandover.income_status && ffForHandover.income_status.applicants) || {};
-    [3, 4, 5].forEach((slotNum) => {
+    [3, 4, 5, 6, 7, 8].forEach((slotNum) => {
       const sName = String(c[`applicant_${slotNum}_name`] || "").trim();
       const sPhone = String(c[`applicant_${slotNum}_phone`] || "").trim();
       const sAddr = String(c[`applicant_${slotNum}_address`] || "").trim();
@@ -3281,9 +3281,9 @@
   }
 
   function _emptyDocChecklist(count) {
-    const n = Math.max(1, Math.min(5, Number(count) || 1));
+    const n = Math.max(1, Math.min(8, Number(count) || 1));
     const applicants = {};
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 8; i++) {
       applicants[String(i)] = _emptySlotDocChecklist();
     }
     return { version: 2, applicant_count: n, applicants };
@@ -3293,7 +3293,7 @@
     if (!c) return 1;
     try {
       if (typeof window.getApplicantCountForCase === "function") {
-        return Math.max(1, Math.min(5, Number(window.getApplicantCountForCase(c)) || 1));
+        return Math.max(1, Math.min(8, Number(window.getApplicantCountForCase(c)) || 1));
       }
     } catch (_) {}
     let n = 1;
@@ -3301,6 +3301,9 @@
     if (c.applicant_3_name && String(c.applicant_3_name).trim()) n = 3;
     if (c.applicant_4_name && String(c.applicant_4_name).trim()) n = 4;
     if (c.applicant_5_name && String(c.applicant_5_name).trim()) n = 5;
+    if (c.applicant_6_name && String(c.applicant_6_name).trim()) n = 6;
+    if (c.applicant_7_name && String(c.applicant_7_name).trim()) n = 7;
+    if (c.applicant_8_name && String(c.applicant_8_name).trim()) n = 8;
     return n;
   }
 
@@ -3322,8 +3325,11 @@
         3: "tabNcSlot3Name",
         4: "tabNcSlot4Name",
         5: "tabNcSlot5Name",
+        6: "tabNcSlot6Name",
+        7: "tabNcSlot7Name",
+        8: "tabNcSlot8Name",
       };
-      for (let i = 1; i <= 5; i++) {
+      for (let i = 1; i <= 8; i++) {
         const el = document.getElementById(ids[i]);
         names[i] = el ? el.value.trim() : "";
       }
@@ -3334,8 +3340,11 @@
         3: "ecSlot3Name",
         4: "ecSlot4Name",
         5: "ecSlot5Name",
+        6: "ecSlot6Name",
+        7: "ecSlot7Name",
+        8: "ecSlot8Name",
       };
-      for (let i = 1; i <= 5; i++) {
+      for (let i = 1; i <= 8; i++) {
         const el = document.getElementById(ids[i]);
         names[i] = el ? el.value.trim() : "";
       }
@@ -3346,6 +3355,9 @@
       if (!names[3] && c.applicant_3_name) names[3] = String(c.applicant_3_name).trim();
       if (!names[4] && c.applicant_4_name) names[4] = String(c.applicant_4_name).trim();
       if (!names[5] && c.applicant_5_name) names[5] = String(c.applicant_5_name).trim();
+      if (!names[6] && c.applicant_6_name) names[6] = String(c.applicant_6_name).trim();
+      if (!names[7] && c.applicant_7_name) names[7] = String(c.applicant_7_name).trim();
+      if (!names[8] && c.applicant_8_name) names[8] = String(c.applicant_8_name).trim();
     }
     return names;
   }
@@ -3362,7 +3374,7 @@
       const out = _emptyDocChecklist(Math.max(caseCount, Number(raw.applicant_count) || 1));
 
       if (raw.applicants && typeof raw.applicants === "object") {
-        for (let i = 1; i <= 5; i++) {
+        for (let i = 1; i <= 8; i++) {
           const s = raw.applicants[String(i)];
           if (s && typeof s === "object") {
             out.applicants[String(i)] = {
@@ -3429,7 +3441,7 @@
   }
 
   function _renderDocChecklistHtml(prefix) {
-    const rowsHtml = [1, 2, 3, 4, 5]
+    const rowsHtml = [1, 2, 3, 4, 5, 6, 7, 8]
       .map((slot) => {
         const hiddenStyle = slot > 1 ? ' style="display:none;"' : "";
         const cells = DOC_MAJOR_FIELDS.map(
@@ -3492,10 +3504,10 @@
   }
 
   function _setDocChecklistApplicantCount(prefix, count, caseObj) {
-    const n = Math.max(1, Math.min(5, Number(count) || 1));
+    const n = Math.max(1, Math.min(8, Number(count) || 1));
     _docChecklistActiveCount[prefix] = n;
     const names = _getApplicantNamesForPrefix(prefix, caseObj);
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 8; i++) {
       const tr = document.getElementById(`${prefix}_row_${i}`);
       if (tr) tr.style.display = i <= n ? "" : "none";
       const nmEl = document.getElementById(`${prefix}_name_${i}`);
@@ -3507,7 +3519,7 @@
   function _readDocChecklistFromDom(prefix) {
     const n = _docChecklistActiveCount[prefix] || 1;
     const out = _emptyDocChecklist(n);
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 8; i++) {
       DOC_MAJOR_FIELDS.forEach((f) => {
         const el = document.getElementById(`${prefix}_${i}_${f.key}`);
         out.applicants[String(i)][f.key] = Boolean(el && el.checked);
@@ -3517,9 +3529,9 @@
   }
 
   function _writeDocChecklistToDom(prefix, cl, count, caseObj) {
-    const n = Math.max(1, Math.min(5, Number(count) || (cl && cl.applicant_count) || 1));
+    const n = Math.max(1, Math.min(8, Number(count) || (cl && cl.applicant_count) || 1));
     const data = cl || _emptyDocChecklist(n);
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 8; i++) {
       const slot = (data.applicants && data.applicants[String(i)]) || _emptySlotDocChecklist();
       DOC_MAJOR_FIELDS.forEach((f) => {
         const el = document.getElementById(`${prefix}_${i}_${f.key}`);
@@ -3571,7 +3583,7 @@
     if (tabContainer && !tabContainer.querySelector("[data-dc-root='tabNcDocChk']")) {
       tabContainer.innerHTML = _renderDocChecklistHtml("tabNcDocChk");
       _setDocChecklistApplicantCount("tabNcDocChk", _docChecklistActiveCount.tabNcDocChk || 1);
-      ["tabNcApplicantName", "tabNcCoApplicantName", "tabNcSlot3Name", "tabNcSlot4Name", "tabNcSlot5Name"].forEach((id) => {
+      ["tabNcApplicantName", "tabNcCoApplicantName", "tabNcSlot3Name", "tabNcSlot4Name", "tabNcSlot5Name", "tabNcSlot6Name", "tabNcSlot7Name", "tabNcSlot8Name"].forEach((id) => {
         const el = document.getElementById(id);
         if (el && !el._dcNameBound) {
           el.addEventListener("input", () => _setDocChecklistApplicantCount("tabNcDocChk", _docChecklistActiveCount.tabNcDocChk || 1));
@@ -3583,7 +3595,7 @@
     if (ecContainer && !ecContainer.querySelector("[data-dc-root='ecDocChk']")) {
       ecContainer.innerHTML = _renderDocChecklistHtml("ecDocChk");
       _setDocChecklistApplicantCount("ecDocChk", _docChecklistActiveCount.ecDocChk || 1);
-      ["ecApplicantName", "ecCoApplicantName", "ecSlot3Name", "ecSlot4Name", "ecSlot5Name"].forEach((id) => {
+      ["ecApplicantName", "ecCoApplicantName", "ecSlot3Name", "ecSlot4Name", "ecSlot5Name", "ecSlot6Name", "ecSlot7Name", "ecSlot8Name"].forEach((id) => {
         const el = document.getElementById(id);
         if (el && !el._dcNameBound) {
           el.addEventListener("input", () => _setDocChecklistApplicantCount("ecDocChk", _docChecklistActiveCount.ecDocChk || 1));
@@ -4455,7 +4467,7 @@
   }
 
   function _renderOccPostHtml(prefix) {
-    const rowsHtml = [1, 2, 3, 4, 5]
+    const rowsHtml = [1, 2, 3, 4, 5, 6, 7, 8]
       .map((slot) => {
         const hiddenStyle = slot > 1 ? ' style="display:none;"' : "";
         const radiosHtml = CA_OCCUPATION_OPTIONS.map(
@@ -4524,10 +4536,10 @@
   }
 
   function _setOccPostApplicantCount(prefix, count, caseObj) {
-    const n = Math.max(1, Math.min(5, Number(count) || 1));
+    const n = Math.max(1, Math.min(8, Number(count) || 1));
     _occPostActiveCount[prefix] = n;
     const names = _getApplicantNamesForPrefix(prefix === "tabNcOcc" ? "tabNcDocChk" : "ecDocChk", caseObj);
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 8; i++) {
       const row = document.getElementById(`${prefix}_slot_${i}`);
       if (row) row.style.display = i <= n ? "" : "none";
       const nmEl = document.getElementById(`${prefix}_name_${i}`);
@@ -4552,7 +4564,7 @@
   }
 
   function _writeOccPostToDom(prefix, c, count) {
-    const n = Math.max(1, Math.min(5, Number(count) || _inferApplicantCountFromCase(c) || 1));
+    const n = Math.max(1, Math.min(8, Number(count) || _inferApplicantCountFromCase(c) || 1));
     let ff = {};
     if (c && c.field_form_data) {
       try {
@@ -4575,7 +4587,7 @@
         post: String(off2.position || off2.designation || "").trim(),
       },
     };
-    [3, 4, 5].forEach((s) => {
+    [3, 4, 5, 6, 7, 8].forEach((s) => {
       const ec = extras.find((x) => x && Number(x.slot) === s) || extras[s - 3] || null;
       const ecOff = ec && ec.office_details && typeof ec.office_details === "object" ? ec.office_details : {};
       slotValues[s] = {
@@ -4584,7 +4596,7 @@
       };
     });
 
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 8; i++) {
       const sv = slotValues[i] || { occ: "", post: "" };
       document.querySelectorAll(`input[name="${prefix}_occ_${i}"]`).forEach((r) => {
         r.checked = Boolean(sv.occ && r.value === sv.occ);
@@ -4597,7 +4609,7 @@
   }
 
   function _resetOccPostDom(prefix) {
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 8; i++) {
       document.querySelectorAll(`input[name="${prefix}_occ_${i}"]`).forEach((r) => { r.checked = false; });
       const postEl = document.getElementById(`${prefix}_post_${i}`);
       if (postEl) postEl.value = "";
@@ -4724,7 +4736,7 @@
     if (tabC && !tabC.querySelector("[data-occ-root='tabNcOcc']")) {
       tabC.innerHTML = _renderOccPostHtml("tabNcOcc");
       _setOccPostApplicantCount("tabNcOcc", _occPostActiveCount.tabNcOcc || 1);
-      ["tabNcApplicantName", "tabNcCoApplicantName", "tabNcSlot3Name", "tabNcSlot4Name", "tabNcSlot5Name"].forEach((id) => {
+      ["tabNcApplicantName", "tabNcCoApplicantName", "tabNcSlot3Name", "tabNcSlot4Name", "tabNcSlot5Name", "tabNcSlot6Name", "tabNcSlot7Name", "tabNcSlot8Name"].forEach((id) => {
         const el = document.getElementById(id);
         if (el && !el._occNameBound) {
           el.addEventListener("input", () => _setOccPostApplicantCount("tabNcOcc", _occPostActiveCount.tabNcOcc || 1));
@@ -4736,7 +4748,7 @@
     if (ecC && !ecC.querySelector("[data-occ-root='ecOcc']")) {
       ecC.innerHTML = _renderOccPostHtml("ecOcc");
       _setOccPostApplicantCount("ecOcc", _occPostActiveCount.ecOcc || 1);
-      ["ecApplicantName", "ecCoApplicantName", "ecSlot3Name", "ecSlot4Name", "ecSlot5Name"].forEach((id) => {
+      ["ecApplicantName", "ecCoApplicantName", "ecSlot3Name", "ecSlot4Name", "ecSlot5Name", "ecSlot6Name", "ecSlot7Name", "ecSlot8Name"].forEach((id) => {
         const el = document.getElementById(id);
         if (el && !el._occNameBound) {
           el.addEventListener("input", () => _setOccPostApplicantCount("ecOcc", _occPostActiveCount.ecOcc || 1));
@@ -4862,7 +4874,7 @@
   const _incActiveCount = { tabNcInc: 1, ecInc: 1 };
 
   function _renderIncomeCheckHtml(prefix) {
-    const rowsHtml = [1, 2, 3, 4, 5]
+    const rowsHtml = [1, 2, 3, 4, 5, 6, 7, 8]
       .map((slot) => {
         const hiddenStyle = slot > 1 ? ' style="display:none;"' : "";
         return `
@@ -4974,10 +4986,10 @@
   }
 
   function _setIncomeApplicantCount(prefix, count, caseObj) {
-    const n = Math.max(1, Math.min(5, Number(count) || 1));
+    const n = Math.max(1, Math.min(8, Number(count) || 1));
     _incActiveCount[prefix] = n;
     const names = _getApplicantNamesForPrefix(prefix === "tabNcInc" ? "tabNcDocChk" : "ecDocChk", caseObj);
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 8; i++) {
       const row = document.getElementById(`${prefix}_slot_${i}`);
       if (row) row.style.display = i <= n ? "" : "none";
       const nmEl = document.getElementById(`${prefix}_name_${i}`);
@@ -5062,7 +5074,7 @@
   }
 
   function _writeIncomeToDom(prefix, c, count) {
-    const n = Math.max(1, Math.min(5, Number(count) || _inferApplicantCountFromCase(c) || 1));
+    const n = Math.max(1, Math.min(8, Number(count) || _inferApplicantCountFromCase(c) || 1));
     const formPrefix = prefix === "tabNcInc" ? "tabNc" : "ec";
     let ff = {};
     if (c && c.field_form_data) {
@@ -5078,7 +5090,7 @@
     const extraOffMap = (ff && typeof ff.extra_office_visits === "object" && ff.extra_office_visits) || {};
     const extraCos = Array.isArray(ff && ff.extra_co_applicants) ? ff.extra_co_applicants : [];
 
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 8; i++) {
       const saved = inc && inc[String(i)] ? inc[String(i)] : null;
       const chk = document.getElementById(`${prefix}_has_${i}`);
       const addrEl = document.getElementById(`${prefix}_addr_${i}`);
@@ -5118,7 +5130,7 @@
 
   function _resetIncomeDom(prefix) {
     const formPrefix = prefix === "tabNcInc" ? "tabNc" : "ec";
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 8; i++) {
       const chk = document.getElementById(`${prefix}_has_${i}`);
       if (chk) chk.checked = false;
       document.querySelectorAll(`input[name="${prefix}_mode_${i}"]`).forEach((r) => {
@@ -5226,7 +5238,7 @@
     if (tabC && !tabC.querySelector("[data-inc-root='tabNcInc']")) {
       tabC.innerHTML = _renderIncomeCheckHtml("tabNcInc");
       _setIncomeApplicantCount("tabNcInc", _incActiveCount.tabNcInc || 1);
-      ["tabNcApplicantName", "tabNcCoApplicantName", "tabNcSlot3Name", "tabNcSlot4Name", "tabNcSlot5Name"].forEach((id) => {
+      ["tabNcApplicantName", "tabNcCoApplicantName", "tabNcSlot3Name", "tabNcSlot4Name", "tabNcSlot5Name", "tabNcSlot6Name", "tabNcSlot7Name", "tabNcSlot8Name"].forEach((id) => {
         const el = document.getElementById(id);
         if (el && !el._incNameBound) {
           el.addEventListener("input", () => _setIncomeApplicantCount("tabNcInc", _incActiveCount.tabNcInc || 1));
@@ -5238,7 +5250,7 @@
     if (ecC && !ecC.querySelector("[data-inc-root='ecInc']")) {
       ecC.innerHTML = _renderIncomeCheckHtml("ecInc");
       _setIncomeApplicantCount("ecInc", _incActiveCount.ecInc || 1);
-      ["ecApplicantName", "ecCoApplicantName", "ecSlot3Name", "ecSlot4Name", "ecSlot5Name"].forEach((id) => {
+      ["ecApplicantName", "ecCoApplicantName", "ecSlot3Name", "ecSlot4Name", "ecSlot5Name", "ecSlot6Name", "ecSlot7Name", "ecSlot8Name"].forEach((id) => {
         const el = document.getElementById(id);
         if (el && !el._incNameBound) {
           el.addEventListener("input", () => _setIncomeApplicantCount("ecInc", _incActiveCount.ecInc || 1));
@@ -6369,10 +6381,19 @@
           applicant_4_phone: dc.applicant_4_phone,
           applicant_5_name: dc.applicant_5_name,
           applicant_5_phone: dc.applicant_5_phone,
+          applicant_6_name: dc.applicant_6_name,
+          applicant_6_phone: dc.applicant_6_phone,
+          applicant_7_name: dc.applicant_7_name,
+          applicant_7_phone: dc.applicant_7_phone,
+          applicant_8_name: dc.applicant_8_name,
+          applicant_8_phone: dc.applicant_8_phone,
           applicant_home_sharing: dc.applicant_home_sharing,
           applicant_3_address: dc.applicant_3_address,
           applicant_4_address: dc.applicant_4_address,
           applicant_5_address: dc.applicant_5_address,
+          applicant_6_address: dc.applicant_6_address,
+          applicant_7_address: dc.applicant_7_address,
+          applicant_8_address: dc.applicant_8_address,
           loan_type: dc.loan_type,
           loan_amount: dc.loan_amount,
           address: dc.target_address,

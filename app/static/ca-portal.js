@@ -1670,6 +1670,12 @@
           if (dc.applicant_4_phone) c.applicant_4_phone = dc.applicant_4_phone;
           if (dc.applicant_5_name) c.applicant_5_name = dc.applicant_5_name;
           if (dc.applicant_5_phone) c.applicant_5_phone = dc.applicant_5_phone;
+          if (dc.applicant_6_name) c.applicant_6_name = dc.applicant_6_name;
+          if (dc.applicant_6_phone) c.applicant_6_phone = dc.applicant_6_phone;
+          if (dc.applicant_7_name) c.applicant_7_name = dc.applicant_7_name;
+          if (dc.applicant_7_phone) c.applicant_7_phone = dc.applicant_7_phone;
+          if (dc.applicant_8_name) c.applicant_8_name = dc.applicant_8_name;
+          if (dc.applicant_8_phone) c.applicant_8_phone = dc.applicant_8_phone;
           if (typeof updateCoWorkFolderTabVisibility === "function") updateCoWorkFolderTabVisibility(c);
           if (caseId === activeCaseId && c.status) {
             const statusEl = document.getElementById("dispCaseStatus");
@@ -2920,6 +2926,9 @@
       if (c.applicant_3_name && c.applicant_3_name.trim()) count = 3;
       if (c.applicant_4_name && c.applicant_4_name.trim()) count = 4;
       if (c.applicant_5_name && c.applicant_5_name.trim()) count = 5;
+      if (c.applicant_6_name && c.applicant_6_name.trim()) count = 6;
+      if (c.applicant_7_name && c.applicant_7_name.trim()) count = 7;
+      if (c.applicant_8_name && c.applicant_8_name.trim()) count = 8;
       return count;
     }
 
@@ -5364,9 +5373,9 @@
     // Switching down clears whatever was typed in the slots that disappear, so a case never
     // ends up with a leftover applicant name/phone from an accidental toggle.
     function setTabNcApplicantMode(count) {
-      for (let i = 1; i <= 5; i++) {
+      for (let i = 1; i <= 8; i++) {
         const btn = document.getElementById(`tabNcMode${i}`);
-        if (btn) btn.className = `px-3 py-1 rounded-full transition-all font-bold ${i === count ? "bg-primary-container text-white" : "text-on-surface-variant font-medium"}`;
+        if (btn) btn.className = `px-2.5 py-1 rounded-full transition-all font-bold ${i === count ? "bg-primary-container text-white" : "text-on-surface-variant font-medium"}`;
       }
       const fields2 = document.getElementById("tabNcCoApplicantFields");
       if (fields2) fields2.classList.toggle("hidden", count < 2);
@@ -5376,7 +5385,7 @@
           if (el) el.value = "";
         });
       }
-      [3, 4, 5].forEach(slot => {
+      [3, 4, 5, 6, 7, 8].forEach(slot => {
         const wrap = document.getElementById(`tabNcSlot${slot}Fields`);
         if (wrap) wrap.classList.toggle("hidden", count < slot);
         if (count < slot) {
@@ -5392,11 +5401,11 @@
       });
     }
 
-    // Reads the "Shares Home With" dropdowns for slots 3-5 into the applicant_home_sharing
+    // Reads the "Shares Home With" dropdowns for slots 3-8 into the applicant_home_sharing
     // JSON map the backend expects, e.g. {"4":"1"} meaning applicant 4 shares applicant 1's home.
     function collectHomeSharingMap(prefix) {
       const map = {};
-      [3, 4, 5].forEach(slot => {
+      [3, 4, 5, 6, 7, 8].forEach(slot => {
         const el = document.getElementById(`${prefix}Slot${slot}Shares`);
         if (el && el.value) map[String(slot)] = el.value;
       });
@@ -5407,9 +5416,9 @@
     // next applicant's fields so the CA can add one retroactively; lowering it hides and clears
     // the slots above the new count, which on Save removes those applicants from the case.
     function setEcApplicantMode(count) {
-      for (let i = 1; i <= 5; i++) {
+      for (let i = 1; i <= 8; i++) {
         const btn = document.getElementById(`ecMode${i}`);
-        if (btn) btn.className = `px-3 py-1 rounded-full transition-all font-bold ${i === count ? "bg-primary-container text-white" : "text-on-surface-variant font-medium"}`;
+        if (btn) btn.className = `px-2.5 py-1 rounded-full transition-all font-bold ${i === count ? "bg-primary-container text-white" : "text-on-surface-variant font-medium"}`;
       }
       const isDual = count >= 2;
       const relWrap = document.getElementById("ecCoApplicantRelationWrap");
@@ -5428,7 +5437,7 @@
           if (el) el.value = "";
         });
       }
-      [3, 4, 5].forEach(slot => {
+      [3, 4, 5, 6, 7, 8].forEach(slot => {
         const wrap = document.getElementById(`ecSlot${slot}Wrap`);
         if (wrap) wrap.classList.toggle("hidden", count < slot);
         if (count < slot) {
@@ -5577,9 +5586,18 @@
       const slot4Phone = document.getElementById("tabNcSlot4Phone") ? document.getElementById("tabNcSlot4Phone").value.trim() : "";
       const slot5Name = document.getElementById("tabNcSlot5Name") ? document.getElementById("tabNcSlot5Name").value.trim() : "";
       const slot5Phone = document.getElementById("tabNcSlot5Phone") ? document.getElementById("tabNcSlot5Phone").value.trim() : "";
+      const slot6Name = document.getElementById("tabNcSlot6Name") ? document.getElementById("tabNcSlot6Name").value.trim() : "";
+      const slot6Phone = document.getElementById("tabNcSlot6Phone") ? document.getElementById("tabNcSlot6Phone").value.trim() : "";
+      const slot7Name = document.getElementById("tabNcSlot7Name") ? document.getElementById("tabNcSlot7Name").value.trim() : "";
+      const slot7Phone = document.getElementById("tabNcSlot7Phone") ? document.getElementById("tabNcSlot7Phone").value.trim() : "";
+      const slot8Name = document.getElementById("tabNcSlot8Name") ? document.getElementById("tabNcSlot8Name").value.trim() : "";
+      const slot8Phone = document.getElementById("tabNcSlot8Phone") ? document.getElementById("tabNcSlot8Phone").value.trim() : "";
       const slot3Address = document.getElementById("tabNcSlot3Address") ? document.getElementById("tabNcSlot3Address").value.trim() : "";
       const slot4Address = document.getElementById("tabNcSlot4Address") ? document.getElementById("tabNcSlot4Address").value.trim() : "";
       const slot5Address = document.getElementById("tabNcSlot5Address") ? document.getElementById("tabNcSlot5Address").value.trim() : "";
+      const slot6Address = document.getElementById("tabNcSlot6Address") ? document.getElementById("tabNcSlot6Address").value.trim() : "";
+      const slot7Address = document.getElementById("tabNcSlot7Address") ? document.getElementById("tabNcSlot7Address").value.trim() : "";
+      const slot8Address = document.getElementById("tabNcSlot8Address") ? document.getElementById("tabNcSlot8Address").value.trim() : "";
       const homeSharing = collectHomeSharingMap("tabNc");
       const loanType = document.getElementById("tabNcLoanType") ? document.getElementById("tabNcLoanType").value : "Home Loan (HL)";
       const loanAmountRaw = document.getElementById("tabNcLoanAmount") ? document.getElementById("tabNcLoanAmount").value.trim() : "";
@@ -5646,10 +5664,19 @@
             applicant_4_phone: slot4Phone || undefined,
             applicant_5_name: slot5Name || undefined,
             applicant_5_phone: slot5Phone || undefined,
+            applicant_6_name: slot6Name || undefined,
+            applicant_6_phone: slot6Phone || undefined,
+            applicant_7_name: slot7Name || undefined,
+            applicant_7_phone: slot7Phone || undefined,
+            applicant_8_name: slot8Name || undefined,
+            applicant_8_phone: slot8Phone || undefined,
             applicant_home_sharing: homeSharing,
             applicant_3_address: slot3Address || undefined,
             applicant_4_address: slot4Address || undefined,
             applicant_5_address: slot5Address || undefined,
+            applicant_6_address: slot6Address || undefined,
+            applicant_7_address: slot7Address || undefined,
+            applicant_8_address: slot8Address || undefined,
             loan_type: loanType,
             loan_amount: loanAmount,
             target_address: address,
@@ -5726,6 +5753,13 @@
         co_applicant_phone: coApplicantPhone,
         co_applicant_address: coApplicantAddress,
         co_applicant_office_address: coApplicantOfficeAddress,
+        applicant_3_name: slot3Name, applicant_3_phone: slot3Phone, applicant_3_address: slot3Address,
+        applicant_4_name: slot4Name, applicant_4_phone: slot4Phone, applicant_4_address: slot4Address,
+        applicant_5_name: slot5Name, applicant_5_phone: slot5Phone, applicant_5_address: slot5Address,
+        applicant_6_name: slot6Name, applicant_6_phone: slot6Phone, applicant_6_address: slot6Address,
+        applicant_7_name: slot7Name, applicant_7_phone: slot7Phone, applicant_7_address: slot7Address,
+        applicant_8_name: slot8Name, applicant_8_phone: slot8Phone, applicant_8_address: slot8Address,
+        applicant_home_sharing: homeSharing || "",
         month: "October 2026",
         allotted_by: "Pending Manual Handover",
         loan_type: loanType,
@@ -5977,7 +6011,10 @@
        "tabNcCoApplicantPhone", "tabNcCoApplicantAddress", "tabNcCoApplicantOfficeAddress", "tabNcLoanAmount", "tabNcAddress", "tabNcOfficeAddress",
        "tabNcSlot3Name", "tabNcSlot3Phone", "tabNcSlot3Shares", "tabNcSlot3Address",
        "tabNcSlot4Name", "tabNcSlot4Phone", "tabNcSlot4Shares", "tabNcSlot4Address",
-       "tabNcSlot5Name", "tabNcSlot5Phone", "tabNcSlot5Shares", "tabNcSlot5Address"].forEach(id => {
+       "tabNcSlot5Name", "tabNcSlot5Phone", "tabNcSlot5Shares", "tabNcSlot5Address",
+       "tabNcSlot6Name", "tabNcSlot6Phone", "tabNcSlot6Shares", "tabNcSlot6Address",
+       "tabNcSlot7Name", "tabNcSlot7Phone", "tabNcSlot7Shares", "tabNcSlot7Address",
+       "tabNcSlot8Name", "tabNcSlot8Phone", "tabNcSlot8Shares", "tabNcSlot8Address"].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = "";
       });
@@ -6088,9 +6125,15 @@
           if (data.applicant_4_phone) c.applicant_4_phone = data.applicant_4_phone;
           if (data.applicant_5_name) c.applicant_5_name = data.applicant_5_name;
           if (data.applicant_5_phone) c.applicant_5_phone = data.applicant_5_phone;
+          if (data.applicant_6_name) c.applicant_6_name = data.applicant_6_name;
+          if (data.applicant_6_phone) c.applicant_6_phone = data.applicant_6_phone;
+          if (data.applicant_7_name) c.applicant_7_name = data.applicant_7_name;
+          if (data.applicant_7_phone) c.applicant_7_phone = data.applicant_7_phone;
+          if (data.applicant_8_name) c.applicant_8_name = data.applicant_8_name;
+          if (data.applicant_8_phone) c.applicant_8_phone = data.applicant_8_phone;
           applyFieldFormDataToEntry(c, data.field_form_data);
           onCaseSelected(activeCaseId);
-          const coSummary = [c.co_applicant_name, c.applicant_3_name, c.applicant_4_name, c.applicant_5_name].filter(Boolean).join(", ");
+          const coSummary = [c.co_applicant_name, c.applicant_3_name, c.applicant_4_name, c.applicant_5_name, c.applicant_6_name, c.applicant_7_name, c.applicant_8_name].filter(Boolean).join(", ");
           alert(`[✓] Field visit form(s) imported for ${c.applicant_name}${coSummary ? ' (Co-Applicants: ' + coSummary + ')' : ''}.\n\nOpen this case in the Field Agent PWA (or just generate the report) to review what AI extracted before certifying.`);
           setTimeout(() => { if (statusBox) statusBox.classList.add("hidden"); }, 2000);
         } else {
@@ -6224,12 +6267,15 @@
             document.getElementById("tabNcLoanAmount").value = cd.loan_amount;
           }
 
-          // Determine total applicants mode (1..5) and populate Co-Applicant slots 2..5
+          // Determine total applicants mode (1..8) and populate Co-Applicant slots 2..8
           let detectedMode = 1;
           if (cd.co_applicant_name) detectedMode = 2;
           if (cd.applicant_3_name) detectedMode = 3;
           if (cd.applicant_4_name) detectedMode = 4;
           if (cd.applicant_5_name) detectedMode = 5;
+          if (cd.applicant_6_name) detectedMode = 6;
+          if (cd.applicant_7_name) detectedMode = 7;
+          if (cd.applicant_8_name) detectedMode = 8;
           if (detectedMode >= 2 && typeof setTabNcApplicantMode === "function") {
             setTabNcApplicantMode(detectedMode);
           }
@@ -6263,6 +6309,15 @@
             if (cd.applicant_5_phone && document.getElementById("tabNcSlot5Phone")) document.getElementById("tabNcSlot5Phone").value = cd.applicant_5_phone;
             if (document.getElementById("tabNcSlot5Shares")) document.getElementById("tabNcSlot5Shares").value = "1";
           }
+          [6, 7, 8].forEach(slot => {
+            const sNm = cd[`applicant_${slot}_name`];
+            const sPh = cd[`applicant_${slot}_phone`];
+            if (sNm) {
+              if (document.getElementById(`tabNcSlot${slot}Name`)) document.getElementById(`tabNcSlot${slot}Name`).value = sNm;
+              if (sPh && document.getElementById(`tabNcSlot${slot}Phone`)) document.getElementById(`tabNcSlot${slot}Phone`).value = sPh;
+              if (document.getElementById(`tabNcSlot${slot}Shares`)) document.getElementById(`tabNcSlot${slot}Shares`).value = "1";
+            }
+          });
         }
 
         if (!lastData) return;
@@ -6273,7 +6328,7 @@
           autoGenTabCaseNo(true);
         }
 
-        const coListSummary = [cd.co_applicant_name, cd.applicant_3_name, cd.applicant_4_name, cd.applicant_5_name].filter(Boolean);
+        const coListSummary = [cd.co_applicant_name, cd.applicant_3_name, cd.applicant_4_name, cd.applicant_5_name, cd.applicant_6_name, cd.applicant_7_name, cd.applicant_8_name].filter(Boolean);
         if (statusEl) {
           statusEl.innerHTML = `<span class="material-symbols-outlined text-[15px]">check_circle</span> <span>Combined (${lastData.forms_extracted_count || fileList.length} Form${(lastData.forms_extracted_count || fileList.length) > 1 ? 's' : ''}): <b>1st: ${cd.applicant_name || 'Pending'}</b>${coListSummary.length ? ' • Co-App: ' + coListSummary.join(' | ') : ''} • ${cd.bank_name || ''}</span> <button type="button" onclick="window.clearStagedIntakeFieldForm()" class="ml-2 px-1.5 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[10px] font-bold cursor-pointer">✕ Reset</button>`;
           statusEl.classList.remove("hidden");
@@ -6694,10 +6749,19 @@
         applicant_4_phone: f.applicant_4_phone || "",
         applicant_5_name: f.applicant_5_name || "",
         applicant_5_phone: f.applicant_5_phone || "",
+        applicant_6_name: f.applicant_6_name || "",
+        applicant_6_phone: f.applicant_6_phone || "",
+        applicant_7_name: f.applicant_7_name || "",
+        applicant_7_phone: f.applicant_7_phone || "",
+        applicant_8_name: f.applicant_8_name || "",
+        applicant_8_phone: f.applicant_8_phone || "",
         applicant_home_sharing: f.applicant_home_sharing || "",
         applicant_3_address: f.applicant_3_address || "",
         applicant_4_address: f.applicant_4_address || "",
         applicant_5_address: f.applicant_5_address || "",
+        applicant_6_address: f.applicant_6_address || "",
+        applicant_7_address: f.applicant_7_address || "",
+        applicant_8_address: f.applicant_8_address || "",
         assigned_agent_id: f.assigned_agent_id || null,
         // Falls back to deriving "Month YYYY" from created_at when no explicit month was given -
         // buildMgmtEntriesFromApi() (Management Portal) never passed a month at all, so every
@@ -6824,8 +6888,12 @@
               applicant_3_name: dc.applicant_3_name, applicant_3_phone: dc.applicant_3_phone,
               applicant_4_name: dc.applicant_4_name, applicant_4_phone: dc.applicant_4_phone,
               applicant_5_name: dc.applicant_5_name, applicant_5_phone: dc.applicant_5_phone,
+              applicant_6_name: dc.applicant_6_name, applicant_6_phone: dc.applicant_6_phone,
+              applicant_7_name: dc.applicant_7_name, applicant_7_phone: dc.applicant_7_phone,
+              applicant_8_name: dc.applicant_8_name, applicant_8_phone: dc.applicant_8_phone,
               applicant_home_sharing: dc.applicant_home_sharing,
               applicant_3_address: dc.applicant_3_address, applicant_4_address: dc.applicant_4_address, applicant_5_address: dc.applicant_5_address,
+              applicant_6_address: dc.applicant_6_address, applicant_7_address: dc.applicant_7_address, applicant_8_address: dc.applicant_8_address,
               loan_type: dc.loan_type, loan_amount: dc.loan_amount, address: dc.target_address,
               office_address: dc.office_address,
               benchmark_lat: dc.target_lat, benchmark_lon: dc.target_lon, status: dc.status, db_id: dc.id,
@@ -6870,10 +6938,19 @@
             if (dc.applicant_4_phone !== undefined) caseRegistry[dc.id].applicant_4_phone = dc.applicant_4_phone;
             if (dc.applicant_5_name !== undefined) caseRegistry[dc.id].applicant_5_name = dc.applicant_5_name;
             if (dc.applicant_5_phone !== undefined) caseRegistry[dc.id].applicant_5_phone = dc.applicant_5_phone;
+            if (dc.applicant_6_name !== undefined) caseRegistry[dc.id].applicant_6_name = dc.applicant_6_name;
+            if (dc.applicant_6_phone !== undefined) caseRegistry[dc.id].applicant_6_phone = dc.applicant_6_phone;
+            if (dc.applicant_7_name !== undefined) caseRegistry[dc.id].applicant_7_name = dc.applicant_7_name;
+            if (dc.applicant_7_phone !== undefined) caseRegistry[dc.id].applicant_7_phone = dc.applicant_7_phone;
+            if (dc.applicant_8_name !== undefined) caseRegistry[dc.id].applicant_8_name = dc.applicant_8_name;
+            if (dc.applicant_8_phone !== undefined) caseRegistry[dc.id].applicant_8_phone = dc.applicant_8_phone;
             if (dc.applicant_home_sharing !== undefined) caseRegistry[dc.id].applicant_home_sharing = dc.applicant_home_sharing;
             if (dc.applicant_3_address !== undefined) caseRegistry[dc.id].applicant_3_address = dc.applicant_3_address;
             if (dc.applicant_4_address !== undefined) caseRegistry[dc.id].applicant_4_address = dc.applicant_4_address;
             if (dc.applicant_5_address !== undefined) caseRegistry[dc.id].applicant_5_address = dc.applicant_5_address;
+            if (dc.applicant_6_address !== undefined) caseRegistry[dc.id].applicant_6_address = dc.applicant_6_address;
+            if (dc.applicant_7_address !== undefined) caseRegistry[dc.id].applicant_7_address = dc.applicant_7_address;
+            if (dc.applicant_8_address !== undefined) caseRegistry[dc.id].applicant_8_address = dc.applicant_8_address;
             if (dc.field_form_data) applyFieldFormDataToEntry(caseRegistry[dc.id], dc.field_form_data);
           }
           if (dc.case_no) {
@@ -7440,17 +7517,29 @@
       if (document.getElementById("ecSlot4Phone")) document.getElementById("ecSlot4Phone").value = c.applicant_4_phone || "";
       if (document.getElementById("ecSlot5Name")) document.getElementById("ecSlot5Name").value = c.applicant_5_name || "";
       if (document.getElementById("ecSlot5Phone")) document.getElementById("ecSlot5Phone").value = c.applicant_5_phone || "";
+      if (document.getElementById("ecSlot6Name")) document.getElementById("ecSlot6Name").value = c.applicant_6_name || "";
+      if (document.getElementById("ecSlot6Phone")) document.getElementById("ecSlot6Phone").value = c.applicant_6_phone || "";
+      if (document.getElementById("ecSlot7Name")) document.getElementById("ecSlot7Name").value = c.applicant_7_name || "";
+      if (document.getElementById("ecSlot7Phone")) document.getElementById("ecSlot7Phone").value = c.applicant_7_phone || "";
+      if (document.getElementById("ecSlot8Name")) document.getElementById("ecSlot8Name").value = c.applicant_8_name || "";
+      if (document.getElementById("ecSlot8Phone")) document.getElementById("ecSlot8Phone").value = c.applicant_8_phone || "";
       if (document.getElementById("ecSlot3Address")) document.getElementById("ecSlot3Address").value = c.applicant_3_address || "";
       if (document.getElementById("ecSlot4Address")) document.getElementById("ecSlot4Address").value = c.applicant_4_address || "";
       if (document.getElementById("ecSlot5Address")) document.getElementById("ecSlot5Address").value = c.applicant_5_address || "";
+      if (document.getElementById("ecSlot6Address")) document.getElementById("ecSlot6Address").value = c.applicant_6_address || "";
+      if (document.getElementById("ecSlot7Address")) document.getElementById("ecSlot7Address").value = c.applicant_7_address || "";
+      if (document.getElementById("ecSlot8Address")) document.getElementById("ecSlot8Address").value = c.applicant_8_address || "";
       let ecSharingMap = {};
       try { ecSharingMap = JSON.parse(c.applicant_home_sharing || "{}") || {}; } catch (e) { ecSharingMap = {}; }
-      [3, 4, 5].forEach(slot => {
+      [3, 4, 5, 6, 7, 8].forEach(slot => {
         const el = document.getElementById(`ecSlot${slot}Shares`);
         if (el) el.value = ecSharingMap[String(slot)] || "";
       });
       let ecApplicantCount = 1;
-      if (c.applicant_5_name) ecApplicantCount = 5;
+      if (c.applicant_8_name) ecApplicantCount = 8;
+      else if (c.applicant_7_name) ecApplicantCount = 7;
+      else if (c.applicant_6_name) ecApplicantCount = 6;
+      else if (c.applicant_5_name) ecApplicantCount = 5;
       else if (c.applicant_4_name) ecApplicantCount = 4;
       else if (c.applicant_3_name) ecApplicantCount = 3;
       else if (c.co_applicant_name) ecApplicantCount = 2;
@@ -7532,9 +7621,18 @@
       const slot4Phone = document.getElementById("ecSlot4Phone") ? document.getElementById("ecSlot4Phone").value.trim() : "";
       const slot5Name = document.getElementById("ecSlot5Name") ? document.getElementById("ecSlot5Name").value.trim() : "";
       const slot5Phone = document.getElementById("ecSlot5Phone") ? document.getElementById("ecSlot5Phone").value.trim() : "";
+      const slot6Name = document.getElementById("ecSlot6Name") ? document.getElementById("ecSlot6Name").value.trim() : "";
+      const slot6Phone = document.getElementById("ecSlot6Phone") ? document.getElementById("ecSlot6Phone").value.trim() : "";
+      const slot7Name = document.getElementById("ecSlot7Name") ? document.getElementById("ecSlot7Name").value.trim() : "";
+      const slot7Phone = document.getElementById("ecSlot7Phone") ? document.getElementById("ecSlot7Phone").value.trim() : "";
+      const slot8Name = document.getElementById("ecSlot8Name") ? document.getElementById("ecSlot8Name").value.trim() : "";
+      const slot8Phone = document.getElementById("ecSlot8Phone") ? document.getElementById("ecSlot8Phone").value.trim() : "";
       const slot3Address = document.getElementById("ecSlot3Address") ? document.getElementById("ecSlot3Address").value.trim() : "";
       const slot4Address = document.getElementById("ecSlot4Address") ? document.getElementById("ecSlot4Address").value.trim() : "";
       const slot5Address = document.getElementById("ecSlot5Address") ? document.getElementById("ecSlot5Address").value.trim() : "";
+      const slot6Address = document.getElementById("ecSlot6Address") ? document.getElementById("ecSlot6Address").value.trim() : "";
+      const slot7Address = document.getElementById("ecSlot7Address") ? document.getElementById("ecSlot7Address").value.trim() : "";
+      const slot8Address = document.getElementById("ecSlot8Address") ? document.getElementById("ecSlot8Address").value.trim() : "";
       const ecHomeSharing = collectHomeSharingMap("ec");
       const applicantPhone = document.getElementById("ecApplicantPhone") ? document.getElementById("ecApplicantPhone").value.trim() : "";
       const loanAmountRaw = document.getElementById("ecLoanAmount") ? document.getElementById("ecLoanAmount").value.trim() : "";
@@ -7560,10 +7658,19 @@
         applicant_4_phone: slot4Phone || null,
         applicant_5_name: slot5Name || null,
         applicant_5_phone: slot5Phone || null,
+        applicant_6_name: slot6Name || null,
+        applicant_6_phone: slot6Phone || null,
+        applicant_7_name: slot7Name || null,
+        applicant_7_phone: slot7Phone || null,
+        applicant_8_name: slot8Name || null,
+        applicant_8_phone: slot8Phone || null,
         applicant_home_sharing: ecHomeSharing || null,
         applicant_3_address: slot3Address || null,
         applicant_4_address: slot4Address || null,
         applicant_5_address: slot5Address || null,
+        applicant_6_address: slot6Address || null,
+        applicant_7_address: slot7Address || null,
+        applicant_8_address: slot8Address || null,
         bank_name: bankName,
         branch: branch,
         loan_amount: loanAmount,
@@ -7660,6 +7767,15 @@
       c.applicant_5_name = slot5Name;
       c.applicant_5_phone = slot5Phone;
       c.applicant_5_address = slot5Address;
+      c.applicant_6_name = slot6Name;
+      c.applicant_6_phone = slot6Phone;
+      c.applicant_6_address = slot6Address;
+      c.applicant_7_name = slot7Name;
+      c.applicant_7_phone = slot7Phone;
+      c.applicant_7_address = slot7Address;
+      c.applicant_8_name = slot8Name;
+      c.applicant_8_phone = slot8Phone;
+      c.applicant_8_address = slot8Address;
       c.applicant_home_sharing = ecHomeSharing || null;
 
       closeEditCaseModal();
@@ -7884,8 +8000,12 @@
         applicant_3_name: dc.applicant_3_name, applicant_3_phone: dc.applicant_3_phone,
         applicant_4_name: dc.applicant_4_name, applicant_4_phone: dc.applicant_4_phone,
         applicant_5_name: dc.applicant_5_name, applicant_5_phone: dc.applicant_5_phone,
+        applicant_6_name: dc.applicant_6_name, applicant_6_phone: dc.applicant_6_phone,
+        applicant_7_name: dc.applicant_7_name, applicant_7_phone: dc.applicant_7_phone,
+        applicant_8_name: dc.applicant_8_name, applicant_8_phone: dc.applicant_8_phone,
         applicant_home_sharing: dc.applicant_home_sharing,
         applicant_3_address: dc.applicant_3_address, applicant_4_address: dc.applicant_4_address, applicant_5_address: dc.applicant_5_address,
+        applicant_6_address: dc.applicant_6_address, applicant_7_address: dc.applicant_7_address, applicant_8_address: dc.applicant_8_address,
         loan_type: dc.loan_type, loan_amount: dc.loan_amount, address: dc.target_address,
         office_address: dc.office_address,
         benchmark_lat: dc.target_lat, benchmark_lon: dc.target_lon, status: dc.status, db_id: dc.id,

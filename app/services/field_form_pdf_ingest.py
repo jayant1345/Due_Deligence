@@ -2528,7 +2528,7 @@ def extract_multiple_field_form_pdfs_for_intake(
 
     case_data = {
         "forms_extracted_count": total_forms,
-        "applicant_count": min(applicant_count, 5),
+        "applicant_count": min(applicant_count, 8),
         "applicant_type": "Co-applicant" if is_co_only else "Applicant",
         "applicant_name": primary_app_name,
         "contact_number": primary_app_contact,
@@ -2550,6 +2550,12 @@ def extract_multiple_field_form_pdfs_for_intake(
         "applicant_4_phone": field_form_payload.get("applicant_4_phone"),
         "applicant_5_name": field_form_payload.get("applicant_5_name"),
         "applicant_5_phone": field_form_payload.get("applicant_5_phone"),
+        "applicant_6_name": field_form_payload.get("applicant_6_name"),
+        "applicant_6_phone": field_form_payload.get("applicant_6_phone"),
+        "applicant_7_name": field_form_payload.get("applicant_7_name"),
+        "applicant_7_phone": field_form_payload.get("applicant_7_phone"),
+        "applicant_8_name": field_form_payload.get("applicant_8_name"),
+        "applicant_8_phone": field_form_payload.get("applicant_8_phone"),
         "extra_co_applicants": extra_cos,
         "visit_date": visit_date,
         "marital_status": field_form_payload.get("marital_status") or primary_ext.get("marital_status"),

@@ -749,7 +749,7 @@ def build_cpv_report(data: Dict[str, Any], output_path: str) -> Dict[str, Any]:
     co_res_valid = [p for p in (photos.get("co_residence") or []) if p and os.path.exists(p)]
     extra_office_photo_map = photos.get("extra_office") if isinstance(photos.get("extra_office"), dict) else {}
     extra_office_valid_sections = []
-    for _es in (3, 4, 5):
+    for _es in (3, 4, 5, 6, 7, 8):
         _es_imgs = [p for p in (extra_office_photo_map.get(_es) or extra_office_photo_map.get(str(_es)) or []) if p and os.path.exists(p)]
         if _es_imgs:
             _ec_match = next((x for x in extra_cos if isinstance(x, dict) and x.get("slot") == _es), None)

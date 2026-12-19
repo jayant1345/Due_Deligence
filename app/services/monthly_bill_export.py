@@ -234,7 +234,7 @@ def _count_applicants(case_obj: Any, ff: Dict[str, Any]) -> int:
     count = 1
     if (getattr(case_obj, "co_applicant_name", None) or "").strip() or (ff.get("co_applicant_name") or "").strip():
         count = max(count, 2)
-    for idx in (3, 4, 5):
+    for idx in (3, 4, 5, 6, 7, 8):
         if (getattr(case_obj, f"applicant_{idx}_name", None) or "").strip() or (ff.get(f"applicant_{idx}_name") or "").strip():
             count = max(count, idx)
     for key in ("document_checklist", "income_status"):
@@ -242,7 +242,7 @@ def _count_applicants(case_obj: Any, ff: Dict[str, Any]) -> int:
         if isinstance(sub, dict):
             try:
                 sub_n = int(sub.get("applicant_count") or 0)
-                if 1 <= sub_n <= 5:
+                if 1 <= sub_n <= 8:
                     count = max(count, sub_n)
             except (TypeError, ValueError):
                 pass
@@ -347,8 +347,8 @@ def build_monthly_bill_row(
     if co_main_off:
         co_offices.append(co_main_off)
 
-    # Append Applicants 3..5 neatly if present
-    for slot_i in (3, 4, 5):
+    # Append Applicants 3..8 neatly if present
+    for slot_i in (3, 4, 5, 6, 7, 8):
         sn = str(getattr(case_obj, f"applicant_{slot_i}_name", None) or ff.get(f"applicant_{slot_i}_name") or "").strip()
         sp = str(getattr(case_obj, f"applicant_{slot_i}_phone", None) or ff.get(f"applicant_{slot_i}_phone") or "").strip()
         sa = _clean_addr(getattr(case_obj, f"applicant_{slot_i}_address", None))

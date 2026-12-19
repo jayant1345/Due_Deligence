@@ -7,7 +7,10 @@ Bank rule (confirmed against all CA-office example cases, 2/3/4/5 applicants):
 import json
 from typing import Dict, List, Optional
 
-MAX_APPLICANT_SLOTS = 5
+MAX_APPLICANT_SLOTS = 8
+EXTRA_APPLICANT_SLOTS = (3, 4, 5, 6, 7, 8)
+EXTRA_HOME_FOLDERS = tuple(f"home_{s}" for s in EXTRA_APPLICANT_SLOTS)
+EXTRA_WORK_FOLDERS = tuple(f"work_{s}" for s in EXTRA_APPLICANT_SLOTS)
 
 
 def office_required(slot: int) -> bool:
@@ -54,6 +57,9 @@ def applicant_slots_for_case(case) -> List[dict]:
         (3, getattr(case, "applicant_3_name", None), getattr(case, "applicant_3_phone", None)),
         (4, getattr(case, "applicant_4_name", None), getattr(case, "applicant_4_phone", None)),
         (5, getattr(case, "applicant_5_name", None), getattr(case, "applicant_5_phone", None)),
+        (6, getattr(case, "applicant_6_name", None), getattr(case, "applicant_6_phone", None)),
+        (7, getattr(case, "applicant_7_name", None), getattr(case, "applicant_7_phone", None)),
+        (8, getattr(case, "applicant_8_name", None), getattr(case, "applicant_8_phone", None)),
     ]
     slots = []
     for slot, name, phone in raw_slots:

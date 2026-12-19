@@ -518,13 +518,16 @@
       return;
     }
 
-    const n = Math.max(1, Math.min(5, Number(incomeStatus.applicant_count) || 1));
+    const n = Math.max(1, Math.min(8, Number(incomeStatus.applicant_count) || 1));
     const slotNames = {
       1: (caseEntry && caseEntry.applicant) || "Applicant 1",
       2: (caseEntry && caseEntry.co_applicant_name) || "Co-Applicant 1",
       3: (caseEntry && caseEntry.applicant_3_name) || "Co-Applicant 2",
       4: (caseEntry && caseEntry.applicant_4_name) || "Co-Applicant 3",
       5: (caseEntry && caseEntry.applicant_5_name) || "Co-Applicant 4",
+      6: (caseEntry && caseEntry.applicant_6_name) || "Co-Applicant 5",
+      7: (caseEntry && caseEntry.applicant_7_name) || "Co-Applicant 6",
+      8: (caseEntry && caseEntry.applicant_8_name) || "Co-Applicant 7",
     };
 
     const rowsHtml = [];
@@ -2064,11 +2067,14 @@
     work_3: { 1: false, 2: false, 3: false, 4: false },
     work_4: { 1: false, 2: false, 3: false, 4: false },
     work_5: { 1: false, 2: false, 3: false, 4: false },
+    work_6: { 1: false, 2: false, 3: false, 4: false },
+    work_7: { 1: false, 2: false, 3: false, 4: false },
+    work_8: { 1: false, 2: false, 3: false, 4: false },
   };
 
   function registerExtraApplicantOfficeFolders() {
     try {
-      [3, 4, 5].forEach((slotNum) => {
+      [3, 4, 5, 6, 7, 8].forEach((slotNum) => {
         const folder = `work_${slotNum}`;
         const prefix = `slotWork${slotNum}`;
         if (typeof extraPhotoNextSlot !== "undefined" && extraPhotoNextSlot && extraPhotoNextSlot[folder] == null) {
@@ -2126,7 +2132,7 @@
       const caseExtraCos = Array.isArray(c && c.extra_co_applicants) ? c.extra_co_applicants : [];
 
       let addedAnyExtraRow = false;
-      [3, 4, 5].forEach((slotNum) => {
+      [3, 4, 5, 6, 7, 8].forEach((slotNum) => {
         const folder = `work_${slotNum}`;
         const tab = document.getElementById(`pwaTabWork${slotNum}`);
         const lbl = document.getElementById(`pwaTabWork${slotNum}Label`);
@@ -2231,7 +2237,7 @@
           OFFICE_SELFIE: 4,
         };
 
-        [3, 4, 5].forEach((slotNum) => {
+        [3, 4, 5, 6, 7, 8].forEach((slotNum) => {
           const folder = `work_${slotNum}`;
           const prefix = `slotWork${slotNum}`;
           const folderDocs = docs

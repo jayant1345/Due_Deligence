@@ -2457,12 +2457,15 @@
 
           <div>
             <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Case Type</label>
-            <div class="flex items-center gap-0.5 bg-surface-container-high p-0.5 rounded-full border border-outline-variant font-mono text-[10px] w-fit">
-              <button type="button" id="tabNcMode1" onclick="setTabNcApplicantMode(1)" class="px-3 py-1 rounded-full transition-all font-bold bg-primary-container text-white">1 Applicant</button>
-              <button type="button" id="tabNcMode2" onclick="setTabNcApplicantMode(2)" class="px-3 py-1 rounded-full transition-all font-medium text-on-surface-variant">2 Applicants</button>
-              <button type="button" id="tabNcMode3" onclick="setTabNcApplicantMode(3)" class="px-3 py-1 rounded-full transition-all font-medium text-on-surface-variant">3 Applicants</button>
-              <button type="button" id="tabNcMode4" onclick="setTabNcApplicantMode(4)" class="px-3 py-1 rounded-full transition-all font-medium text-on-surface-variant">4 Applicants</button>
-              <button type="button" id="tabNcMode5" onclick="setTabNcApplicantMode(5)" class="px-3 py-1 rounded-full transition-all font-medium text-on-surface-variant">5 Applicants</button>
+            <div class="flex items-center flex-wrap gap-0.5 bg-surface-container-high p-0.5 rounded-2xl border border-outline-variant font-mono text-[10px] w-fit">
+              <button type="button" id="tabNcMode1" onclick="setTabNcApplicantMode(1)" class="px-2.5 py-1 rounded-full transition-all font-bold bg-primary-container text-white">1 Applicant</button>
+              <button type="button" id="tabNcMode2" onclick="setTabNcApplicantMode(2)" class="px-2.5 py-1 rounded-full transition-all font-medium text-on-surface-variant">2 Applicants</button>
+              <button type="button" id="tabNcMode3" onclick="setTabNcApplicantMode(3)" class="px-2.5 py-1 rounded-full transition-all font-medium text-on-surface-variant">3 Applicants</button>
+              <button type="button" id="tabNcMode4" onclick="setTabNcApplicantMode(4)" class="px-2.5 py-1 rounded-full transition-all font-medium text-on-surface-variant">4 Applicants</button>
+              <button type="button" id="tabNcMode5" onclick="setTabNcApplicantMode(5)" class="px-2.5 py-1 rounded-full transition-all font-medium text-on-surface-variant">5 Applicants</button>
+              <button type="button" id="tabNcMode6" onclick="setTabNcApplicantMode(6)" class="px-2.5 py-1 rounded-full transition-all font-medium text-on-surface-variant">6 Applicants</button>
+              <button type="button" id="tabNcMode7" onclick="setTabNcApplicantMode(7)" class="px-2.5 py-1 rounded-full transition-all font-medium text-on-surface-variant">7 Applicants</button>
+              <button type="button" id="tabNcMode8" onclick="setTabNcApplicantMode(8)" class="px-2.5 py-1 rounded-full transition-all font-medium text-on-surface-variant">8 Applicants</button>
             </div>
           </div>
 
@@ -2586,6 +2589,117 @@
               <div id="tabNcSlot5OfficeAddressWrap" class="hidden">
                 <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 5 Office / Workplace Address</label>
                 <textarea id="tabNcSlot5OfficeAddress" rows="2" autocomplete="off" oninput="syncExtraSlotOfficeAddressToIncome('tabNc', 5)" class="w-full text-xs bg-white border border-outline-variant rounded-lg p-2 focus:ring-emerald-500" placeholder="Enter Applicant 5 office / business / workplace address"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div id="tabNcSlot6Fields" class="hidden grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 6 Full Name</label>
+              <input id="tabNcSlot6Name" type="text" class="w-full text-xs font-bold bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500"/>
+            </div>
+            <div>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 6 Phone</label>
+              <input id="tabNcSlot6Phone" type="text" class="w-full text-xs font-mono bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500"/>
+            </div>
+            <div class="col-span-2">
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 6 — Shares Home With</label>
+              <select id="tabNcSlot6Shares" class="w-full text-xs font-semibold bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500">
+                <option value="">Own separate home (needs its own visit)</option>
+                <option value="1">Applicant 1's home</option>
+                <option value="2">Applicant 2's home</option>
+                <option value="3">Applicant 3's home</option>
+                <option value="4">Applicant 4's home</option>
+                <option value="5">Applicant 5's home</option>
+              </select>
+            </div>
+            <div class="col-span-2">
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 6 Home Address <span class="font-normal normal-case text-outline">(only if NOT sharing another applicant's home above)</span></label>
+              <textarea id="tabNcSlot6Address" rows="2" autocomplete="off" class="w-full text-xs bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500" placeholder="Leave blank if sharing another applicant's home"></textarea>
+            </div>
+            <div class="col-span-2 p-2 rounded-lg space-y-1.5" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+              <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input id="tabNcSlot6NeedsOffice" type="checkbox" onchange="toggleExtraSlotOfficeAddress('tabNc', 6)" class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"/>
+                <span class="font-mono text-[10px] font-bold" style="color:#166534;">Applicant 6: Conduct Office / Workplace Visit (optional)</span>
+              </label>
+              <div id="tabNcSlot6OfficeAddressWrap" class="hidden">
+                <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 6 Office / Workplace Address</label>
+                <textarea id="tabNcSlot6OfficeAddress" rows="2" autocomplete="off" oninput="syncExtraSlotOfficeAddressToIncome('tabNc', 6)" class="w-full text-xs bg-white border border-outline-variant rounded-lg p-2 focus:ring-emerald-500" placeholder="Enter Applicant 6 office / business / workplace address"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div id="tabNcSlot7Fields" class="hidden grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 7 Full Name</label>
+              <input id="tabNcSlot7Name" type="text" class="w-full text-xs font-bold bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500"/>
+            </div>
+            <div>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 7 Phone</label>
+              <input id="tabNcSlot7Phone" type="text" class="w-full text-xs font-mono bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500"/>
+            </div>
+            <div class="col-span-2">
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 7 — Shares Home With</label>
+              <select id="tabNcSlot7Shares" class="w-full text-xs font-semibold bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500">
+                <option value="">Own separate home (needs its own visit)</option>
+                <option value="1">Applicant 1's home</option>
+                <option value="2">Applicant 2's home</option>
+                <option value="3">Applicant 3's home</option>
+                <option value="4">Applicant 4's home</option>
+                <option value="5">Applicant 5's home</option>
+                <option value="6">Applicant 6's home</option>
+              </select>
+            </div>
+            <div class="col-span-2">
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 7 Home Address <span class="font-normal normal-case text-outline">(only if NOT sharing another applicant's home above)</span></label>
+              <textarea id="tabNcSlot7Address" rows="2" autocomplete="off" class="w-full text-xs bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500" placeholder="Leave blank if sharing another applicant's home"></textarea>
+            </div>
+            <div class="col-span-2 p-2 rounded-lg space-y-1.5" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+              <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input id="tabNcSlot7NeedsOffice" type="checkbox" onchange="toggleExtraSlotOfficeAddress('tabNc', 7)" class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"/>
+                <span class="font-mono text-[10px] font-bold" style="color:#166534;">Applicant 7: Conduct Office / Workplace Visit (optional)</span>
+              </label>
+              <div id="tabNcSlot7OfficeAddressWrap" class="hidden">
+                <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 7 Office / Workplace Address</label>
+                <textarea id="tabNcSlot7OfficeAddress" rows="2" autocomplete="off" oninput="syncExtraSlotOfficeAddressToIncome('tabNc', 7)" class="w-full text-xs bg-white border border-outline-variant rounded-lg p-2 focus:ring-emerald-500" placeholder="Enter Applicant 7 office / business / workplace address"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div id="tabNcSlot8Fields" class="hidden grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 8 Full Name</label>
+              <input id="tabNcSlot8Name" type="text" class="w-full text-xs font-bold bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500"/>
+            </div>
+            <div>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 8 Phone</label>
+              <input id="tabNcSlot8Phone" type="text" class="w-full text-xs font-mono bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500"/>
+            </div>
+            <div class="col-span-2">
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 8 — Shares Home With</label>
+              <select id="tabNcSlot8Shares" class="w-full text-xs font-semibold bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500">
+                <option value="">Own separate home (needs its own visit)</option>
+                <option value="1">Applicant 1's home</option>
+                <option value="2">Applicant 2's home</option>
+                <option value="3">Applicant 3's home</option>
+                <option value="4">Applicant 4's home</option>
+                <option value="5">Applicant 5's home</option>
+                <option value="6">Applicant 6's home</option>
+                <option value="7">Applicant 7's home</option>
+              </select>
+            </div>
+            <div class="col-span-2">
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 8 Home Address <span class="font-normal normal-case text-outline">(only if NOT sharing another applicant's home above)</span></label>
+              <textarea id="tabNcSlot8Address" rows="2" autocomplete="off" class="w-full text-xs bg-surface-container-low border border-outline-variant rounded-lg p-2 focus:ring-emerald-500" placeholder="Leave blank if sharing another applicant's home"></textarea>
+            </div>
+            <div class="col-span-2 p-2 rounded-lg space-y-1.5" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+              <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input id="tabNcSlot8NeedsOffice" type="checkbox" onchange="toggleExtraSlotOfficeAddress('tabNc', 8)" class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"/>
+                <span class="font-mono text-[10px] font-bold" style="color:#166534;">Applicant 8: Conduct Office / Workplace Visit (optional)</span>
+              </label>
+              <div id="tabNcSlot8OfficeAddressWrap" class="hidden">
+                <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 8 Office / Workplace Address</label>
+                <textarea id="tabNcSlot8OfficeAddress" rows="2" autocomplete="off" oninput="syncExtraSlotOfficeAddressToIncome('tabNc', 8)" class="w-full text-xs bg-white border border-outline-variant rounded-lg p-2 focus:ring-emerald-500" placeholder="Enter Applicant 8 office / business / workplace address"></textarea>
               </div>
             </div>
           </div>
@@ -2964,8 +3078,8 @@
     </div>
   </div>
 
-  <script src="/static/ca-portal.js?v=42"></script>
-  <script src="/static/active-sessions.js?v=32"></script>
+  <script src="/static/ca-portal.js?v=43"></script>
+  <script src="/static/active-sessions.js?v=33"></script>
 
   <!-- HIGH RESOLUTION DOCUMENT INSPECTION LIGHTBOX MODAL WITH ZOOM & 3D FLIP -->
   <div id="docZoomModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fadeIn">
@@ -4041,12 +4155,15 @@
                 <span>⇄ Swap 1st &amp; 2nd Applicant</span>
               </button>
             </div>
-            <div class="flex items-center gap-0.5 bg-surface-container-high p-0.5 rounded-full border border-outline-variant font-mono text-[10px] w-fit">
-              <button type="button" id="ecMode1" onclick="setEcApplicantMode(1)" class="px-3 py-1 rounded-full transition-all font-bold">1 Applicant</button>
-              <button type="button" id="ecMode2" onclick="setEcApplicantMode(2)" class="px-3 py-1 rounded-full transition-all font-medium">2 Applicants</button>
-              <button type="button" id="ecMode3" onclick="setEcApplicantMode(3)" class="px-3 py-1 rounded-full transition-all font-medium">3 Applicants</button>
-              <button type="button" id="ecMode4" onclick="setEcApplicantMode(4)" class="px-3 py-1 rounded-full transition-all font-medium">4 Applicants</button>
-              <button type="button" id="ecMode5" onclick="setEcApplicantMode(5)" class="px-3 py-1 rounded-full transition-all font-medium">5 Applicants</button>
+            <div class="flex items-center flex-wrap gap-0.5 bg-surface-container-high p-0.5 rounded-2xl border border-outline-variant font-mono text-[10px] w-fit">
+              <button type="button" id="ecMode1" onclick="setEcApplicantMode(1)" class="px-2.5 py-1 rounded-full transition-all font-bold">1 Applicant</button>
+              <button type="button" id="ecMode2" onclick="setEcApplicantMode(2)" class="px-2.5 py-1 rounded-full transition-all font-medium">2 Applicants</button>
+              <button type="button" id="ecMode3" onclick="setEcApplicantMode(3)" class="px-2.5 py-1 rounded-full transition-all font-medium">3 Applicants</button>
+              <button type="button" id="ecMode4" onclick="setEcApplicantMode(4)" class="px-2.5 py-1 rounded-full transition-all font-medium">4 Applicants</button>
+              <button type="button" id="ecMode5" onclick="setEcApplicantMode(5)" class="px-2.5 py-1 rounded-full transition-all font-medium">5 Applicants</button>
+              <button type="button" id="ecMode6" onclick="setEcApplicantMode(6)" class="px-2.5 py-1 rounded-full transition-all font-medium">6 Applicants</button>
+              <button type="button" id="ecMode7" onclick="setEcApplicantMode(7)" class="px-2.5 py-1 rounded-full transition-all font-medium">7 Applicants</button>
+              <button type="button" id="ecMode8" onclick="setEcApplicantMode(8)" class="px-2.5 py-1 rounded-full transition-all font-medium">8 Applicants</button>
             </div>
           </div>
           <div id="ecCoApplicantRelationWrap" class="col-span-2">
@@ -4182,6 +4299,114 @@
               <div id="ecSlot5OfficeAddressWrap" class="hidden">
                 <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 5 Office / Workplace Address</label>
                 <textarea id="ecSlot5OfficeAddress" rows="2" autocomplete="off" oninput="syncExtraSlotOfficeAddressToIncome('ec', 5)" class="w-full text-xs bg-white border border-outline-variant rounded-lg p-2 focus:ring-primary-container font-body" placeholder="Enter Applicant 5 office / workplace address"></textarea>
+              </div>
+            </div>
+          </div>
+          <div id="ecSlot6Wrap" class="hidden col-span-2 grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 6 Name</label>
+              <input id="ecSlot6Name" type="text" class="w-full text-xs font-bold bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container"/>
+            </div>
+            <div>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 6 Phone</label>
+              <input id="ecSlot6Phone" type="text" class="w-full text-xs font-mono bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container"/>
+            </div>
+            <div class="col-span-2">
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 6 — Shares Home With</label>
+              <select id="ecSlot6Shares" class="w-full text-xs font-semibold bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container">
+                <option value="">Own separate home</option>
+                <option value="1">Applicant 1's home</option>
+                <option value="2">Applicant 2's home</option>
+                <option value="3">Applicant 3's home</option>
+                <option value="4">Applicant 4's home</option>
+                <option value="5">Applicant 5's home</option>
+              </select>
+            </div>
+            <div class="col-span-2">
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 6 Home Address <span class="font-normal normal-case text-outline">(only if not sharing)</span></label>
+              <textarea id="ecSlot6Address" rows="2" autocomplete="off" class="w-full text-xs bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container font-body" placeholder="Leave blank if sharing another applicant's home"></textarea>
+            </div>
+            <div class="col-span-2 p-2 rounded-lg space-y-1.5" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+              <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input id="ecSlot6NeedsOffice" type="checkbox" onchange="toggleExtraSlotOfficeAddress('ec', 6)" class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"/>
+                <span class="font-mono text-[10px] font-bold" style="color:#166534;">Applicant 6: Conduct Office / Workplace Visit (optional)</span>
+              </label>
+              <div id="ecSlot6OfficeAddressWrap" class="hidden">
+                <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 6 Office / Workplace Address</label>
+                <textarea id="ecSlot6OfficeAddress" rows="2" autocomplete="off" oninput="syncExtraSlotOfficeAddressToIncome('ec', 6)" class="w-full text-xs bg-white border border-outline-variant rounded-lg p-2 focus:ring-primary-container font-body" placeholder="Enter Applicant 6 office / workplace address"></textarea>
+              </div>
+            </div>
+          </div>
+          <div id="ecSlot7Wrap" class="hidden col-span-2 grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 7 Name</label>
+              <input id="ecSlot7Name" type="text" class="w-full text-xs font-bold bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container"/>
+            </div>
+            <div>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 7 Phone</label>
+              <input id="ecSlot7Phone" type="text" class="w-full text-xs font-mono bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container"/>
+            </div>
+            <div class="col-span-2">
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 7 — Shares Home With</label>
+              <select id="ecSlot7Shares" class="w-full text-xs font-semibold bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container">
+                <option value="">Own separate home</option>
+                <option value="1">Applicant 1's home</option>
+                <option value="2">Applicant 2's home</option>
+                <option value="3">Applicant 3's home</option>
+                <option value="4">Applicant 4's home</option>
+                <option value="5">Applicant 5's home</option>
+                <option value="6">Applicant 6's home</option>
+              </select>
+            </div>
+            <div class="col-span-2">
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 7 Home Address <span class="font-normal normal-case text-outline">(only if not sharing)</span></label>
+              <textarea id="ecSlot7Address" rows="2" autocomplete="off" class="w-full text-xs bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container font-body" placeholder="Leave blank if sharing another applicant's home"></textarea>
+            </div>
+            <div class="col-span-2 p-2 rounded-lg space-y-1.5" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+              <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input id="ecSlot7NeedsOffice" type="checkbox" onchange="toggleExtraSlotOfficeAddress('ec', 7)" class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"/>
+                <span class="font-mono text-[10px] font-bold" style="color:#166534;">Applicant 7: Conduct Office / Workplace Visit (optional)</span>
+              </label>
+              <div id="ecSlot7OfficeAddressWrap" class="hidden">
+                <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 7 Office / Workplace Address</label>
+                <textarea id="ecSlot7OfficeAddress" rows="2" autocomplete="off" oninput="syncExtraSlotOfficeAddressToIncome('ec', 7)" class="w-full text-xs bg-white border border-outline-variant rounded-lg p-2 focus:ring-primary-container font-body" placeholder="Enter Applicant 7 office / workplace address"></textarea>
+              </div>
+            </div>
+          </div>
+          <div id="ecSlot8Wrap" class="hidden col-span-2 grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 8 Name</label>
+              <input id="ecSlot8Name" type="text" class="w-full text-xs font-bold bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container"/>
+            </div>
+            <div>
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 8 Phone</label>
+              <input id="ecSlot8Phone" type="text" class="w-full text-xs font-mono bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container"/>
+            </div>
+            <div class="col-span-2">
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 8 — Shares Home With</label>
+              <select id="ecSlot8Shares" class="w-full text-xs font-semibold bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container">
+                <option value="">Own separate home</option>
+                <option value="1">Applicant 1's home</option>
+                <option value="2">Applicant 2's home</option>
+                <option value="3">Applicant 3's home</option>
+                <option value="4">Applicant 4's home</option>
+                <option value="5">Applicant 5's home</option>
+                <option value="6">Applicant 6's home</option>
+                <option value="7">Applicant 7's home</option>
+              </select>
+            </div>
+            <div class="col-span-2">
+              <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 8 Home Address <span class="font-normal normal-case text-outline">(only if not sharing)</span></label>
+              <textarea id="ecSlot8Address" rows="2" autocomplete="off" class="w-full text-xs bg-surface-container-lowest border border-outline-variant rounded-lg p-2 focus:ring-primary-container font-body" placeholder="Leave blank if sharing another applicant's home"></textarea>
+            </div>
+            <div class="col-span-2 p-2 rounded-lg space-y-1.5" style="background:#f0fdf4;border:1px solid #bbf7d0;">
+              <label class="flex items-center gap-2 cursor-pointer select-none">
+                <input id="ecSlot8NeedsOffice" type="checkbox" onchange="toggleExtraSlotOfficeAddress('ec', 8)" class="w-3.5 h-3.5 rounded accent-emerald-700 cursor-pointer"/>
+                <span class="font-mono text-[10px] font-bold" style="color:#166534;">Applicant 8: Conduct Office / Workplace Visit (optional)</span>
+              </label>
+              <div id="ecSlot8OfficeAddressWrap" class="hidden">
+                <label class="block font-mono text-[10px] font-bold text-on-surface uppercase mb-1">Applicant 8 Office / Workplace Address</label>
+                <textarea id="ecSlot8OfficeAddress" rows="2" autocomplete="off" oninput="syncExtraSlotOfficeAddressToIncome('ec', 8)" class="w-full text-xs bg-white border border-outline-variant rounded-lg p-2 focus:ring-primary-container font-body" placeholder="Enter Applicant 8 office / workplace address"></textarea>
               </div>
             </div>
           </div>

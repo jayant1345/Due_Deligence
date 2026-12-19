@@ -40,7 +40,7 @@ async def lifespan(app: FastAPI):
         await conn.execute(text(
             "ALTER TABLE loan_cases ADD COLUMN IF NOT EXISTS co_applicant_office_address TEXT"
         ))
-        for _slot in (3, 4, 5):
+        for _slot in (3, 4, 5, 6, 7, 8):
             await conn.execute(text(
                 f"ALTER TABLE loan_cases ADD COLUMN IF NOT EXISTS applicant_{_slot}_name VARCHAR(255)"
             ))
@@ -50,7 +50,7 @@ async def lifespan(app: FastAPI):
         await conn.execute(text(
             "ALTER TABLE loan_cases ADD COLUMN IF NOT EXISTS applicant_home_sharing TEXT"
         ))
-        for _slot in (3, 4, 5):
+        for _slot in (3, 4, 5, 6, 7, 8):
             await conn.execute(text(
                 f"ALTER TABLE loan_cases ADD COLUMN IF NOT EXISTS applicant_{_slot}_address TEXT"
             ))
