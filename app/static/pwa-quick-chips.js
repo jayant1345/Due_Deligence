@@ -1832,9 +1832,29 @@
             p.current_office_address ||
             p.amended_target_address ||
             p.amended_co_applicant_address ||
+            p.building_nature ||
+            p.general_appearance ||
+            p.locality ||
+            p.surroundings ||
+            p.landmark ||
+            p.assets_observed ||
             _hasAnyBuilderTieUpAnswer(p.builder_tie_up))
         ) {
           return true;
+        }
+        if (p && Array.isArray(p.extra_co_applicants)) {
+          for (const ec of p.extra_co_applicants) {
+            if (!ec || typeof ec !== "object") continue;
+            if (String(ec.age || "").trim() || String(ec.qualification || "").trim() || String(ec.relation_to_applicant || "").trim()) {
+              return true;
+            }
+            const eo = ec.office_details;
+            if (eo && typeof eo === "object") {
+              for (const k of ["firm_name", "position", "designation", "address", "who_meet", "reference_1", "reference_2", "established_since"]) {
+                if (String(eo[k] || "").trim()) return true;
+              }
+            }
+          }
         }
         return origMeaningful.apply(this, arguments);
       };
@@ -2214,15 +2234,22 @@
         [3, 4, 5].forEach((slotNum) => {
           const folder = `work_${slotNum}`;
           const prefix = `slotWork${slotNum}`;
-          const folderDocs = docs.filter((d) => {
-            const f = String(d.folder || (d.ocr_data && d.ocr_data.folder) || "").toLowerCase();
-            return f === folder;
-          });
+          const folderDocs = docs
+            .filter((d) => {
+              const f = String(d.folder || (d.ocr_data && d.ocr_data.folder) || "").toLowerCase();
+              return f === folder;
+            })
+            .sort((a, b) => {
+              const tA = new Date(a.created_at_raw || a.created_at || 0).getTime();
+              const tB = new Date(b.created_at_raw || b.created_at || 0).getTime();
+              return tB - tA;
+            });
           const slotMap = { 1: null, 2: null, 3: null, 4: null };
           folderDocs.forEach((d) => {
             const expS = Number(d.slot_number || (d.ocr_data && d.ocr_data.slot_number) || 0);
             if (expS > 4) return;
-            const s = (expS >= 1 && expS <= 4) ? expS : (officeTypeSlot[String(d.doc_type || "").toUpperCase()] || 0);
+            const rawDt = String(d.raw_doc_type || d.doc_type || "").toUpperCase();
+            const s = (expS >= 1 && expS <= 4) ? expS : (officeTypeSlot[rawDt] || 0);
             if (s >= 1 && s <= 4 && !slotMap[s]) slotMap[s] = d;
           });
           folderDocs.forEach((d) => {
@@ -2236,11 +2263,11 @@
           });
           for (let s = 1; s <= 4; s++) {
             const d = slotMap[s];
+            const badge = document.getElementById(`${prefix}${s}Badge`);
+            const btnTxt = document.getElementById(`${prefix}${s}BtnText`);
+            const thumb = document.getElementById(`${prefix}${s}Thumb`);
             if (d) {
               _uploadedWorkExtraSlots[folder][s] = true;
-              const badge = document.getElementById(`${prefix}${s}Badge`);
-              const btnTxt = document.getElementById(`${prefix}${s}BtnText`);
-              const thumb = document.getElementById(`${prefix}${s}Thumb`);
               if (badge) {
                 badge.className = "font-mono text-[9px] bg-emerald-50 text-emerald-800 px-1.5 py-0.5 rounded border border-emerald-300 font-bold";
                 badge.textContent = "✓ UPLOADED";
@@ -2251,6 +2278,15 @@
               if (thumb && url) {
                 thumb.innerHTML = `<img src="${thumbUrl}" data-full-src="${url}" onerror="if(this.dataset.fullSrc && this.src!==this.dataset.fullSrc)this.src=this.dataset.fullSrc;" loading="lazy" decoding="async" class="w-full h-full object-cover rounded-lg"/>`;
               }
+            } else {
+              _uploadedWorkExtraSlots[folder][s] = false;
+              const def = (typeof PWA_SLOT_DEFAULTS !== "undefined" && PWA_SLOT_DEFAULTS) ? PWA_SLOT_DEFAULTS[`${folder}_${s}`] : null;
+              if (badge) {
+                badge.className = "font-mono text-[9px] bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded border border-amber-300 font-bold";
+                badge.textContent = "PENDING";
+              }
+              if (btnTxt) btnTxt.textContent = (def && def.btnText) ? def.btnText : "Capture Photo";
+              if (thumb && def && def.thumbHTML) thumb.innerHTML = def.thumbHTML;
             }
           }
           if (typeof window.restoreExtraPhotosForFolder === "function") {

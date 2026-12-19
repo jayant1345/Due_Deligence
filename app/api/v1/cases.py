@@ -142,10 +142,34 @@ def _has_meaningful_field_form_answers(ff: Any) -> bool:
         "age_community",
         "age",
         "qualification",
+        "community",
+        "landmark",
+        "assets_observed",
+        "building_nature",
+        "general_appearance",
+        "locality",
+        "surroundings",
+        "nameboard_visible",
+        "residence_evidence_obtained",
     ):
         val = str(ff.get(k) or "").strip()
         if val and val.lower() not in ("not yet visited", "not yet verified on site", "na", "n/a", "—", "-"):
             return True
+    extra_cos = ff.get("extra_co_applicants")
+    if isinstance(extra_cos, list):
+        for ec in extra_cos:
+            if not isinstance(ec, dict):
+                continue
+            for ek in ("age", "qualification", "relation_to_applicant"):
+                val = str(ec.get(ek) or "").strip()
+                if val and val.lower() not in ("na", "n/a", "—", "-"):
+                    return True
+            ec_off = ec.get("office_details")
+            if isinstance(ec_off, dict):
+                for ok in ("firm_name", "who_meet", "reference_1", "reference_2", "established_since", "designation", "position", "employees", "reg_no", "address"):
+                    val = str(ec_off.get(ok) or "").strip()
+                    if val and val.lower() not in ("na", "n/a", "—", "-"):
+                        return True
     off = ff.get("office_details")
     if isinstance(off, dict):
         for ok in ("firm_name", "who_meet", "reference_1", "reference_2", "established_since", "designation", "position", "employees", "reg_no"):
@@ -2251,9 +2275,15 @@ async def list_case_documents(
                 if k in ocr_payload
             }
 
+        # Applicant 3/4/5 optional office photos (folders work_3/work_4/work_5) reuse CO_OFFICE_*
+        # enum values in PostgreSQL. Expose doc_type="OTHER" (keeping raw_doc_type) in this API
+        # response ONLY so legacy isCoWorkDoc() filters in ca-portal.js / agent-pwa.js never pull
+        # Applicant 3/4/5 office photos into Co-Applicant 1's Office Evidence slots!
+        api_doc_type = "OTHER" if doc_folder in ("work_3", "work_4", "work_5") else doc_type_val
         formatted.append({
             "id": str(d.id),
-            "doc_type": doc_type_val,
+            "doc_type": api_doc_type,
+            "raw_doc_type": doc_type_val,
             "slot_number": slot_num,
             "folder": doc_folder,
             "url": display_url,
