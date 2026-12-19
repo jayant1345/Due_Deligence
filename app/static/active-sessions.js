@@ -1003,6 +1003,10 @@
       const wrappedResetMgmt = function () {
         const ltEl = document.getElementById("mgmtFilterLoanType");
         if (ltEl) ltEl.value = "ALL";
+        const dfEl = document.getElementById("mgmtDateFrom");
+        const dtEl = document.getElementById("mgmtDateTo");
+        if (dfEl) dfEl.value = "";
+        if (dtEl) dtEl.value = "";
         return origResetMgmt.apply(this, arguments);
       };
       wrappedResetMgmt._loanTypeEnhanced = true;
@@ -2768,6 +2772,73 @@
     }
   }
 
+  function _getIstTodayYmd() {
+    const ist = new Date(Date.now() + 5.5 * 3600 * 1000);
+    return ist.toISOString().slice(0, 10);
+  }
+
+  function _formatYmdDisplay(ymd) {
+    if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(String(ymd))) return ymd || "";
+    try {
+      const parts = String(ymd).split("-").map(Number);
+      const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2], 12, 0, 0));
+      return dt.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+    } catch (_) {
+      return String(ymd);
+    }
+  }
+
+  function _computePresetDateRange(preset) {
+    const istNow = new Date(Date.now() + 5.5 * 3600 * 1000);
+    const y = istNow.getUTCFullYear();
+    const m = istNow.getUTCMonth(); // 0-based
+    const todayYmd = istNow.toISOString().slice(0, 10);
+    const pad2 = (n) => String(n).padStart(2, "0");
+
+    if (preset === "cycle25") {
+      // 25th of previous month to 25th of current month (e.g., 25 Nov -> 25 Dec)
+      const prevYear = m === 0 ? y - 1 : y;
+      const prevMonth = m === 0 ? 12 : m;
+      const curMonth = m + 1;
+      return {
+        from: `${prevYear}-${pad2(prevMonth)}-25`,
+        to: `${y}-${pad2(curMonth)}-25`,
+      };
+    }
+    if (preset === "last7") {
+      const start = new Date(istNow.getTime() - 6 * 86400 * 1000);
+      return { from: start.toISOString().slice(0, 10), to: todayYmd };
+    }
+    if (preset === "thisMonth") {
+      return { from: `${y}-${pad2(m + 1)}-01`, to: todayYmd };
+    }
+    // default: last30
+    const start = new Date(istNow.getTime() - 29 * 86400 * 1000);
+    return { from: start.toISOString().slice(0, 10), to: todayYmd };
+  }
+
+  function _getCaseIstRecYmd(c) {
+    if (!c) return "";
+    // Check explicit billing_tracker.rec_date first (matches backend CRM summary & Monthly Bill export)
+    try {
+      const ffRaw = c.field_form_data;
+      const ff = typeof ffRaw === "string" ? JSON.parse(ffRaw || "{}") : (ffRaw && typeof ffRaw === "object" ? ffRaw : null);
+      const recOverride = ff && ff.billing_tracker && ff.billing_tracker.rec_date ? String(ff.billing_tracker.rec_date).trim() : "";
+      if (recOverride) {
+        if (/^\d{4}-\d{2}-\d{2}/.test(recOverride)) return recOverride.slice(0, 10);
+        const dm = recOverride.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+        if (dm) {
+          const yr = dm[3].length === 2 ? `20${dm[3]}` : dm[3];
+          return `${yr}-${String(dm[2]).padStart(2, "0")}-${String(dm[1]).padStart(2, "0")}`;
+        }
+      }
+    } catch (_) {}
+    const d = _parseCreatedDateUtcSafe(c.created_at);
+    if (!d) return "";
+    const ist = new Date(d.getTime() + 5.5 * 3600 * 1000);
+    return ist.toISOString().slice(0, 10);
+  }
+
   function _computeCaseAgingInfo(c) {
     if (!c) return null;
     const d = _parseCreatedDateUtcSafe(c.created_at);
@@ -2946,12 +3017,37 @@
       const { byId, byCaseNo } = _buildCaseLookupForAging();
       const rows = Array.from(tbody.querySelectorAll("tr"));
 
+      // Read optional Management Tab Custom Date Range (From - To, inclusive in IST)
+      const rawDateFrom = (document.getElementById("mgmtDateFrom") ? document.getElementById("mgmtDateFrom").value : "").trim();
+      const rawDateTo = (document.getElementById("mgmtDateTo") ? document.getElementById("mgmtDateTo").value : "").trim();
+      let mgmtFrom = rawDateFrom;
+      let mgmtTo = rawDateTo;
+      if (mgmtFrom && mgmtTo && mgmtFrom > mgmtTo) {
+        const tmp = mgmtFrom;
+        mgmtFrom = mgmtTo;
+        mgmtTo = tmp;
+      }
+      const hasMgmtDateRange = Boolean(mgmtFrom || mgmtTo);
+      const dateRangeBadge = document.getElementById("mgmtDateRangeBadge");
+      const clearDateBtn = document.getElementById("btnMgmtClearDateRange");
+      const dateRangeLabel = hasMgmtDateRange
+        ? `${mgmtFrom ? _formatYmdDisplay(mgmtFrom) : "Start"} – ${mgmtTo ? _formatYmdDisplay(mgmtTo) : "Today"}`
+        : "";
+      if (dateRangeBadge) {
+        dateRangeBadge.textContent = dateRangeLabel;
+        dateRangeBadge.classList.toggle("hidden", !hasMgmtDateRange);
+      }
+      if (clearDateBtn) {
+        clearDateBtn.classList.toggle("hidden", !hasMgmtDateRange);
+      }
+
       const counts = { fresh: 0, attention: 0, delayed: 0, overdue: 0 };
       const dataRows = [];
 
       rows.forEach((tr) => {
         // Skip empty-state row (single colspan td)
         if (!tr.cells || tr.cells.length < 2) return;
+        const hiddenByPriorFilter = tr.style.display === "none";
         const td0 = tr.cells[0];
         let c = null;
         let rowDbId = null;
@@ -2992,11 +3088,19 @@
           }
         }
 
+        const rowYmd = _getCaseIstRecYmd(c);
+        const matchesDateRange =
+          !hasMgmtDateRange ||
+          (Boolean(rowYmd) && (!mgmtFrom || rowYmd >= mgmtFrom) && (!mgmtTo || rowYmd <= mgmtTo));
+        tr.dataset.recYmd = rowYmd || "";
+        tr.dataset.matchesDateRange = matchesDateRange ? "1" : "0";
+        tr.dataset.hiddenByPriorFilter = hiddenByPriorFilter ? "1" : "0";
+
         const info = _computeCaseAgingInfo(c);
         td0.querySelectorAll(".case-aging-meta").forEach((el) => el.remove());
 
         if (info) {
-          if (!info.isCompleted && counts[info.bucket] !== undefined) {
+          if (!hiddenByPriorFilter && matchesDateRange && !info.isCompleted && counts[info.bucket] !== undefined) {
             counts[info.bucket]++;
           }
           tr.dataset.agingDays = String(info.days);
@@ -3043,11 +3147,14 @@
         btn.style.opacity = activeAgingFilter === "ALL" || activeAgingFilter === b ? "1" : "0.55";
       });
 
-      // Apply Aging filter cleanly without mutating ca-portal.js state
+      // Apply Custom Date Range + Aging filters cleanly without overriding prior Loan Type / Visit filters
       let visibleCount = 0;
       const visibleRows = [];
       dataRows.forEach((tr) => {
-        const match = activeAgingFilter === "ALL" || tr.dataset.agingBucket === activeAgingFilter;
+        const priorHidden = tr.dataset.hiddenByPriorFilter === "1";
+        const dateOk = tr.dataset.matchesDateRange !== "0";
+        const agingOk = activeAgingFilter === "ALL" || tr.dataset.agingBucket === activeAgingFilter;
+        const match = !priorHidden && dateOk && agingOk;
         tr.style.display = match ? "" : "none";
         if (match) {
           visibleCount++;
@@ -3063,7 +3170,7 @@
           .forEach((tr) => tbody.appendChild(tr));
       }
 
-      if (activeAgingFilter !== "ALL") {
+      if (activeAgingFilter !== "ALL" || hasMgmtDateRange) {
         const countBadge = document.getElementById("mgmtFilteredCount");
         const bucketNames = {
           fresh: "0–2 Days",
@@ -3071,18 +3178,59 @@
           delayed: "6–10 Days",
           overdue: "11+ Days",
         };
+        const suffixParts = [];
+        if (hasMgmtDateRange) suffixParts.push(dateRangeLabel);
+        if (activeAgingFilter !== "ALL") suffixParts.push(bucketNames[activeAgingFilter] || activeAgingFilter);
         if (countBadge) {
-          countBadge.textContent = `${visibleCount} Cases Found (${bucketNames[activeAgingFilter] || activeAgingFilter})`;
+          countBadge.textContent = `${visibleCount} Cases Found (${suffixParts.join(" • ")})`;
         }
         if (visibleCount === 0 && dataRows.length > 0) {
           const emptyTr = document.createElement("tr");
           emptyTr.setAttribute("data-aging-empty", "1");
-          emptyTr.innerHTML = `<td colspan="9" class="py-8 text-center text-outline font-mono text-xs">No pending cases in the <strong>${bucketNames[activeAgingFilter] || activeAgingFilter}</strong> aging range. Click the active chip or choose "All Ages" to view all.</td>`;
+          emptyTr.innerHTML = `<td colspan="9" class="py-8 text-center text-outline font-mono text-xs">No cases match <strong>${suffixParts.join(" • ")}</strong>. Click <em>Clear Dates</em> or reset filters to view all.</td>`;
           tbody.appendChild(emptyTr);
         }
       }
     } catch (err) {
       console.warn("Case Aging enhancement warning:", err);
+    }
+  }
+
+  function onMgmtDateRangeChanged() {
+    const df = (document.getElementById("mgmtDateFrom") ? document.getElementById("mgmtDateFrom").value : "").trim();
+    const dt = (document.getElementById("mgmtDateTo") ? document.getElementById("mgmtDateTo").value : "").trim();
+    if (df || dt) {
+      // Automatically switch Month dropdown to ALL so multi-month ranges (e.g. 25 Nov -> 25 Dec) aren't clipped
+      const mSel = document.getElementById("mgmtFilterMonth");
+      if (mSel && mSel.value !== "ALL") {
+        mSel.value = "ALL";
+      }
+    }
+    if (typeof window.applyManagementFilters === "function") {
+      window.applyManagementFilters();
+    } else {
+      _enhanceManagementTableAging();
+    }
+  }
+
+  function applyMgmtDatePreset(preset) {
+    const rng = _computePresetDateRange(preset);
+    const dfEl = document.getElementById("mgmtDateFrom");
+    const dtEl = document.getElementById("mgmtDateTo");
+    if (dfEl) dfEl.value = rng.from;
+    if (dtEl) dtEl.value = rng.to;
+    onMgmtDateRangeChanged();
+  }
+
+  function clearMgmtDateRange() {
+    const dfEl = document.getElementById("mgmtDateFrom");
+    const dtEl = document.getElementById("mgmtDateTo");
+    if (dfEl) dfEl.value = "";
+    if (dtEl) dtEl.value = "";
+    if (typeof window.applyManagementFilters === "function") {
+      window.applyManagementFilters();
+    } else {
+      _enhanceManagementTableAging();
     }
   }
 
@@ -3734,6 +3882,18 @@
       };
       wrappedApply._agingEnhanced = true;
       window.applyManagementFilters = wrappedApply;
+    }
+    const mgmtMonthSel = document.getElementById("mgmtFilterMonth");
+    if (mgmtMonthSel && !mgmtMonthSel._dateRangeSyncBound) {
+      mgmtMonthSel._dateRangeSyncBound = true;
+      mgmtMonthSel.addEventListener("change", () => {
+        if (mgmtMonthSel.value && mgmtMonthSel.value !== "ALL") {
+          const dfEl = document.getElementById("mgmtDateFrom");
+          const dtEl = document.getElementById("mgmtDateTo");
+          if (dfEl) dfEl.value = "";
+          if (dtEl) dtEl.value = "";
+        }
+      });
     }
     if (typeof window.onCaseSelected === "function" && !window.onCaseSelected._agingEnhanced) {
       const origSelect = window.onCaseSelected;
@@ -5508,6 +5668,8 @@
       const statusSel = document.getElementById("mgmtFilterStatus");
       const searchInp = document.getElementById("mgmtSearchInput");
       const agingSel = document.getElementById("mgmtFilterAging");
+      const dateFromInp = document.getElementById("mgmtDateFrom");
+      const dateToInp = document.getElementById("mgmtDateTo");
 
       const bankVal = bankSel ? bankSel.value : "ALL";
       const branchVal = branchSel ? branchSel.value : "ALL";
@@ -5516,16 +5678,20 @@
       const statusVal = statusSel ? statusSel.value : "ALL";
       const searchVal = searchInp ? searchInp.value.trim() : "";
       const agingVal = agingSel ? agingSel.value : "ALL";
+      const dateFromVal = dateFromInp ? dateFromInp.value.trim() : "";
+      const dateToVal = dateToInp ? dateToInp.value.trim() : "";
 
-      // If an aging filter is explicitly active, export the exact filtered case IDs shown in the table
+      // If an aging filter is explicitly active, export the exact visible filtered case IDs shown in the table
       if (agingVal && agingVal !== "ALL") {
         const visibleIds = [];
-        document.querySelectorAll("#mgmtTableBody tr[data-case-id], #mgmtTableBody button[onclick*='openEditCaseModal']").forEach((el) => {
-          const cid = el.getAttribute("data-case-id");
+        document.querySelectorAll("#mgmtTableBody tr").forEach((tr) => {
+          if (tr.style.display === "none") return;
+          const cid = tr.getAttribute("data-case-id");
           if (cid) {
             visibleIds.push(cid);
           } else {
-            const m = String(el.getAttribute("onclick") || "").match(/openEditCaseModal\(['"]([^'"]+)['"]\)/);
+            const btn = tr.querySelector("button[onclick*='openEditCaseModal']");
+            const m = btn ? String(btn.getAttribute("onclick") || "").match(/openEditCaseModal\(['"]([^'"]+)['"]\)/) : null;
             if (m && m[1]) visibleIds.push(m[1]);
           }
         });
@@ -5544,6 +5710,8 @@
         if (agentVal && agentVal !== "ALL") params.set("agent_id", agentVal);
         if (statusVal && statusVal !== "ALL") params.set("status", statusVal);
         if (searchVal) params.set("search", searchVal);
+        if (dateFromVal) params.set("date_from", dateFromVal);
+        if (dateToVal) params.set("date_to", dateToVal);
       }
 
       const res = await fetch(`/api/v1/cases/export-monthly-bill?${params.toString()}`, {
@@ -5701,6 +5869,9 @@
     scope: "month",
     selectedMonth: "",
     currentMonth: "",
+    dateFrom: "",
+    dateTo: "",
+    periodLabel: "",
     includeCarryForward: true,
     availableMonths: [],
     counts: {},
@@ -5732,15 +5903,26 @@
     const selEl = document.getElementById("crmMonthSelect");
     const pillsEl = document.getElementById("crmMonthSliderPills");
     const dropWrap = document.getElementById("crmMonthDropdownWrap");
+    const customWrap = document.getElementById("crmCustomDateWrap");
     const sliderBar = document.getElementById("crmMonthSliderBar");
+    const presetsBar = document.getElementById("crmCustomDatePresets");
     const cfBtn = document.getElementById("crmCarryForwardBtn");
     const periodBadge = document.getElementById("crmActivePeriodBadge");
 
     const isMonth = _crmState.scope === "month";
+    const isCustom = _crmState.scope === "custom";
     if (dropWrap) dropWrap.classList.toggle("hidden", !isMonth);
     if (sliderBar) sliderBar.classList.toggle("hidden", !isMonth);
+    if (customWrap) customWrap.classList.toggle("hidden", !isCustom);
+    if (presetsBar) presetsBar.classList.toggle("hidden", !isCustom);
+
+    const dfEl = document.getElementById("crmDateFrom");
+    const dtEl = document.getElementById("crmDateTo");
+    if (dfEl && _crmState.dateFrom && dfEl.value !== _crmState.dateFrom) dfEl.value = _crmState.dateFrom;
+    if (dtEl && _crmState.dateTo && dtEl.value !== _crmState.dateTo) dtEl.value = _crmState.dateTo;
+
     if (cfBtn) {
-      cfBtn.classList.toggle("hidden", !isMonth);
+      cfBtn.classList.toggle("hidden", !(isMonth || isCustom));
       if (_crmState.includeCarryForward) {
         cfBtn.style.background = "#ecfdf5";
         cfBtn.style.color = "#065f46";
@@ -5750,7 +5932,7 @@
         cfBtn.style.background = "#f8fafc";
         cfBtn.style.color = "#475569";
         cfBtn.style.border = "1px solid #cbd5e1";
-        cfBtn.innerHTML = `<span class="material-symbols-outlined text-[14px]">check_box_outline_blank</span><span>Month Only (Strict)</span>`;
+        cfBtn.innerHTML = `<span class="material-symbols-outlined text-[14px]">check_box_outline_blank</span><span>${isCustom ? "Selected Dates Only" : "Month Only (Strict)"}</span>`;
       }
     }
 
@@ -5785,7 +5967,14 @@
     }
 
     if (periodBadge) {
-      if (!isMonth) {
+      if (isCustom) {
+        const lbl =
+          _crmState.periodLabel ||
+          `${_crmState.dateFrom ? _formatYmdDisplay(_crmState.dateFrom) : "Start"} – ${_crmState.dateTo ? _formatYmdDisplay(_crmState.dateTo) : "Today"}`;
+        periodBadge.textContent = _crmState.includeCarryForward
+          ? `${lbl} + Carry-Forward`
+          : `${lbl}`;
+      } else if (!isMonth) {
         periodBadge.textContent = "Overall (All Months)";
       } else {
         const curObj = months.find((m) => m.ym === _crmState.selectedMonth);
@@ -5805,8 +5994,8 @@
     });
     const cfSub = document.getElementById("crmCarryForwardSubtitle");
     if (cfSub) {
-      if (_crmState.scope === "month" && _crmState.includeCarryForward && Number(c.carry_forward_count || 0) > 0) {
-        cfSub.textContent = `Includes ${c.carry_forward_count} carry-forward pending from earlier months →`;
+      if ((_crmState.scope === "month" || _crmState.scope === "custom") && _crmState.includeCarryForward && Number(c.carry_forward_count || 0) > 0) {
+        cfSub.textContent = `Includes ${c.carry_forward_count} carry-forward pending from earlier period →`;
       } else {
         cfSub.textContent = "All unique cases in selected period →";
       }
@@ -5983,6 +6172,10 @@
       const params = new URLSearchParams();
       params.set("scope", _crmState.scope || "month");
       if (_crmState.selectedMonth) params.set("month", _crmState.selectedMonth);
+      if (_crmState.scope === "custom") {
+        if (_crmState.dateFrom) params.set("date_from", _crmState.dateFrom);
+        if (_crmState.dateTo) params.set("date_to", _crmState.dateTo);
+      }
       params.set("include_carry_forward", _crmState.includeCarryForward ? "true" : "false");
       const preChk = document.getElementById("crmIncludePreNov16");
       params.set("include_pre_nov16", preChk && preChk.checked ? "true" : "false");
@@ -5995,6 +6188,9 @@
       _crmState.scope = data.scope || "month";
       _crmState.selectedMonth = data.selected_month || data.current_month || "";
       _crmState.currentMonth = data.current_month || "";
+      if (data.date_from) _crmState.dateFrom = data.date_from;
+      if (data.date_to) _crmState.dateTo = data.date_to;
+      _crmState.periodLabel = data.period_label || "";
       _crmState.availableMonths = Array.isArray(data.available_months) ? data.available_months : [];
       _crmState.counts = data.counts || {};
       _crmState.cases = Array.isArray(data.cases) ? data.cases : [];
@@ -6019,8 +6215,70 @@
   }
 
   function onCrmScopeDropdownChanged(val) {
-    _crmState.scope = val === "overall" ? "overall" : "month";
+    if (val === "custom") {
+      _crmState.scope = "custom";
+      if (!_crmState.dateFrom && !_crmState.dateTo) {
+        const rng = _computePresetDateRange("cycle25");
+        _crmState.dateFrom = rng.from;
+        _crmState.dateTo = rng.to;
+      }
+      // Custom billing/review windows default to exact selected date range (toggleable via Carry-Forward button)
+      _crmState.includeCarryForward = false;
+      const dfEl = document.getElementById("crmDateFrom");
+      const dtEl = document.getElementById("crmDateTo");
+      if (dfEl) dfEl.value = _crmState.dateFrom;
+      if (dtEl) dtEl.value = _crmState.dateTo;
+      _renderCrmMonthSliderAndDropdown();
+      loadCrmDashboardData(true);
+      return;
+    }
+    if (val === "overall") {
+      _crmState.scope = "overall";
+      loadCrmDashboardData(true);
+      return;
+    }
+    _crmState.scope = "month";
+    _crmState.includeCarryForward = true;
     loadCrmDashboardData(true);
+  }
+
+  function onCrmCustomDateChanged() {
+    const dfEl = document.getElementById("crmDateFrom");
+    const dtEl = document.getElementById("crmDateTo");
+    _crmState.dateFrom = dfEl ? dfEl.value.trim() : "";
+    _crmState.dateTo = dtEl ? dtEl.value.trim() : "";
+    if (_crmState.dateFrom && _crmState.dateTo) {
+      applyCrmCustomDateRange();
+    }
+  }
+
+  function applyCrmCustomDateRange() {
+    const dfEl = document.getElementById("crmDateFrom");
+    const dtEl = document.getElementById("crmDateTo");
+    let df = dfEl ? dfEl.value.trim() : "";
+    let dt = dtEl ? dtEl.value.trim() : "";
+    if (df && dt && df > dt) {
+      const tmp = df;
+      df = dt;
+      dt = tmp;
+      if (dfEl) dfEl.value = df;
+      if (dtEl) dtEl.value = dt;
+    }
+    _crmState.scope = "custom";
+    _crmState.dateFrom = df;
+    _crmState.dateTo = dt;
+    const scopeSel = document.getElementById("crmScopeSelect");
+    if (scopeSel) scopeSel.value = "custom";
+    loadCrmDashboardData(true);
+  }
+
+  function applyCrmDatePreset(preset) {
+    const rng = _computePresetDateRange(preset);
+    const dfEl = document.getElementById("crmDateFrom");
+    const dtEl = document.getElementById("crmDateTo");
+    if (dfEl) dfEl.value = rng.from;
+    if (dtEl) dtEl.value = rng.to;
+    applyCrmCustomDateRange();
   }
 
   function onCrmMonthSelected(ym) {
@@ -6212,8 +6470,12 @@
       const a = document.createElement("a");
       const meta = CRM_BUCKET_META[_crmState.activeBucket || "all"] || CRM_BUCKET_META.all;
       const slug = meta.label.replace(/[^a-zA-Z0-9]+/g, "_");
+      const dateTag =
+        _crmState.scope === "custom" && (_crmState.dateFrom || _crmState.dateTo)
+          ? `${_crmState.dateFrom || "START"}_to_${_crmState.dateTo || "TODAY"}`
+          : new Date().toISOString().slice(0, 10);
       a.href = url;
-      a.download = `CRM_${slug}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.download = `CRM_${slug}_${dateTag}.xlsx`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -6636,6 +6898,12 @@
   window.openCaseByIdOrNo = openCaseByIdOrNo;
   window.loadCrmDashboardData = loadCrmDashboardData;
   window.onCrmScopeDropdownChanged = onCrmScopeDropdownChanged;
+  window.onCrmCustomDateChanged = onCrmCustomDateChanged;
+  window.applyCrmCustomDateRange = applyCrmCustomDateRange;
+  window.applyCrmDatePreset = applyCrmDatePreset;
+  window.onMgmtDateRangeChanged = onMgmtDateRangeChanged;
+  window.applyMgmtDatePreset = applyMgmtDatePreset;
+  window.clearMgmtDateRange = clearMgmtDateRange;
   window.onCrmMonthSelected = onCrmMonthSelected;
   window.stepCrmMonthSlider = stepCrmMonthSlider;
   window.toggleCrmCarryForward = toggleCrmCarryForward;

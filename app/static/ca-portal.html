@@ -461,11 +461,12 @@
         <!-- Right: Overall / Monthly Dropdown + Month Slider (Default Current Month + Carry-Forward Pending) -->
         <div class="flex flex-col items-start lg:items-end gap-2">
           <div class="flex items-center gap-2 flex-wrap">
-            <!-- Overall vs Monthly Dropdown -->
+            <!-- Overall vs Monthly vs Custom Date Range Dropdown -->
             <div class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5" style="background:#f8fafc;border:1px solid #94a3b8;">
               <span class="material-symbols-outlined text-[16px]" style="color:#1e40af;">calendar_month</span>
               <select id="crmScopeSelect" onchange="onCrmScopeDropdownChanged(this.value)" class="text-xs font-bold bg-transparent border-0 p-0 pr-5 focus:ring-0 cursor-pointer" style="color:#0f172a;">
                 <option value="month" selected>Monthly View (Current Month)</option>
+                <option value="custom">Custom Date Range (From – To)</option>
                 <option value="overall">Overall (All Months)</option>
               </select>
             </div>
@@ -475,6 +476,15 @@
               <select id="crmMonthSelect" onchange="onCrmMonthSelected(this.value)" class="text-xs font-mono font-bold bg-transparent border-0 p-0 pr-5 focus:ring-0 cursor-pointer" style="color:#1e3a8a;">
                 <option value="">Loading months…</option>
               </select>
+            </div>
+
+            <!-- Custom Date Range Calendar Inputs (shown in Custom Date Range mode) -->
+            <div id="crmCustomDateWrap" class="hidden flex items-center gap-1.5 flex-wrap rounded-lg px-2.5 py-1" style="background:#eef2ff;border:1px solid #818cf8;">
+              <span class="font-mono text-[10px] font-bold uppercase" style="color:#3730a3;">From</span>
+              <input type="date" id="crmDateFrom" onchange="onCrmCustomDateChanged()" class="text-xs font-mono font-bold bg-white border border-indigo-300 rounded px-1.5 py-0.5 cursor-pointer" style="color:#1e1b4b;" title="Start Date (Inclusive)"/>
+              <span class="font-mono text-[10px] font-bold uppercase" style="color:#3730a3;">To</span>
+              <input type="date" id="crmDateTo" onchange="onCrmCustomDateChanged()" class="text-xs font-mono font-bold bg-white border border-indigo-300 rounded px-1.5 py-0.5 cursor-pointer" style="color:#1e1b4b;" title="End Date (Inclusive)"/>
+              <button type="button" onclick="applyCrmCustomDateRange()" style="background:#4338ca;color:#ffffff;" class="px-2.5 py-1 rounded font-mono text-[10px] font-bold cursor-pointer hover:opacity-90">Apply</button>
             </div>
 
             <!-- Carry-Forward Pending Toggle -->
@@ -499,6 +509,15 @@
             <button type="button" onclick="stepCrmMonthSlider(-1)" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;" class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 cursor-pointer" title="Newer Month">
               <span class="material-symbols-outlined text-[16px]">chevron_right</span>
             </button>
+          </div>
+
+          <!-- Quick Custom Period Presets (shown when Custom Date Range is active) -->
+          <div id="crmCustomDatePresets" class="hidden flex items-center gap-1.5 flex-wrap py-0.5">
+            <span class="font-mono text-[10px] font-bold" style="color:#64748b;">Quick Period:</span>
+            <button type="button" onclick="applyCrmDatePreset('cycle25')" style="background:#eef2ff;color:#3730a3;border:1px solid #a5b4fc;" class="px-2 py-0.5 rounded-lg font-mono text-[10px] font-bold cursor-pointer hover:opacity-90" title="25th of previous month to 25th of current month">25th – 25th Cycle</button>
+            <button type="button" onclick="applyCrmDatePreset('last30')" style="background:#f8fafc;color:#334155;border:1px solid #cbd5e1;" class="px-2 py-0.5 rounded-lg font-mono text-[10px] font-bold cursor-pointer hover:opacity-90">Last 30 Days</button>
+            <button type="button" onclick="applyCrmDatePreset('last7')" style="background:#f8fafc;color:#334155;border:1px solid #cbd5e1;" class="px-2 py-0.5 rounded-lg font-mono text-[10px] font-bold cursor-pointer hover:opacity-90">Last 7 Days</button>
+            <button type="button" onclick="applyCrmDatePreset('thisMonth')" style="background:#f8fafc;color:#334155;border:1px solid #cbd5e1;" class="px-2 py-0.5 rounded-lg font-mono text-[10px] font-bold cursor-pointer hover:opacity-90">This Month</button>
           </div>
         </div>
       </div>
@@ -2058,6 +2077,31 @@
         </div>
       </div>
 
+      <!-- Custom Date Range Filter (From – To Calendar) -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg" style="background:#eef2ff;border:1px solid #c7d2fe;">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase" style="color:#3730a3;">
+            <span class="material-symbols-outlined text-[15px]">date_range</span>
+            <span>Custom Period (From – To):</span>
+          </span>
+          <div class="flex items-center gap-1.5">
+            <label for="mgmtDateFrom" class="font-mono text-[10px] font-bold" style="color:#4338ca;">From</label>
+            <input id="mgmtDateFrom" type="date" onchange="onMgmtDateRangeChanged()" class="text-xs font-mono font-bold bg-white border border-indigo-300 rounded-md px-2 py-1 cursor-pointer focus:ring-2 focus:ring-indigo-500" style="color:#0f172a;"/>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <label for="mgmtDateTo" class="font-mono text-[10px] font-bold" style="color:#4338ca;">To</label>
+            <input id="mgmtDateTo" type="date" onchange="onMgmtDateRangeChanged()" class="text-xs font-mono font-bold bg-white border border-indigo-300 rounded-md px-2 py-1 cursor-pointer focus:ring-2 focus:ring-indigo-500" style="color:#0f172a;"/>
+          </div>
+          <span id="mgmtDateRangeBadge" class="hidden px-2 py-0.5 rounded-full font-mono text-[10px] font-bold" style="background:#3730a3;color:#ffffff;"></span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" onclick="applyMgmtDatePreset('cycle25')" style="background:#ffffff;color:#3730a3;border:1px solid #a5b4fc;" class="px-2 py-1 rounded-md font-mono text-[10px] font-bold cursor-pointer hover:opacity-90" title="25th of previous month to 25th of current month">25th – 25th Cycle</button>
+          <button type="button" onclick="applyMgmtDatePreset('last30')" style="background:#ffffff;color:#334155;border:1px solid #cbd5e1;" class="px-2 py-1 rounded-md font-mono text-[10px] font-bold cursor-pointer hover:opacity-90">Last 30 Days</button>
+          <button type="button" onclick="applyMgmtDatePreset('last7')" style="background:#ffffff;color:#334155;border:1px solid #cbd5e1;" class="px-2 py-1 rounded-md font-mono text-[10px] font-bold cursor-pointer hover:opacity-90">Last 7 Days</button>
+          <button type="button" id="btnMgmtClearDateRange" onclick="clearMgmtDateRange()" class="hidden px-2 py-1 rounded-md font-mono text-[10px] font-bold cursor-pointer hover:opacity-90" style="background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;">Clear Dates</button>
+        </div>
+      </div>
+
       <!-- Search Input Bar -->
       <div class="relative">
         <span class="material-symbols-outlined absolute left-3 top-2.5 text-outline text-[18px]">search</span>
@@ -2921,7 +2965,7 @@
   </div>
 
   <script src="/static/ca-portal.js?v=42"></script>
-  <script src="/static/active-sessions.js?v=31"></script>
+  <script src="/static/active-sessions.js?v=32"></script>
 
   <!-- HIGH RESOLUTION DOCUMENT INSPECTION LIGHTBOX MODAL WITH ZOOM & 3D FLIP -->
   <div id="docZoomModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fadeIn">

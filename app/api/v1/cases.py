@@ -1113,6 +1113,8 @@ async def export_monthly_bill(
     agent_id: Optional[str] = Query(None),
     status_filter: Optional[str] = Query(None, alias="status"),
     search: Optional[str] = Query(None),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
     case_ids: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_ca_user),
@@ -1180,6 +1182,45 @@ async def export_monthly_bill(
 
     cases_res = await db.execute(query)
     cases = list(cases_res.scalars().all())
+
+    # Optional custom IST date range filter (From - To, inclusive)
+    exp_d_from = None
+    exp_d_to = None
+    if not id_tokens and (date_from or date_to):
+        import json as _json_exp
+        from app.services.monthly_bill_export import _to_ist_date as _to_ist_date_exp
+        if date_from:
+            try:
+                exp_d_from = datetime.strptime(date_from.strip()[:10], "%Y-%m-%d").date()
+            except ValueError:
+                exp_d_from = None
+        if date_to:
+            try:
+                exp_d_to = datetime.strptime(date_to.strip()[:10], "%Y-%m-%d").date()
+            except ValueError:
+                exp_d_to = None
+        if exp_d_from and exp_d_to and exp_d_from > exp_d_to:
+            exp_d_from, exp_d_to = exp_d_to, exp_d_from
+        if exp_d_from or exp_d_to:
+            date_filtered = []
+            for c in cases:
+                rec_override = None
+                if c.field_form_data:
+                    try:
+                        ff_exp = _json_exp.loads(c.field_form_data)
+                        if isinstance(ff_exp, dict) and isinstance(ff_exp.get("billing_tracker"), dict):
+                            rec_override = ff_exp["billing_tracker"].get("rec_date")
+                    except Exception:
+                        pass
+                rec_d = _to_ist_date_exp(rec_override) or _to_ist_date_exp(c.created_at)
+                if rec_d is None:
+                    continue
+                if exp_d_from and rec_d < exp_d_from:
+                    continue
+                if exp_d_to and rec_d > exp_d_to:
+                    continue
+                date_filtered.append(c)
+            cases = date_filtered
 
     if search and search.strip() and not id_tokens:
         q_low = search.strip().lower()
@@ -1276,10 +1317,17 @@ async def export_monthly_bill(
     ist_now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
     month_tag = ist_now.strftime("%b%y").upper()
     date_tag = ist_now.strftime("%Y-%m-%d")
+    if exp_d_from or exp_d_to:
+        rng_tag = f"{exp_d_from.strftime('%Y-%m-%d') if exp_d_from else 'START'}_to_{exp_d_to.strftime('%Y-%m-%d') if exp_d_to else 'TODAY'}"
+        file_prefix = f"MONTHLY_BILL_{rng_tag}"
+        sheet_title = f"BILL {rng_tag}"[:31]
+    else:
+        file_prefix = f"{month_tag}_MONTHLY_BILL_{date_tag}"
+        sheet_title = f"{month_tag} MONTHLY BILL"
 
     if is_excel:
-        payload = await run_in_threadpool(generate_monthly_bill_xlsx_bytes, rows, f"{month_tag} MONTHLY BILL")
-        fname = f"{month_tag}_MONTHLY_BILL_{date_tag}.xlsx"
+        payload = await run_in_threadpool(generate_monthly_bill_xlsx_bytes, rows, sheet_title)
+        fname = f"{file_prefix}.xlsx"
         return Response(
             content=payload,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1290,7 +1338,7 @@ async def export_monthly_bill(
         )
     else:
         payload = generate_monthly_bill_csv_bytes(rows)
-        fname = f"{month_tag}_MONTHLY_BILL_{date_tag}.csv"
+        fname = f"{file_prefix}.csv"
         return Response(
             content=payload,
             media_type="text/csv; charset=utf-8",
@@ -1303,8 +1351,10 @@ async def export_monthly_bill(
 
 @router.get("/crm-summary")
 async def get_crm_dashboard_summary(
-    scope: str = Query("month", pattern="^(month|overall)$"),
+    scope: str = Query("month", pattern="^(month|overall|custom)$"),
     month: Optional[str] = Query(None),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
     include_carry_forward: bool = Query(True),
     include_pre_nov16: bool = Query(False),
     db: AsyncSession = Depends(get_db),
@@ -1319,7 +1369,7 @@ async def get_crm_dashboard_summary(
       - document_pending  (Document Pending)
       - dispatched        (Dispatched)
       - cancelled         (Cancelled)
-    Supports Overall vs. Monthly selection (with optional Month + Carry-Forward Pending).
+    Supports Overall, Monthly (with optional Carry-Forward Pending), and Custom Date Range (From - To).
     """
     import json
     from datetime import datetime, timezone, timedelta, date
@@ -1335,6 +1385,26 @@ async def get_crm_dashboard_summary(
     if not re.match(r"^\d{4}-\d{2}$", sel_ym):
         sel_ym = cur_ym
     NOV16_DATE = date(2026, 11, 16)
+
+    # Parse optional custom date range (YYYY-MM-DD, inclusive in IST)
+    d_from: Optional[date] = None
+    d_to: Optional[date] = None
+    if date_from:
+        try:
+            d_from = datetime.strptime(date_from.strip()[:10], "%Y-%m-%d").date()
+        except ValueError:
+            d_from = None
+    if date_to:
+        try:
+            d_to = datetime.strptime(date_to.strip()[:10], "%Y-%m-%d").date()
+        except ValueError:
+            d_to = None
+    if d_from and d_to and d_from > d_to:
+        d_from, d_to = d_to, d_from
+    if scope == "custom" and d_from is None and d_to is None:
+        # Sensible default custom period if none passed: last 30 days up to today
+        d_to = today_ist
+        d_from = today_ist - timedelta(days=30)
 
     q = select(LoanCase).order_by(desc(LoanCase.created_at))
     if current_user.role == UserRole.FIELD_AGENT:
@@ -1456,6 +1526,7 @@ async def get_crm_dashboard_summary(
             "rec_date": rec_dt.strftime("%Y-%m-%d"),
             "rec_date_disp": rec_dt.strftime("%d %b %Y"),
             "ym": ym,
+            "cert_date": cert_dt.strftime("%Y-%m-%d") if cert_dt else None,
             "cert_ym": cert_ym,
             "is_pre_nov16": rec_dt < NOV16_DATE,
             "is_open_pending": is_open_pending,
@@ -1487,7 +1558,9 @@ async def get_crm_dashboard_summary(
         }
 
     classified = [_classify_case(c) for c in all_cases]
-    if not include_pre_nov16:
+    # When user explicitly selects a custom start date before 16 Nov, honour their chosen range automatically
+    effective_include_pre_nov16 = include_pre_nov16 or (scope == "custom" and d_from is not None and d_from < NOV16_DATE)
+    if not effective_include_pre_nov16:
         classified = [x for x in classified if not x["is_pre_nov16"]]
 
     # Build available months list dynamically (newest first, always including current month)
@@ -1511,13 +1584,35 @@ async def get_crm_dashboard_summary(
             "carry_forward_pending": cf_pend,
         })
 
-    # Apply scope (overall vs. month + carry-forward pending)
+    # Apply scope (overall vs. month vs. custom date range)
     scoped = []
     carry_forward_count = 0
+    d_from_str = d_from.strftime("%Y-%m-%d") if d_from else None
+    d_to_str = d_to.strftime("%Y-%m-%d") if d_to else None
     for x in classified:
         if scope == "overall":
             item = dict(x, is_carry_forward=False)
             scoped.append(item)
+        elif scope == "custom":
+            rd = x["rec_date"]
+            cd = x.get("cert_date")
+            in_range = (d_from_str is None or rd >= d_from_str) and (d_to_str is None or rd <= d_to_str)
+            cert_in_range = bool(
+                cd
+                and (d_from_str is None or cd >= d_from_str)
+                and (d_to_str is None or cd <= d_to_str)
+            )
+            is_cf = bool(
+                include_carry_forward
+                and d_from_str is not None
+                and rd < d_from_str
+                and (x["is_open_pending"] or cert_in_range)
+            )
+            if in_range or is_cf:
+                item = dict(x, is_carry_forward=bool(is_cf and not in_range))
+                if item["is_carry_forward"]:
+                    carry_forward_count += 1
+                scoped.append(item)
         else:
             in_month = (x["ym"] == sel_ym)
             is_cf = include_carry_forward and (x["ym"] < sel_ym) and (
@@ -1545,10 +1640,19 @@ async def get_crm_dashboard_summary(
             if b in counts:
                 counts[b] += 1
 
+    period_label = ""
+    if scope == "custom":
+        f_disp = d_from.strftime("%d %b %Y") if d_from else "Beginning"
+        t_disp = d_to.strftime("%d %b %Y") if d_to else "Today"
+        period_label = f"{f_disp} – {t_disp}"
+
     return {
         "scope": scope,
         "selected_month": sel_ym,
         "current_month": cur_ym,
+        "date_from": d_from_str,
+        "date_to": d_to_str,
+        "period_label": period_label,
         "include_carry_forward": include_carry_forward,
         "include_pre_nov16": include_pre_nov16,
         "refreshed_at_ist": now_ist.strftime("%d/%m/%Y, %I:%M %p IST"),
