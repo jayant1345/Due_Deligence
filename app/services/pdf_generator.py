@@ -503,7 +503,7 @@ def generate_certified_cpv_report(
     _is_qv_loan = (
         "quotation" in str(loan_type or "").lower()
         or "proforma" in str(loan_type or "").lower()
-        or "-QV-" in str(case_no or "").upper()
+        or "-QV-" in str(case_data.get("case_no") or "").upper()
         or any(str(v or "").strip() for k, v in qv_data.items() if k != "bank_account_type")
     )
     if _is_qv_loan:
