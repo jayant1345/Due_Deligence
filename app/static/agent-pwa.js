@@ -1406,6 +1406,7 @@
         caseId: caseIdAtCapture,
         caseNo: caseKeyAtCapture,
         pendingOffline: true,
+        uploadedOnServer: false,
       };
       safeSetSlotEvidenceCache(
         caseIdAtCapture,
@@ -1416,16 +1417,28 @@
         lightPreviewUrl
       );
 
+      const setSlotBadgeState = (state) => {
+        if (isExtra) return;
+        const badgeEl = document.getElementById(`${info.slotIdPrefix}${slotNum}Badge`);
+        if (!badgeEl) return;
+        if (state === "uploading") {
+          badgeEl.className = "font-mono text-[9px] bg-blue-50 text-blue-800 px-1.5 py-0.5 rounded border border-blue-300 font-bold animate-pulse";
+          badgeEl.textContent = "⏳ UPLOADING...";
+        } else if (state === "saved") {
+          badgeEl.className = "font-mono text-[9px] bg-emerald-50 text-emerald-800 px-1.5 py-0.5 rounded border border-emerald-300 font-bold";
+          badgeEl.textContent = "✓ UPLOADED";
+        } else {
+          badgeEl.className = "font-mono text-[9px] bg-amber-50 text-amber-900 px-1.5 py-0.5 rounded border border-amber-400 font-bold";
+          badgeEl.textContent = "⏳ SAVED OFFLINE";
+        }
+      };
+
       if (isExtra) {
         addOrUpdateExtraPhotoThumb(folderAtCapture, slotNum, lightPreviewUrl);
       } else {
         const thumbEl = document.getElementById(`${info.slotIdPrefix}${slotNum}Thumb`);
         if (thumbEl) thumbEl.innerHTML = `<img src="${lightPreviewUrl}" loading="lazy" decoding="async" class="w-full h-full object-cover rounded-lg"/>`;
-        const badgeEl = document.getElementById(`${info.slotIdPrefix}${slotNum}Badge`);
-        if (badgeEl) {
-          badgeEl.className = "font-mono text-[9px] bg-emerald-50 text-emerald-800 px-1.5 py-0.5 rounded border border-emerald-300 font-bold";
-          badgeEl.textContent = "✓ UPLOADED";
-        }
+        setSlotBadgeState("uploading");
         const btnTextEl = document.getElementById(`${info.slotIdPrefix}${slotNum}BtnText`);
         if (btnTextEl) btnTextEl.textContent = "Re-take Photo";
       }
@@ -1435,12 +1448,12 @@
       // without tapping the Save Questionnaire button, all form answers are already saved on the server.
       if (typeof schedulePwaFormAutoSave === "function") schedulePwaFormAutoSave();
 
-      // Unlock capture right away - the slot is already saved locally (preview + inMemory + localStorage)
-      // and the server upload below runs in the background.
+      // Unlock capture right away - the slot is saved locally and write-ahead queued in IndexedDB
+      // while the server upload below runs with automatic retries.
       finish();
 
       // Stream the resized photo to the server, which applies the single correct watermark.
-      canvas.toBlob(async (blob) => {
+      canvas.toBlob((blob) => {
         try {
           if (canvas) {
             canvas.width = 0;
@@ -1448,91 +1461,130 @@
           }
         } catch (_) {}
         const uploadFile = blob || dataUrlToBlob(finalPreviewUrl) || file;
+        const safeFileName = (file && file.name) || `photo_slot_${slotNum}.jpg`;
 
-        const attemptUpload = async (timeoutMs) => {
-          const formData = new FormData();
-          formData.append("file", uploadFile, (file && file.name) || `photo_slot_${slotNum}.jpg`);
-          formData.append("doc_type", docType || info.defaultDocType);
-          formData.append("slot_number", slotNum);
-          formData.append("folder", info.uploadFolder);
-          formData.append("latitude", latAtCapture);
-          formData.append("longitude", lonAtCapture);
-
-          const token = localStorage.getItem("pwa_token");
-          const headers = {};
-          if (token && token !== "demo-pwa-token") {
-            headers["Authorization"] = `Bearer ${token}`;
-          }
-          const uploadController = new AbortController();
-          const uploadTimeout = setTimeout(() => uploadController.abort(), timeoutMs);
-          try {
-            const response = await fetch(`/api/v1/visits/cases/${caseIdAtCapture}/upload`, {
-              method: "POST",
-              headers: headers,
-              body: formData,
-              signal: uploadController.signal,
-            });
-            clearTimeout(uploadTimeout);
-            return response;
-          } catch (err) {
-            clearTimeout(uploadTimeout);
-            throw err;
-          }
-        };
-
-        try {
-          let response = null;
-          try {
-            response = await attemptUpload(45000);
-          } catch (firstErr) {
-            // Automatic 1.5s retry on transient mobile data drop before falling back to offline queue
-            await new Promise((r) => setTimeout(r, 1500));
-            response = await attemptUpload(45000);
-          }
-
-          if (response.status === 202 || response.status === 200) {
-            const data = await response.json();
-            if (data && data.status === "offline_queued") {
-              throw new Error("offline_queued");
-            }
-            safeSetSlotEvidenceCache(
-              caseIdAtCapture,
-              caseKeyAtCapture,
-              info.storageKey,
-              slotNum,
-              Object.assign({}, slotPayloadObj, {
-                pendingOffline: false,
-                uploadedOnServer: true,
-              }),
-              thumbPreviewUrl || finalPreviewUrl
-            );
-            alertBox.className = "p-3 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-mono shadow-sm animate-fade-in";
-            alertText.innerHTML = `✅ <b>Data Uploaded Successfully!</b> ${info.label} Slot ${slotNum} transmitted to CA Scrutiny Desk.<br/>GPS: ${Number(latAtCapture || 0).toFixed(4)}°N, ${Number(lonAtCapture || 0).toFixed(4)}°E | Doc ID: <code>${(data.document_id || data.task_id || '').slice(0, 12)}...</code><br/><i>N.N. SHAH & CO. watermark applied server-side and synced in real time.</i>`;
-            setUploadAlertIcon(false, "text-emerald-600", "check_circle");
-            loadCaseDocumentsIntoPwa(caseIdAtCapture);
-          } else {
-            const errData = await response.json().catch(() => ({}));
-            alertBox.className = "p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs font-mono shadow-sm";
-            alertText.textContent = `Upload Notice: ${errData.detail || 'Photo saved locally'}`;
-            setUploadAlertIcon(false, "text-amber-600", "warning");
-          }
-        } catch (netErr) {
-          await enqueueOfflinePhoto({
+        const uploadTask = (async () => {
+          // WRITE-AHEAD PERSISTENCE: Store in IndexedDB BEFORE sending over mobile network so
+          // closing Chrome, switching to WhatsApp, or hitting a 502/503 worker restart NEVER loses a photo!
+          const queuedId = await enqueueOfflinePhoto({
             sampleCaseId: caseIdAtCapture,
             dataUrl: finalPreviewUrl,
-            fileName: (file && file.name) || `photo_slot_${slotNum}.jpg`,
+            fileName: safeFileName,
             docType: docType || info.defaultDocType,
             slotNumber: slotNum,
             folder: info.uploadFolder,
             latitude: latAtCapture,
             longitude: lonAtCapture,
           });
-          alertBox.className = "p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs font-mono shadow-sm";
-          alertText.innerHTML = `<b>📦 Offline Saved:</b> Photo queued in device memory. <b>It will upload automatically to CA Desk as soon as network is available</b>.`;
-          setUploadAlertIcon(false, "text-amber-600", "cloud_off");
-        } finally {
-          finish();
-        }
+          if (queuedId != null) inFlightOfflinePhotoIds.add(queuedId);
+
+          const attemptUpload = async (timeoutMs) => {
+            const formData = new FormData();
+            formData.append("file", uploadFile, safeFileName);
+            formData.append("doc_type", docType || info.defaultDocType);
+            formData.append("slot_number", slotNum);
+            formData.append("folder", info.uploadFolder);
+            formData.append("latitude", latAtCapture);
+            formData.append("longitude", lonAtCapture);
+
+            const token = localStorage.getItem("pwa_token");
+            const headers = {};
+            if (token && token !== "demo-pwa-token") {
+              headers["Authorization"] = `Bearer ${token}`;
+            }
+            const uploadController = new AbortController();
+            const uploadTimeout = setTimeout(() => uploadController.abort(), timeoutMs);
+            try {
+              const response = await fetch(`/api/v1/visits/cases/${caseIdAtCapture}/upload`, {
+                method: "POST",
+                headers: headers,
+                body: formData,
+                signal: uploadController.signal,
+              });
+              clearTimeout(uploadTimeout);
+              return response;
+            } catch (err) {
+              clearTimeout(uploadTimeout);
+              throw err;
+            }
+          };
+
+          const isRetryableHttp = (st) => st === 408 || st === 429 || st >= 500;
+
+          try {
+            let response = null;
+            let lastErr = null;
+            const retryDelays = [0, 1500, 3000];
+            for (let attempt = 0; attempt < retryDelays.length; attempt++) {
+              if (retryDelays[attempt] > 0) {
+                await new Promise((r) => setTimeout(r, retryDelays[attempt]));
+              }
+              try {
+                response = await attemptUpload(45000);
+                if (response.status === 202 || response.status === 200) {
+                  break;
+                }
+                if (!isRetryableHttp(response.status)) {
+                  break;
+                }
+              } catch (err) {
+                lastErr = err;
+                response = null;
+              }
+            }
+
+            if (response && (response.status === 202 || response.status === 200)) {
+              const data = await response.json().catch(() => ({}));
+              if (data && data.status === "offline_queued") {
+                throw new Error("offline_queued");
+              }
+              // Confirmed saved on server — remove write-ahead copy from IndexedDB!
+              if (queuedId != null) {
+                await deleteOfflinePhotoById(queuedId);
+              }
+              safeSetSlotEvidenceCache(
+                caseIdAtCapture,
+                caseKeyAtCapture,
+                info.storageKey,
+                slotNum,
+                Object.assign({}, slotPayloadObj, {
+                  pendingOffline: false,
+                  uploadedOnServer: true,
+                }),
+                thumbPreviewUrl || finalPreviewUrl
+              );
+              setSlotBadgeState("saved");
+              alertBox.className = "p-3 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-mono shadow-sm animate-fade-in";
+              alertText.innerHTML = `✅ <b>Photo Saved on Server!</b> ${info.label} Slot ${slotNum} synced to CA Scrutiny Desk.<br/>GPS: ${Number(latAtCapture || 0).toFixed(4)}°N, ${Number(lonAtCapture || 0).toFixed(4)}°E | Doc ID: <code>${(data.document_id || data.task_id || '').slice(0, 12)}...</code><br/><i>N.N. SHAH & CO. watermark applied server-side and synced in real time.</i>`;
+              setUploadAlertIcon(false, "text-emerald-600", "check_circle");
+              loadCaseDocumentsIntoPwa(caseIdAtCapture);
+            } else if (response && (response.status === 401 || response.status === 403)) {
+              setSlotBadgeState("offline");
+              alertBox.className = "p-3 rounded-lg bg-rose-50 border border-rose-300 text-rose-900 text-xs font-mono shadow-sm";
+              alertText.innerHTML = `<b>⚠ Session Expired — Photo Kept Safe on Phone:</b> Please sign in again; your queued photo(s) will upload automatically right after login.`;
+              setUploadAlertIcon(false, "text-rose-600", "lock");
+            } else {
+              const errData = response ? await response.json().catch(() => ({})) : {};
+              const reason = errData.detail || (response ? `Server HTTP ${response.status}` : (lastErr && lastErr.message) || "Network drop");
+              setSlotBadgeState("offline");
+              alertBox.className = "p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs font-mono shadow-sm";
+              alertText.innerHTML = `<b>📦 Saved Offline (Will Auto-Upload):</b> ${info.label} Slot ${slotNum} is safely stored in phone memory (${reason}). <b>Tap the top Sync pill or stay online to finish uploading.</b>`;
+              setUploadAlertIcon(false, "text-amber-600", "cloud_off");
+            }
+          } catch (netErr) {
+            setSlotBadgeState("offline");
+            alertBox.className = "p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs font-mono shadow-sm";
+            alertText.innerHTML = `<b>📦 Offline Saved:</b> ${info.label} Slot ${slotNum} queued safely in phone memory. <b>It will upload automatically to CA Desk as soon as network is available.</b>`;
+            setUploadAlertIcon(false, "text-amber-600", "cloud_off");
+          } finally {
+            if (queuedId != null) inFlightOfflinePhotoIds.delete(queuedId);
+            updateOfflineSyncIndicator();
+            finish();
+          }
+        })();
+
+        activePhotoUploadPromises.add(uploadTask);
+        uploadTask.finally(() => activePhotoUploadPromises.delete(uploadTask));
       }, "image/jpeg", 0.85);
     }
 
@@ -2228,6 +2280,18 @@
       }
 
       try {
+        // Wait for any in-flight photo uploads so tapping Submit immediately after taking
+        // the last photo never cuts off an active upload, then flush any offline-queued photos.
+        if (activePhotoUploadPromises.size > 0) {
+          if (btn) btn.innerHTML = `<span class="material-symbols-outlined animate-spin text-[20px]">sync</span> Waiting for ${activePhotoUploadPromises.size} photo(s) to finish uploading...`;
+          await Promise.allSettled(Array.from(activePhotoUploadPromises));
+        }
+        try {
+          if (navigator.onLine) {
+            await syncOfflineQueue(false);
+          }
+        } catch (_) {}
+
         // Auto-save questionnaire data first so no typed field answers are ever lost if the
         // agent tapped "Submit & Complete Physical Verification" directly.
         try {
@@ -2265,7 +2329,11 @@
         }
         const compSlots = document.getElementById("pwaCompletionSlots");
         if (compSlots) {
-          compSlots.textContent = `${totalUploadedCount} Geotagged Photo Slot(s) Uploaded`;
+          let pendingRem = 0;
+          try { pendingRem = await getPendingOfflineCount(); } catch (_) {}
+          compSlots.textContent = pendingRem > 0
+            ? `${totalUploadedCount} Photo Slot(s) Captured (⚠ ${pendingRem} still queued offline — tap Sync pill once on 4G/WiFi)`
+            : `${totalUploadedCount} Geotagged Photo Slot(s) Uploaded & Verified on Server`;
         }
         if (compModal) compModal.classList.remove("hidden");
 
@@ -2350,15 +2418,41 @@
       });
     }
 
+    const activePhotoUploadPromises = new Set();
+    const inFlightOfflinePhotoIds = new Set();
+
     async function enqueueOfflinePhoto(payload) {
       const db = await openPwaDb();
+      let insertedId = null;
       if (db) {
         try {
-          const tx = db.transaction(PWA_PHOTO_STORE, "readwrite");
-          tx.objectStore(PWA_PHOTO_STORE).add({ ...payload, created_at: Date.now() });
+          insertedId = await new Promise((resolve) => {
+            const tx = db.transaction(PWA_PHOTO_STORE, "readwrite");
+            const req = tx.objectStore(PWA_PHOTO_STORE).add({ ...payload, created_at: Date.now() });
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+          });
         } catch (e) {
           console.warn("IndexedDB photo queue write error:", e);
         }
+      }
+      updateOfflineSyncIndicator();
+      return insertedId;
+    }
+
+    async function deleteOfflinePhotoById(recordId) {
+      if (recordId == null) return;
+      const db = await openPwaDb();
+      if (!db) return;
+      try {
+        await new Promise((resolve) => {
+          const tx = db.transaction(PWA_PHOTO_STORE, "readwrite");
+          const req = tx.objectStore(PWA_PHOTO_STORE).delete(recordId);
+          req.onsuccess = () => resolve();
+          req.onerror = () => resolve();
+        });
+      } catch (e) {
+        console.warn("IndexedDB photo delete error:", e);
       }
       updateOfflineSyncIndicator();
     }
@@ -2461,7 +2555,11 @@
             req.onerror = () => resolve([]);
           });
 
+          let syncedPhotosCount = 0;
           for (const item of photos) {
+            if (item && item.id != null && inFlightOfflinePhotoIds.has(item.id)) {
+              continue; // Already being actively uploaded by finalizePhotoCapture()
+            }
             try {
               let uploadBlob = null;
               if (item.dataUrl) {
@@ -2494,11 +2592,15 @@
               if ((upRes.ok || upRes.status === 202) && upData.status !== "offline_queued") {
                 const delTx = db.transaction(PWA_PHOTO_STORE, "readwrite");
                 delTx.objectStore(PWA_PHOTO_STORE).delete(item.id);
+                syncedPhotosCount++;
                 console.log(`[✓] Queued offline photo ${item.fileName} auto-uploaded to server successfully!`);
               }
             } catch (err) {
               console.warn("Photo sync retry on next online cycle:", err);
             }
+          }
+          if (syncedPhotosCount > 0 && sampleCaseId) {
+            try { loadCaseDocumentsIntoPwa(sampleCaseId); } catch (_) {}
           }
         } catch (e) {
           console.warn("IndexedDB sync error:", e);

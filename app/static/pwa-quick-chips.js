@@ -1304,15 +1304,31 @@
     _bindBuilderTieUpListeners();
     const sec = document.getElementById("builderTieUpOfficeSection");
     const stdWrap = document.getElementById("officeFieldsWrap");
+    const resCard = document.getElementById("pwaResidenceModuleCard");
+    const btuNotice = document.getElementById("btuNoHomeVisitNotice");
+    const tabRes = document.getElementById("pwaTabResidence");
+    const tabOff = document.getElementById("pwaTabOffice");
     if (!sec) return;
 
     const isBtu = _isBuilderTieUpCase(c, publicMeta);
+    const isQv = typeof _isQuotationVerificationCase === "function" ? _isQuotationVerificationCase(c, publicMeta) : false;
     if (!isBtu) {
       sec.classList.add("hidden");
+      if (btuNotice) btuNotice.classList.add("hidden");
+      if (!isQv) {
+        if (resCard) resCard.classList.remove("hidden");
+        if (tabRes) tabRes.classList.remove("hidden");
+        if (tabOff) {
+          const sp = tabOff.querySelector("span:last-child");
+          if (sp && sp.textContent.includes("Builder Site")) {
+            sp.textContent = "Office Evidence (ઓફીસ / શાળા - 4)";
+          }
+        }
+      }
       _btuHydratedCaseKey = null;
       _btuHydratedFromServer = false;
       // Restore standard officeFieldsWrap visibility per normal Occupation setting
-      if (stdWrap) {
+      if (stdWrap && !isQv) {
         const fOcc = document.getElementById("formOccupation");
         const isHw = fOcc && fOcc.value === "House Wife";
         stdWrap.classList.toggle("hidden", Boolean(isHw));
@@ -1320,7 +1336,20 @@
       return;
     }
 
+    // Builder Tie-Up active: hide irrelevant Residence questionnaire & Residence photo tab,
+    // show Builder Tie-Up Site & Office Verification form right at the top and switch photo tab to Office/Site!
     sec.classList.remove("hidden");
+    if (btuNotice) btuNotice.classList.remove("hidden");
+    if (resCard) resCard.classList.add("hidden");
+    if (tabRes) tabRes.classList.add("hidden");
+    if (tabOff) {
+      tabOff.classList.remove("hidden");
+      const sp = tabOff.querySelector("span:last-child");
+      if (sp) sp.textContent = "Builder Site / Office Photos (4)";
+    }
+    if (typeof currentPwaFolder !== "undefined" && currentPwaFolder === "residence" && typeof window.switchPwaPhotoFolder === "function") {
+      window.switchPwaPhotoFolder("office");
+    }
     const caseKey = c ? String(c.id || c.case_no || "") : "";
     const isNewCase = caseKey !== _btuHydratedCaseKey;
     const serverBtu = publicMeta && publicMeta.builder_tie_up ? publicMeta.builder_tie_up : null;
@@ -2616,15 +2645,18 @@
     if (!sec) return;
 
     const isQv = _isQuotationVerificationCase(c, publicMeta);
+    const isBtu = _isBuilderTieUpCase(c, publicMeta);
     if (!isQv) {
       sec.classList.add("hidden");
       if (notice) notice.classList.add("hidden");
-      if (resCard) resCard.classList.remove("hidden");
-      if (tabRes) tabRes.classList.remove("hidden");
-      if (tabOff) {
-        const sp = tabOff.querySelector("span:last-child");
-        if (sp && sp.textContent.includes("Supplier / Factory")) {
-          sp.textContent = "Office Evidence (ઓફીસ / શાળા - 4)";
+      if (!isBtu) {
+        if (resCard) resCard.classList.remove("hidden");
+        if (tabRes) tabRes.classList.remove("hidden");
+        if (tabOff) {
+          const sp = tabOff.querySelector("span:last-child");
+          if (sp && sp.textContent.includes("Supplier / Factory")) {
+            sp.textContent = "Office Evidence (ઓફીસ / શાળા - 4)";
+          }
         }
       }
       _qvHydratedCaseKey = null;
@@ -2685,6 +2717,7 @@
     syncAllPwaPropertyObservationChips();
     syncAllOfficeAssetChips();
     syncCaEnteredOccupationInPwa();
+    syncCaEnteredIncomeInPwa();
     syncCoResAddressInputInPwa();
   }
 
