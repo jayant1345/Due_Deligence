@@ -1019,7 +1019,7 @@ def generate_certified_cpv_report(
     # Real Form 16 assessment years, read off the applicant's own scanned Form 16 pages -
     # never a hardcoded guess. One scanned Form 16 can cover multiple years (Part A/Part B
     # pages, or several years filed together); each page is deduplicated by its own A.Y.
-    from app.services.cpv_report_data import _ay_of, _inr, _format_traces_form16_remark
+    from app.services.cpv_report_data import _ay_of, _ay_from_itr_ack_no, _ay_sort_key, _inr, _format_traces_form16_remark
 
     # A salaried applicant's income proof is FORM_16; a self-employed/business applicant has no
     # Form 16 at all - their equivalent is an ITR_ACKNOWLEDGEMENT (ack no / filing date) and/or
@@ -1068,13 +1068,22 @@ def generate_certified_cpv_report(
         cand_ods.sort(key=_od_priority)
         known_ays = [_ay_of(od) for od in cand_ods if _ay_of(od)]
         default_ay = known_ays[0] if len(set(known_ays)) == 1 else None
+        ack_to_ay_pdf = {}
+        for od in cand_ods:
+            p_dt_m = od.get("_resolved_doc_type") or ""
+            p_ack_m = _valid_itr_ack_no_pdf(od.get("itr_acknowledgement_number"), p_dt_m)
+            p_ay_m = _ay_of(od)
+            if p_ack_m and p_ay_m and p_ack_m not in ack_to_ay_pdf:
+                ack_to_ay_pdf[p_ack_m] = p_ay_m
         for od in cand_ods:
             p_dt = od.get("_resolved_doc_type") or ""
-            ay = _ay_of(od) or default_ay
-            income_val = _inr(od.get("annual_taxable_income") or od.get("annual_gross_salary"))
             ack_val = _valid_itr_ack_no_pdf(od.get("itr_acknowledgement_number"), p_dt)
+            ay = _ay_of(od) or (ack_to_ay_pdf.get(ack_val) if ack_val else None) or _ay_from_itr_ack_no(ack_val) or default_ay
+            income_val = _inr(od.get("annual_taxable_income") or od.get("annual_gross_salary"))
             dt_val = od.get("document_date")
             if not ay and not income_val and not ack_val:
+                continue
+            if not ay and len(known_ays) >= 1:
                 continue
             ay = ay or "Verified"
             row = rows.setdefault(ay, {
@@ -1134,7 +1143,7 @@ def generate_certified_cpv_report(
         }
 
     form16_rows = _build_itr_rows(co_applicant=False)
-    form16_ay_list = sorted(form16_rows.keys(), reverse=True)
+    form16_ay_list = sorted(form16_rows.keys(), key=_ay_sort_key, reverse=True)
     form16_ay_str = (
         ", ".join(form16_ay_list[:-1]) + " and " + form16_ay_list[-1]
         if len(form16_ay_list) >= 2
@@ -1143,7 +1152,7 @@ def generate_certified_cpv_report(
     traces_form16_remark_app = _format_traces_form16_remark(form16_ay_list) if form16_ay_list else NOT_CAPTURED
 
     form16_rows_co = _build_itr_rows(co_applicant=True)
-    form16_ay_list_co = sorted(form16_rows_co.keys(), reverse=True)
+    form16_ay_list_co = sorted(form16_rows_co.keys(), key=_ay_sort_key, reverse=True)
     form16_ay_str_co = (
         ", ".join(form16_ay_list_co[:-1]) + " and " + form16_ay_list_co[-1]
         if len(form16_ay_list_co) >= 2
@@ -1885,12 +1894,12 @@ def generate_certified_cpv_report(
             bank_docs = [od for od in bank_docs if od.get("relationship_to_applicant") == "DIFFERENT_PERSON"]
         else:
             bank_docs.sort(key=lambda od: 0 if od.get("relationship_to_applicant") in (None, "SELF") else 1)
-        from app.services.cpv_report_data import _short_bank_branch_name, _title as _title_bank_pdf
+        from app.services.cpv_report_data import _short_bank_branch_name, _pick_best_account_number, _title as _title_bank_pdf
         all_bank_docs = bank_docs + secondary_bank_docs
         raw_name = next((od["bank_name"] for od in all_bank_docs if od.get("bank_name")), None)
         name = _title_bank_pdf(raw_name) if raw_name else None
         ifsc = next((od["ifsc_code"] for od in all_bank_docs if od.get("ifsc_code")), None)
-        account_no = next((od["account_number"] for od in all_bank_docs if od.get("account_number")), None)
+        account_no = _pick_best_account_number(all_bank_docs)
         raw_branch = (
             next((od.get("bank_branch") for od in bank_docs if od.get("bank_branch")), None)
             or next(((od.get("extracted_address") or od.get("address")) for od in bank_docs if od.get("address_type") == "BRANCH" and (od.get("extracted_address") or od.get("address"))), None)
@@ -1931,12 +1940,17 @@ def generate_certified_cpv_report(
         # never assumed to be the same bank as the applicant's row above just because it's one
         # joint loan; two people on a loan very often bank separately.
         verified_bank_name_branch_co, verified_account_no_co = _verified_bank_fields(co_applicant=True)
+        co_bank_facility_val = (
+            "Savings / Operative Account"
+            if (verified_account_no_co != NOT_CAPTURED or verified_bank_name_branch_co != NOT_CAPTURED)
+            else NOT_CAPTURED
+        )
         bank_grid_co = [
             [Paragraph("<b>Bank Name & Branch</b>", table_cell_bold), Paragraph(verified_bank_name_branch_co, table_cell_style)],
             [Paragraph("<b>A/C Number</b>", table_cell_bold), Paragraph(verified_account_no_co, table_cell_style)],
             [Paragraph("<b>A/C Holder Name</b>", table_cell_bold), Paragraph(co_applicant_name, table_cell_style)],
             [Paragraph("<b>Account Status</b>", table_cell_bold), Paragraph(field_form.get("bank_account_status_co") or NOT_CAPTURED, table_cell_style)],
-            [Paragraph("<b>Type of Facility</b>", table_cell_bold), Paragraph(NOT_CAPTURED, table_cell_style)],
+            [Paragraph("<b>Type of Facility</b>", table_cell_bold), Paragraph(co_bank_facility_val, table_cell_style)],
         ]
         t_bank_co = Table(bank_grid_co, colWidths=[2.5 * inch, 5.0 * inch])
         t_bank_co.setStyle(TableStyle([

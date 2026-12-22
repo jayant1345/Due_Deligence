@@ -105,13 +105,11 @@ def _inr(amount: Optional[str]) -> Optional[str]:
     return ("-" if neg else "") + s
 
 
-def _short_ay(ay: Optional[str]) -> Optional[str]:
-    if not ay:
+def _extract_valid_ay(val: Optional[str]) -> Optional[str]:
+    """Extract a genuine normalized Assessment Year ('2025-26' or 4-digit '2025') — NEVER returns prose titles."""
+    if not val:
         return None
-    s = str(ay).strip()
-    # Normalize full date-range strings (e.g. "01-04-2026 - 31-03-2027" or "01/04/2025 to 31/03/2026")
-    # printed on Form 16 Part A / TDS certificates into standard "YYYY-YY" format so they merge
-    # with the matching Assessment Year instead of creating a duplicate "Rs. NA" row.
+    s = str(val).strip()
     m_range = re.search(r"0?1[-/.]0?4[-/.](20\d{2})\s*(?:to|[-–])\s*31[-/.]0?3[-/.](20\d{2})", s, re.I)
     if m_range:
         y1, y2 = int(m_range.group(1)), int(m_range.group(2))
@@ -122,7 +120,40 @@ def _short_ay(ay: Optional[str]) -> Optional[str]:
         y1, y2 = int(m.group(1)), int(m.group(2))
         if 15 <= y1 <= 40 and y2 == (y1 + 1) % 100:
             return f"20{y1:02d}-{y2:02d}"
-    return ay
+    # Foreign/US tax returns (e.g. Form 1040 for tax year '2024' or '2025')
+    if re.fullmatch(r"(?:A\.?\s*Y\.?\s*)?(20[1-3]\d)", s, re.I):
+        return re.search(r"(20[1-3]\d)", s).group(1)
+    return None
+
+
+def _short_ay(ay: Optional[str]) -> Optional[str]:
+    if not ay:
+        return None
+    return _extract_valid_ay(ay)
+
+
+def _ay_from_itr_ack_no(ack_val: Optional[str]) -> Optional[str]:
+    """Indian 15-digit ITR-V acknowledgement numbers end in DDMMYY (filing date).
+    Derive the corresponding Assessment Year (April–March cycle) as a last-resort fallback."""
+    if not ack_val:
+        return None
+    s = re.sub(r"[\s\-]", "", str(ack_val).strip())
+    if not re.fullmatch(r"\d{15}", s):
+        return None
+    dd, mm, yy = int(s[-6:-4]), int(s[-4:-2]), int(s[-2:])
+    if not (1 <= dd <= 31 and 1 <= mm <= 12 and 18 <= yy <= 35):
+        return None
+    # Returns filed Apr–Dec of year 20YY are normally for AY 20YY-(YY+1); Jan–Mar for AY 20(YY-1)-YY.
+    y1 = (2000 + yy) if mm >= 4 else (2000 + yy - 1)
+    return f"{y1}-{(y1 + 1) % 100:02d}"
+
+
+def _ay_sort_key(ay: Optional[str]) -> Tuple[int, str]:
+    """Ensure real numeric Assessment Years (e.g. '2026-27', '2025') ALWAYS sort ahead of labels like 'Verified'."""
+    s = str(ay or "").strip()
+    if re.match(r"^20\d{2}(?:-\d{2})?$", s):
+        return (1, s)
+    return (0, s)
 
 
 def _full_ay_label(ay: Optional[str]) -> str:
@@ -155,21 +186,26 @@ def _format_traces_form16_remark(ays: List[str]) -> str:
 
 
 def _ay_of(page: Dict[str, Any]) -> Optional[str]:
-    """Assessment year of a Form 16 / ITR / Computation page; Part B often states only the financial year (AY = FY + 1)."""
+    """Assessment year of a Form 16 / ITR / Computation page; Part B often states only the financial year (AY = FY + 1).
+    Never returns an arbitrary prose document title (e.g. 'Computation of Total Income') as an Assessment Year."""
     for candidate in (page.get("assessment_year"), page.get("document_period"), page.get("document_title"), page.get("forensic_summary")):
         if not candidate:
             continue
         m_ay = re.search(r"A\.?\s*Y\.?[^0-9]*(?:20)?(\d{2})\s*[-–/]\s*(?:20)?(\d{2})", str(candidate), re.I)
         if m_ay:
             y1, y2 = int(m_ay.group(1)), int(m_ay.group(2))
-            return f"20{y1:02d}-{y2:02d}"
-    if page.get("assessment_year"):
-        return _short_ay(page["assessment_year"])
+            if 15 <= y1 <= 40 and y2 == (y1 + 1) % 100:
+                return f"20{y1:02d}-{y2:02d}"
+    valid_direct = _extract_valid_ay(page.get("assessment_year"))
+    if valid_direct:
+        return valid_direct
     text = " ".join(filter(None, [page.get("document_period"), page.get("document_title"), page.get("forensic_summary")]))
     m = re.search(r"F\.?\s*Y\.?[^0-9]*(?:20)?(\d{2})\s*[-–/]\s*(?:20)?(\d{2})", text, re.I)
     if m:
-        return f"20{int(m.group(1)) + 1:02d}-{int(m.group(2)) + 1:02d}"
-    return _short_ay(page.get("document_period")) or _short_ay(page.get("document_title"))
+        y1, y2 = int(m.group(1)), int(m.group(2))
+        if 15 <= y1 <= 40 and y2 == (y1 + 1) % 100:
+            return f"20{y1 + 1:02d}-{(y2 + 1) % 100:02d}"
+    return _extract_valid_ay(page.get("document_period")) or _extract_valid_ay(page.get("document_title"))
 
 
 def _age(dob: Optional[str], on: date) -> Optional[str]:
@@ -453,15 +489,26 @@ def _person(pages: List[Dict[str, Any]], all_pages: List[Dict[str, Any]], on: da
     )
     known_ays = [_ay_of(p) for p in itr_pages if _ay_of(p)]
     default_ay = known_ays[0] if len(set(known_ays)) == 1 else None
+    ack_to_ay: Dict[str, str] = {}
+    for p in itr_pages:
+        p_dt_m = (p.get("doc_type") or "").upper()
+        p_ack_m = _valid_itr_ack_number(p.get("itr_acknowledgement_number"), p_dt_m)
+        p_ay_m = _ay_of(p)
+        if p_ack_m and p_ay_m and p_ack_m not in ack_to_ay:
+            ack_to_ay[p_ack_m] = p_ay_m
     valid_manual_ack = _valid_itr_ack_number(itr_ack_no)
     for p in itr_pages:
         p_dt = (p.get("doc_type") or "").upper()
-        ay = _ay_of(p) or default_ay
-        inc_val = _inr(p.get("annual_taxable_income") or p.get("annual_gross_salary"))
         ack_val = _valid_itr_ack_number(p.get("itr_acknowledgement_number"), p_dt)
+        ay = _ay_of(p) or (ack_to_ay.get(ack_val) if ack_val else None) or _ay_from_itr_ack_no(ack_val) or default_ay
+        inc_val = _inr(p.get("annual_taxable_income") or p.get("annual_gross_salary"))
         dt_val = p.get("document_date")
         if not ay and not inc_val and not ack_val:
             # Continuation/schedule page with no A.Y., no total income, and no ack number
+            continue
+        if not ay and len(known_ays) >= 1:
+            # Continuation page with income but no explicit A.Y. on a multi-year ITR set:
+            # skip creating a spurious "Verified" row when real A.Y. pages already exist.
             continue
         ay = ay or "Verified"
         row = itr.setdefault(ay, {
@@ -527,7 +574,7 @@ def _person(pages: List[Dict[str, Any]], all_pages: List[Dict[str, Any]], on: da
     # Acknowledgement documents for some years and also a stray Form 16 for another year,
     # or if all years are Form 16 only, ensure the multi-year TRACES remark lists all Form 16 years.
     valid_itr_rows = [
-        r for r in sorted(itr.values(), key=lambda r: r["ay"], reverse=True)
+        r for r in sorted(itr.values(), key=lambda r: _ay_sort_key(r["ay"]), reverse=True)
         if r.get("total_income") and str(r.get("total_income")).strip().upper() not in ("", "NA", "N/A", "NONE", "0")
     ][:3]
     if valid_itr_rows and all(r.get("only_form16") for r in valid_itr_rows):
@@ -908,6 +955,36 @@ def _short_bank_branch_name(raw_branch: Optional[str], ifsc_code: Optional[str] 
     return _title(cleaned_parts[0][:30]) if cleaned_parts else None
 
 
+def _pick_best_account_number(pages: List[Dict[str, Any]]) -> Optional[str]:
+    """Prefer a full unmasked bank account number (>=8 digits, no X/* mask) over a masked SBI/slip string."""
+    cands = [str(p.get("account_number") or "").strip() for p in pages if p.get("account_number")]
+    if not cands:
+        return None
+    for c in cands:
+        cleaned = re.sub(r"[\s\-]", "", c)
+        if re.fullmatch(r"\d{8,20}", cleaned):
+            return cleaned
+    return cands[0]
+
+
+def _extract_bank_summary_from_pages(person_pages: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    bank_pages = [p for p in person_pages if p.get("doc_type") == "BANK_STATEMENT"]
+    secondary = [
+        p for p in person_pages
+        if p.get("doc_type") in ("COMPUTATION_OF_INCOME", "ITR_ACKNOWLEDGEMENT", "SALARY_SLIP")
+        and (p.get("account_number") or p.get("bank_name"))
+    ]
+    all_src = bank_pages + secondary
+    if not all_src:
+        return None
+    return {
+        "bank_name": next((p["bank_name"] for p in all_src if p.get("bank_name")), None),
+        "bank_branch": next((p["bank_branch"] for p in all_src if p.get("bank_branch")), None),
+        "account_number": _pick_best_account_number(all_src),
+        "ifsc_code": next((p["ifsc_code"] for p in all_src if p.get("ifsc_code")), None),
+    }
+
+
 def _bank(all_pages: List[Dict[str, Any]], summary_bank: Optional[Dict[str, Any]], account_status: Optional[str] = None, account_type: Optional[str] = None) -> Dict[str, Any]:
     # A manually-entered account_status (from the field visit form) must still show up even
     # when no bank statement was ever OCR'd - returning {} here discarded it entirely, which
@@ -1214,7 +1291,8 @@ async def assemble_cpv_report_data(
             office_form=co_office_form,
             fallback_name=effective_co_name,
         )
-        co["bank"] = _bank(co_pages, None, form.get("bank_account_status_co") or form.get("bank_account_status") or None)
+        co_summary_bank = _extract_bank_summary_from_pages(co_pages)
+        co["bank"] = _bank(co_pages, co_summary_bank, form.get("bank_account_status_co") or form.get("bank_account_status") or None)
         if not co["pan"]:
             co["pan"] = _first(co_pages, "extracted_pan")
 

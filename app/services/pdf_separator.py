@@ -933,10 +933,12 @@ def _normalize_extraction(
         doc_type = "ITR_ACKNOWLEDGEMENT"
     elif doc_type in {"FORM16", "FORM_NO_16", "TDS_CERTIFICATE"}:
         doc_type = "FORM_16"
+    elif doc_type in {"BANK_PASSBOOK", "PASSBOOK", "ACCOUNT_STATEMENT", "STATEMENT_OF_ACCOUNT", "BANK_ACCOUNT_STATEMENT"}:
+        doc_type = "BANK_STATEMENT"
     if doc_type not in ALLOWED_DOC_TYPES:
         doc_type = "OTHER"
 
-    # Auto-promote income/assessment pages that Gemini labeled OTHER despite clear Form 16 / ITR / Assessment content
+    # Auto-promote income/assessment/bank pages that Gemini labeled OTHER despite clear content
     if doc_type == "OTHER":
         title_up = f"{r.get('document_title') or ''} {r.get('forensic_summary') or ''}".upper()
         if any(k in title_up for k in ("FORM 16", "FORM NO. 16", "FORM NO 16", "FORM-16", "SECTION 192", "TRACES")):
@@ -947,6 +949,11 @@ def _normalize_extraction(
             doc_type = "COMPUTATION_OF_INCOME"
         elif any(k in title_up for k in ("PROFIT AND LOSS", "PROFIT & LOSS", "BALANCE SHEET", "TRADING ACCOUNT", "CAPITAL ACCOUNT")):
             doc_type = "PROFIT_LOSS_BALANCE_SHEET"
+        elif (
+            any(k in title_up for k in ("BANK STATEMENT", "STATEMENT OF ACCOUNT", "ACCOUNT STATEMENT", "PASSBOOK", "PASS BOOK", "TRANSACTION STATEMENT"))
+            and not any(ex in title_up for ex in ("QUOTATION", "PROFORMA", "INVOICE", "ELECTRICITY", "UTILITY BILL", "GAS BILL"))
+        ):
+            doc_type = "BANK_STATEMENT"
 
     observations = raw.get("observations") or []
     if not isinstance(observations, list):
@@ -1728,10 +1735,20 @@ def reconcile_case_documents(items: List[Dict[str, Any]], applicant_name: str = 
     ]
     all_bank_sources = bank_pages + secondary_bank_pages
     if all_bank_sources:
+        def _best_acct(srcs):
+            cands = [str(p.get("account_number") or "").strip() for p in srcs if p.get("account_number")]
+            if not cands:
+                return None
+            for c in cands:
+                cl = re.sub(r"[\s\-]", "", c)
+                if re.fullmatch(r"\d{8,20}", cl):
+                    return cl
+            return cands[0]
+
         applicant["bank_account"] = {
             "bank_name": next((p["bank_name"] for p in all_bank_sources if p.get("bank_name")), None),
             "bank_branch": next((p["bank_branch"] for p in all_bank_sources if p.get("bank_branch")), None),
-            "account_number": next((p["account_number"] for p in all_bank_sources if p.get("account_number")), None),
+            "account_number": _best_acct(all_bank_sources),
             "ifsc_code": next((p["ifsc_code"] for p in all_bank_sources if p.get("ifsc_code")), None),
             "statement_period": next((p["document_period"] for p in bank_pages if p.get("document_period")), None),
             "opening_balance": next((p["opening_balance"] for p in bank_pages if p.get("opening_balance")), None),
