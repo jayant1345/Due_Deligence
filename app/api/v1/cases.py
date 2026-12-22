@@ -261,6 +261,8 @@ async def _compute_and_heal_case_visit_telemetry(db: AsyncSession, cases: List[L
         "verifier_agent_name",
         "file_allotted_by",
         "allotted_by",
+        "branch_code",
+        "branch_email",
         "co_applicant_relation",
         "audit_checks",
         "itr_acknowledgement_no",
@@ -300,6 +302,8 @@ async def _compute_and_heal_case_visit_telemetry(db: AsyncSession, cases: List[L
         "builder_tie_up",
         "quotation_verification",
         "billing_tracker",
+        "branch_code",
+        "branch_email",
         "cancellation",
     )
 
@@ -733,11 +737,25 @@ async def create_case(
 
     import json as _json_create
     from app.services.field_form_pdf_ingest import resolve_effective_loan_amount
+    from app.services.branch_directory import lookup_branch_info
     try:
         ff_create = _json_create.loads(req.field_form_data or "{}") if req.field_form_data else {}
     except Exception:
         ff_create = {}
-    resolved_amt = resolve_effective_loan_amount(req.loan_amount, ff_create if isinstance(ff_create, dict) else None)
+    if not isinstance(ff_create, dict):
+        ff_create = {}
+    resolved_amt = resolve_effective_loan_amount(req.loan_amount, ff_create)
+    # Auto-seed branch communication email & branch code from master directory (data only, never alters reports)
+    branch_meta = lookup_branch_info(req.branch)
+    ff_dirty_create = False
+    if branch_meta:
+        if branch_meta.get("email") and not str(ff_create.get("branch_email") or "").strip():
+            ff_create["branch_email"] = branch_meta["email"]
+            ff_dirty_create = True
+        if branch_meta.get("branch_code") and not str(ff_create.get("branch_code") or "").strip():
+            ff_create["branch_code"] = branch_meta["branch_code"]
+            ff_dirty_create = True
+    effective_ff_create_str = _json_create.dumps(ff_create) if ff_dirty_create else req.field_form_data
 
     loan_case = LoanCase(
         case_no=req.case_no.strip(),
@@ -777,7 +795,7 @@ async def create_case(
         applicant_8_address=(req.applicant_8_address or "").strip() or None,
         assigned_agent_id=req.assigned_agent_id,
         created_by_id=current_user.id,
-        field_form_data=req.field_form_data,
+        field_form_data=effective_ff_create_str,
     )
     db.add(loan_case)
     await db.flush()
@@ -1368,6 +1386,15 @@ async def export_monthly_bill(
                 "Cache-Control": "no-store, max-age=0",
             },
         )
+
+
+@router.get("/branch-directory")
+async def get_branch_directory(
+    current_user: User = Depends(get_current_ca_user),
+):
+    """Return master list of bank branches & RLPs with branch codes and communication email IDs."""
+    from app.services.branch_directory import BRANCH_DIRECTORY
+    return {"branches": BRANCH_DIRECTORY, "total": len(BRANCH_DIRECTORY)}
 
 
 @router.get("/crm-summary")

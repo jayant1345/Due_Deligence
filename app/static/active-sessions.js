@@ -6917,6 +6917,447 @@
   window.toggleDossierRibbonBar = toggleDossierRibbonBar;
   window.setDossierRibbonExpanded = setDossierRibbonExpanded;
   window.openCaseByIdOrNo = openCaseByIdOrNo;
+  // ───────────────────────────────────────────────────────────────────────────
+  // BRANCH DIRECTORY & COMMUNICATION EMAIL (67 UBI BRANCHES & RLPs)
+  // Populates master dropdown in + Add New Case, Edit Details & Legacy Modal,
+  // auto-fills Branch Code & Communication Email ID (stored in field_form_data),
+  // and displays 1-click Copy / Mailto pill in Scrutiny Ribbon.
+  // Data-only for branch communication — ZERO changes to report format or PWA.
+  // ───────────────────────────────────────────────────────────────────────────
+  let _branchDirList = [];
+  let _branchDirByNorm = {};
+  let _branchDirByCode = {};
+  let _branchDirLoading = false;
+
+  function _escBranchHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function _normBranchKey(raw) {
+    let s = String(raw || "").trim().toUpperCase();
+    if (!s) return "";
+    s = s.replace(/\bBRANCH\b/g, " ");
+    s = s.replace(/[^A-Z0-9]+/g, " ").trim();
+    return s;
+  }
+
+  function _lookupBranchMaster(rawValue) {
+    const raw = String(rawValue || "").trim();
+    if (!raw || !_branchDirList.length) return null;
+    const upper = raw.toUpperCase();
+    for (let i = 0; i < _branchDirList.length; i++) {
+      if (String(_branchDirList[i].branch_name || "").trim().toUpperCase() === upper) {
+        return _branchDirList[i];
+      }
+    }
+    if (/^\d{6}$/.test(raw) && _branchDirByCode[raw]) {
+      return _branchDirByCode[raw];
+    }
+    const norm = _normBranchKey(raw);
+    if (norm && _branchDirByNorm[norm]) {
+      return _branchDirByNorm[norm];
+    }
+    return null;
+  }
+
+  function _mergeBranchesIntoDatalist() {
+    const dl = document.getElementById("existingBranchesList");
+    if (!dl || !_branchDirList.length) return;
+    const seen = new Set();
+    Array.from(dl.querySelectorAll("option")).forEach((opt) => {
+      const v = String(opt.value || "").trim().toUpperCase();
+      if (v) seen.add(v);
+    });
+    _branchDirList.forEach((b) => {
+      const name = String(b.branch_name || "").trim();
+      if (!name) return;
+      const key = name.toUpperCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.label = b.branch_code && b.branch_code !== "-" ? `${name} (${b.branch_code})` : name;
+        dl.appendChild(opt);
+      }
+    });
+  }
+
+  function _populateBranchMasterDropdowns() {
+    if (!_branchDirList.length) return;
+    ["tabNcBranchSelect", "ecBranchSelect", "ncBranchSelect"].forEach((selId) => {
+      const sel = document.getElementById(selId);
+      if (!sel) return;
+      const prevVal = sel.value;
+      const frag = document.createDocumentFragment();
+      const defOpt = document.createElement("option");
+      defOpt.value = "";
+      defOpt.textContent = `-- Select UBI Branch / RLP (${_branchDirList.length} Master List) --`;
+      frag.appendChild(defOpt);
+      _branchDirList.forEach((b) => {
+        const opt = document.createElement("option");
+        opt.value = b.branch_name;
+        const codeTag = b.branch_code && b.branch_code !== "-" ? ` [${b.branch_code}]` : " [RLP/ULP]";
+        opt.textContent = `${b.branch_name}${codeTag} — ${b.email}`;
+        frag.appendChild(opt);
+      });
+      sel.innerHTML = "";
+      sel.appendChild(frag);
+      if (prevVal) sel.value = prevVal;
+    });
+    _mergeBranchesIntoDatalist();
+  }
+
+  async function _loadBranchDirectory(force) {
+    if (_branchDirLoading) return _branchDirList;
+    if (!force && _branchDirList.length > 0) {
+      _populateBranchMasterDropdowns();
+      return _branchDirList;
+    }
+    _branchDirLoading = true;
+    try {
+      const resp = await fetch("/api/v1/cases/branch-directory", { headers: _getAuthHeaders() });
+      if (resp.ok) {
+        const payload = await resp.json();
+        const rawRows = Array.isArray(payload && payload.branches) ? payload.branches : [];
+        const rows = rawRows
+          .map((r) => ({
+            bank: String((r && r.bank) || "Union Bank of India").trim(),
+            branch_name: String((r && (r.branch_name || r.name)) || "").trim(),
+            branch_code: String((r && (r.branch_code || r.code)) || "").trim(),
+            email: String((r && r.email) || "").trim(),
+          }))
+          .filter((r) => r.branch_name);
+        if (rows.length > 0) {
+          _branchDirList = rows;
+          _branchDirByNorm = {};
+          _branchDirByCode = {};
+          rows.forEach((b) => {
+            const norm = _normBranchKey(b.branch_name);
+            if (norm) _branchDirByNorm[norm] = b;
+            const code = String(b.branch_code || "").trim();
+            if (code && code !== "-") _branchDirByCode[code] = b;
+          });
+          _populateBranchMasterDropdowns();
+          _updateScrutinyBranchEmailPill();
+        }
+      }
+    } catch (err) {
+      console.warn("Branch directory load warning:", err);
+    } finally {
+      _branchDirLoading = false;
+    }
+    return _branchDirList;
+  }
+
+  function onBranchMasterSelected(prefix) {
+    const sel = document.getElementById(`${prefix}BranchSelect`);
+    const inp = document.getElementById(`${prefix}Branch`);
+    const codeInp = document.getElementById(`${prefix}BranchCode`);
+    const emailInp = document.getElementById(`${prefix}BranchEmail`);
+    if (!sel) return;
+    const chosen = String(sel.value || "").trim();
+    if (!chosen) return;
+    const match = _lookupBranchMaster(chosen);
+    if (inp) inp.value = match ? match.branch_name : chosen;
+    if (codeInp) codeInp.value = match ? String(match.branch_code || "") : "";
+    if (emailInp) emailInp.value = match ? String(match.email || "") : "";
+    if (prefix === "tabNc" && typeof window.autoGenTabCaseNo === "function") {
+      try {
+        window.autoGenTabCaseNo();
+      } catch (_) {}
+    }
+  }
+
+  function _bindBranchAutoMatchInput(prefix) {
+    const inp = document.getElementById(`${prefix}Branch`);
+    if (!inp || inp._branchAutoMatchBound) return;
+    const syncFromTyped = () => {
+      const sel = document.getElementById(`${prefix}BranchSelect`);
+      const codeInp = document.getElementById(`${prefix}BranchCode`);
+      const emailInp = document.getElementById(`${prefix}BranchEmail`);
+      const match = _lookupBranchMaster(inp.value);
+      if (match) {
+        if (sel) sel.value = match.branch_name;
+        if (codeInp) codeInp.value = String(match.branch_code || "");
+        if (emailInp) emailInp.value = String(match.email || "");
+      } else if (sel) {
+        sel.value = "";
+      }
+    };
+    inp.addEventListener("change", syncFromTyped);
+    inp.addEventListener("input", syncFromTyped);
+    inp._branchAutoMatchBound = true;
+  }
+
+  function _showBranchToast(msg) {
+    try {
+      let toast = document.getElementById("branchCommToast");
+      if (!toast) {
+        toast = document.createElement("div");
+        toast.id = "branchCommToast";
+        toast.style.cssText =
+          "position:fixed;bottom:20px;right:20px;z-index:10050;background:#1e1b4b;color:#ffffff;padding:8px 14px;border-radius:10px;font-family:monospace;font-size:11px;font-weight:700;box-shadow:0 8px 24px rgba(15,23,42,0.35);transition:opacity 0.2s;";
+        document.body.appendChild(toast);
+      }
+      toast.textContent = msg;
+      toast.style.opacity = "1";
+      toast.style.display = "block";
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => {
+        toast.style.opacity = "0";
+        setTimeout(() => {
+          toast.style.display = "none";
+        }, 220);
+      }, 2200);
+    } catch (_) {}
+  }
+
+  function _resolveBranchEmailArg(inputIdOrEmail) {
+    const raw = String(inputIdOrEmail || "").trim();
+    if (!raw) return "";
+    const el = document.getElementById(raw);
+    if (el && "value" in el) return String(el.value || "").trim();
+    return raw;
+  }
+
+  async function copyBranchCommEmail(inputIdOrEmail) {
+    const email = _resolveBranchEmailArg(inputIdOrEmail);
+    if (!email) {
+      _showBranchToast("No branch email set yet — select a branch first.");
+      return;
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(email);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = email;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      _showBranchToast(`Copied Branch Email: ${email}`);
+    } catch (_) {
+      window.prompt("Copy Branch Email ID:", email);
+    }
+  }
+
+  function openBranchCommMailto(inputIdOrEmail, caseNoIdOrText) {
+    const email = _resolveBranchEmailArg(inputIdOrEmail);
+    if (!email) {
+      _showBranchToast("No branch email set yet — select a branch first.");
+      return;
+    }
+    let caseRef = "";
+    if (caseNoIdOrText) {
+      const cEl = document.getElementById(caseNoIdOrText);
+      caseRef = cEl && "value" in cEl ? String(cEl.value || "").trim() : String(caseNoIdOrText || "").trim();
+    }
+    const subj = caseRef ? `CPV Due Diligence Update - ${caseRef}` : "CPV Due Diligence Communication";
+    window.location.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subj)}`;
+  }
+
+  function _getCaseBranchCommInfo(c) {
+    if (!c) return { code: "", email: "" };
+    let ff = c.field_form_data;
+    if (typeof ff === "string") {
+      try {
+        ff = JSON.parse(ff || "{}");
+      } catch (_) {
+        ff = {};
+      }
+    }
+    ff = ff && typeof ff === "object" ? ff : {};
+    let code = String(ff.branch_code || "").trim();
+    let email = String(ff.branch_email || "").trim();
+    if (!email || !code) {
+      const match = _lookupBranchMaster(c.branch || "");
+      if (match) {
+        if (!code) code = String(match.branch_code || "").trim();
+        if (!email) email = String(match.email || "").trim();
+      }
+    }
+    return { code, email };
+  }
+
+  function _updateScrutinyBranchEmailPill() {
+    const pill = document.getElementById("dispCaseBranchEmailPill");
+    if (!pill) return;
+    const cid = typeof activeCaseId !== "undefined" ? activeCaseId : null;
+    const c = cid && typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[cid] : null;
+    if (!c) {
+      pill.classList.add("hidden");
+      pill.innerHTML = "";
+      return;
+    }
+    const info = _getCaseBranchCommInfo(c);
+    if (!info.email && !info.code) {
+      pill.classList.add("hidden");
+      pill.innerHTML = "";
+      return;
+    }
+    const codeHtml =
+      info.code && info.code !== "-"
+        ? `<span class="px-1 rounded bg-indigo-100 text-indigo-900 font-bold">${_escBranchHtml(info.code)}</span>`
+        : "";
+    const emailEsc = _escBranchHtml(info.email || "");
+    const safeEmailAttr = String(info.email || "").replace(/'/g, "\\'");
+    const safeCaseRefAttr = String(c.case_no || "").replace(/'/g, "\\'");
+    pill.innerHTML = info.email
+      ? `${codeHtml}<button type="button" onclick="copyBranchCommEmail('${safeEmailAttr}')" class="hover:underline cursor-pointer text-indigo-900 font-semibold" title="Click to copy Branch Communication Email">${emailEsc}</button><button type="button" onclick="openBranchCommMailto('${safeEmailAttr}', '${safeCaseRefAttr}')" class="ml-0.5 px-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold cursor-pointer" title="Send email to branch">✉</button>`
+      : `${codeHtml}`;
+    pill.classList.remove("hidden");
+  }
+
+  function installBranchDirectoryHooks() {
+    _bindBranchAutoMatchInput("tabNc");
+    _bindBranchAutoMatchInput("ec");
+    _bindBranchAutoMatchInput("nc");
+    _loadBranchDirectory(false);
+
+    if (typeof window.loadCases === "function" && !window.loadCases._branchDirEnhanced) {
+      const origLoadCases = window.loadCases;
+      const wrappedLoadCases = async function () {
+        const r = await origLoadCases.apply(this, arguments);
+        try {
+          if (_branchDirList.length === 0) {
+            await _loadBranchDirectory(true);
+          } else {
+            _mergeBranchesIntoDatalist();
+          }
+          _updateScrutinyBranchEmailPill();
+        } catch (_) {}
+        return r;
+      };
+      wrappedLoadCases._branchDirEnhanced = true;
+      window.loadCases = wrappedLoadCases;
+    }
+
+    if (typeof window.onCaseSelected === "function" && !window.onCaseSelected._branchDirEnhanced) {
+      const origSel = window.onCaseSelected;
+      const wrappedSel = async function () {
+        const r = await origSel.apply(this, arguments);
+        try {
+          _updateScrutinyBranchEmailPill();
+        } catch (_) {}
+        return r;
+      };
+      wrappedSel._branchDirEnhanced = true;
+      window.onCaseSelected = wrappedSel;
+    }
+
+    if (
+      typeof window.executeNewCaseCreationAndAiScan === "function" &&
+      !window.executeNewCaseCreationAndAiScan._branchDirEnhanced
+    ) {
+      const origCreate = window.executeNewCaseCreationAndAiScan;
+      const wrappedCreate = async function () {
+        const prevActiveId = typeof activeCaseId !== "undefined" ? activeCaseId : null;
+        const branchEl = document.getElementById("tabNcBranch");
+        const codeEl = document.getElementById("tabNcBranchCode");
+        const emailEl = document.getElementById("tabNcBranchEmail");
+        let bCode = codeEl ? String(codeEl.value || "").trim() : "";
+        let bEmail = emailEl ? String(emailEl.value || "").trim() : "";
+        if ((!bCode || !bEmail) && branchEl && branchEl.value.trim()) {
+          const m = _lookupBranchMaster(branchEl.value.trim());
+          if (m) {
+            if (!bCode) bCode = String(m.branch_code || "").trim();
+            if (!bEmail) bEmail = String(m.email || "").trim();
+          }
+        }
+        const result = await origCreate.apply(this, arguments);
+        try {
+          const newId = typeof activeCaseId !== "undefined" ? activeCaseId : null;
+          if (newId && newId !== prevActiveId) {
+            if (bCode || bEmail) {
+              await _saveOccPostToServer(newId, { branch_code: bCode, branch_email: bEmail });
+            }
+            const sel = document.getElementById("tabNcBranchSelect");
+            if (sel) sel.value = "";
+            if (codeEl) codeEl.value = "";
+            if (emailEl) emailEl.value = "";
+            _updateScrutinyBranchEmailPill();
+          }
+        } catch (err) {
+          console.warn("Saving new case branch_code/branch_email warning:", err);
+        }
+        return result;
+      };
+      wrappedCreate._branchDirEnhanced = true;
+      window.executeNewCaseCreationAndAiScan = wrappedCreate;
+    }
+
+    if (typeof window.openEditCaseModal === "function" && !window.openEditCaseModal._branchDirEnhanced) {
+      const origOpen = window.openEditCaseModal;
+      const wrappedOpen = async function (caseId) {
+        const r = await origOpen.apply(this, arguments);
+        try {
+          if (_branchDirList.length === 0) await _loadBranchDirectory(true);
+          let c = caseId && typeof caseRegistry !== "undefined" && caseRegistry ? caseRegistry[caseId] : null;
+          const info = _getCaseBranchCommInfo(c);
+          const sel = document.getElementById("ecBranchSelect");
+          const codeEl = document.getElementById("ecBranchCode");
+          const emailEl = document.getElementById("ecBranchEmail");
+          const match = c && c.branch ? _lookupBranchMaster(c.branch) : null;
+          if (sel) sel.value = match ? match.branch_name : "";
+          if (codeEl) codeEl.value = info.code || "";
+          if (emailEl) emailEl.value = info.email || "";
+        } catch (err) {
+          console.warn("Populating Edit Case branch comm info warning:", err);
+        }
+        return r;
+      };
+      wrappedOpen._branchDirEnhanced = true;
+      window.openEditCaseModal = wrappedOpen;
+    }
+
+    if (typeof window.handleSaveCaseEdit === "function" && !window.handleSaveCaseEdit._branchDirEnhanced) {
+      const origSave = window.handleSaveCaseEdit;
+      const wrappedSave = async function (e) {
+        if (e) e.preventDefault();
+        const cId = document.getElementById("ecCaseId") ? document.getElementById("ecCaseId").value : "";
+        const branchEl = document.getElementById("ecBranch");
+        const codeEl = document.getElementById("ecBranchCode");
+        const emailEl = document.getElementById("ecBranchEmail");
+        let bCode = codeEl ? String(codeEl.value || "").trim() : "";
+        let bEmail = emailEl ? String(emailEl.value || "").trim() : "";
+        if ((!bCode || !bEmail) && branchEl && branchEl.value.trim()) {
+          const m = _lookupBranchMaster(branchEl.value.trim());
+          if (m) {
+            if (!bCode) bCode = String(m.branch_code || "").trim();
+            if (!bEmail) bEmail = String(m.email || "").trim();
+          }
+        }
+        try {
+          if (cId) {
+            await _saveOccPostToServer(cId, { branch_code: bCode, branch_email: bEmail });
+          }
+        } catch (err) {
+          console.warn("Saving Edit Case branch_code/branch_email warning:", err);
+        }
+        const res = await origSave.apply(this, arguments);
+        try {
+          _updateScrutinyBranchEmailPill();
+        } catch (_) {}
+        return res;
+      };
+      wrappedSave._branchDirEnhanced = true;
+      window.handleSaveCaseEdit = wrappedSave;
+    }
+  }
+
+  window.onBranchMasterSelected = onBranchMasterSelected;
+  window.copyBranchCommEmail = copyBranchCommEmail;
+  window.openBranchCommMailto = openBranchCommMailto;
+
   window.loadCrmDashboardData = loadCrmDashboardData;
   window.onCrmScopeDropdownChanged = onCrmScopeDropdownChanged;
   window.onCrmCustomDateChanged = onCrmCustomDateChanged;
@@ -6979,6 +7420,7 @@
     installCaseIncomeHooks();
     installCaseAllottedByHooks();
     installCaseBillingTrackerHooks();
+    installBranchDirectoryHooks();
     installCrmDashboardHooks();
     installGlobalClickableCaseIds();
     _syncDossierRibbonToggleUi();
