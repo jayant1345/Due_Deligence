@@ -191,7 +191,10 @@ def _call_gemini_extraction(image_paths: List[str], applicant_name: str, page_te
                     if resp.status_code in (404, 410):
                         break
                 else:
-                    raw_content = resp.json()["choices"][0]["message"]["content"]
+                    resp_json = resp.json()
+                    from app.services.cloudbill_telemetry import report_llm_usage
+                    report_llm_usage(resp_json, model, provider, "field_form_pdf_ingest")
+                    raw_content = resp_json["choices"][0]["message"]["content"]
                     return _parse_model_json(raw_content)
             except Exception as e:
                 last_error = f"{type(e).__name__}: {e}"

@@ -1241,7 +1241,10 @@ def call_openrouter_gemini_page_classifier(
                         model_unavailable = True
                         break
                 else:
-                    content = resp.json()["choices"][0]["message"]["content"]
+                    resp_json = resp.json()
+                    from app.services.cloudbill_telemetry import report_llm_usage
+                    report_llm_usage(resp_json, model, provider, "pdf_separator:page_scan")
+                    content = resp_json["choices"][0]["message"]["content"]
                     raw = _parse_model_json(content)
                     result = _normalize_extraction(raw, applicant_name, target_address, raw_page_text=raw_page_text)
                     result["scanned_by"] = f"{provider} ({model})"
@@ -1940,7 +1943,10 @@ def detect_document_rotation_with_llm(image_path: str) -> int:
             with httpx.Client(timeout=45.0) as client:
                 resp = client.post(f"{base_url}/chat/completions", headers=headers, json=payload)
             if resp.status_code == 200:
-                raw = _parse_model_json(resp.json()["choices"][0]["message"]["content"])
+                resp_json = resp.json()
+                from app.services.cloudbill_telemetry import report_llm_usage
+                report_llm_usage(resp_json, model, provider, "pdf_separator:auto_rotate")
+                raw = _parse_model_json(resp_json["choices"][0]["message"]["content"])
                 edge = str(raw.get("header_edge") or "").upper().strip()
                 edge_map = {"TOP": 0, "LEFT": 90, "BOTTOM": 180, "RIGHT": 270}
                 if edge in edge_map:

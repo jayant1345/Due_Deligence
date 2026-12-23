@@ -164,6 +164,8 @@ Return ONLY a valid JSON object with the following keys:
 
             if response.status_code == 200:
                 result = response.json()
+                from app.services.cloudbill_telemetry import report_llm_usage
+                report_llm_usage(result, model, provider, f"ocr_parser:{doc_type}")
                 content = result["choices"][0]["message"]["content"]
                 parsed_json = json.loads(content)
                 # Strip third-party / non-GST-document GSTINs (utility bills, bank statements, vendor quotations)
