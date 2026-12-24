@@ -1634,6 +1634,7 @@ def generate_certified_cpv_report(
             [Paragraph("<b>Who meet?</b>", table_cell_bold), Paragraph(eff_who_meet or NOT_CAPTURED, table_cell_style)],
         ]
         if has_btu:
+            from xml.sax.saxutils import escape as _xml_esc_btu
             btu_pdf_rows = [
                 ("Site / Project Name", btu.get("site_name")),
                 ("Last / Current Project Working", btu.get("last_project_working")),
@@ -1643,9 +1644,9 @@ def generate_certified_cpv_report(
                 ("Site Type & Total Units Breakdown", btu.get("site_units_summary")),
             ]
             for b_lbl, b_val in btu_pdf_rows:
-                clean_b = _strip_regional_script(str(b_val or "").strip())
+                clean_b = _strip_regional_suffix(str(b_val or "").strip())
                 if clean_b:
-                    p5_grid.append([Paragraph(f"<b>{b_lbl}</b>", table_cell_bold), Paragraph(clean_b, table_cell_style)])
+                    p5_grid.append([Paragraph(f"<b>{_xml_esc_btu(b_lbl)}</b>", table_cell_bold), Paragraph(_xml_esc_btu(clean_b), table_cell_style)])
     else:
         non_work_label = "Student" if is_student else "Housewife"
         story.append(Paragraph(f"__________Annexure ‘B’__________<br/>Office Verification ({non_work_label})", anx_title_style))
