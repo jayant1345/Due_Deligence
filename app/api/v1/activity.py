@@ -833,3 +833,188 @@ async def get_agent_wise_activity_trace(
         "agent_events": agent_events,
     }
 
+
+@router.get("/billing-metrics")
+async def get_billing_metrics(
+    request: Request,
+    start_date: str = Query(..., description="YYYY-MM-DD start date (IST inclusive)"),
+    end_date: str = Query(..., description="YYYY-MM-DD end date (IST inclusive)"),
+    baseline_date: str = Query("2026-11-16", description="Go-live cumulative start date (IST)"),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Read-only billing metrics endpoint for CloudBill Portal.
+    Returns exact period summary, IST date-wise Created/Certified/Scanned Cases/Scanned Pages,
+    and cumulative reference since baseline_date. Never modifies any database state.
+    """
+    import hmac
+    from datetime import date as _date, timedelta as _timedelta
+    from fastapi import HTTPException
+    from sqlalchemy import text
+
+    expected_key = os.getenv("CLOUDBILL_INGEST_KEY", "cb_ingest_dev_secret_key_2026").strip()
+    provided_key = (request.headers.get("X-Billing-Key") or "").strip()
+    if not expected_key or not hmac.compare_digest(provided_key, expected_key):
+        raise HTTPException(status_code=401, detail="Unauthorized: invalid X-Billing-Key")
+
+    try:
+        s_date = _date.fromisoformat(start_date.strip()[:10])
+        e_date = _date.fromisoformat(end_date.strip()[:10])
+        b_date = _date.fromisoformat(baseline_date.strip()[:10])
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid date format. Use YYYY-MM-DD.")
+
+    if s_date > e_date:
+        raise HTTPException(status_code=400, detail="start_date cannot be after end_date.")
+
+    prev_end = s_date - _timedelta(days=1)
+
+    # 1. Period summary for cases created in [s_date, e_date] (IST)
+    created_q = text("""
+        SELECT
+            COUNT(*) AS cases_created,
+            COUNT(*) FILTER (WHERE status = 'CERTIFIED') AS completed_of_created,
+            COUNT(*) FILTER (WHERE status = 'PENDING_CA_REVIEW') AS pending_ca_review,
+            COUNT(*) FILTER (WHERE status = 'IN_PROGRESS') AS pending_in_progress,
+            COUNT(*) FILTER (WHERE status = 'ASSIGNED') AS pending_assigned,
+            COUNT(*) FILTER (WHERE status NOT IN ('CERTIFIED', 'REJECTED')) AS pending_total
+        FROM loan_cases
+        WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN :s_date AND :e_date
+    """)
+    cr_row = (await db.execute(created_q, {"s_date": s_date, "e_date": e_date})).mappings().first()
+
+    # 2. Unique certified reports generated in [s_date, e_date] (incl. carry-forward)
+    cert_q = text("""
+        SELECT COUNT(DISTINCT case_id) AS certified_unique
+        FROM certified_reports
+        WHERE (generated_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN :s_date AND :e_date
+    """)
+    cert_unique = int((await db.execute(cert_q, {"s_date": s_date, "e_date": e_date})).scalar() or 0)
+
+    # 3. AI-scanned unique cases & total document pages in [s_date, e_date]
+    scan_q = text("""
+        SELECT
+            COUNT(DISTINCT case_id) AS cases_scanned_unique,
+            COUNT(*) AS pages_scanned
+        FROM case_documents
+        WHERE (ocr_data->>'source' = 'pdf_ingest' OR ocr_data ? 'scanned_by')
+          AND (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN :s_date AND :e_date
+    """)
+    sc_row = (await db.execute(scan_q, {"s_date": s_date, "e_date": e_date})).mappings().first()
+
+    # 4. Date-wise breakdown (IST) across every day in [s_date, e_date]
+    daily_q = text("""
+        WITH days AS (
+            SELECT generate_series(CAST(:s_date AS date), CAST(:e_date AS date), INTERVAL '1 day')::date AS d
+        ),
+        c_day AS (
+            SELECT (created_at AT TIME ZONE 'Asia/Kolkata')::date AS d, COUNT(*) AS cnt
+            FROM loan_cases
+            WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN :s_date AND :e_date
+            GROUP BY 1
+        ),
+        r_day AS (
+            SELECT (generated_at AT TIME ZONE 'Asia/Kolkata')::date AS d, COUNT(DISTINCT case_id) AS cnt
+            FROM certified_reports
+            WHERE (generated_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN :s_date AND :e_date
+            GROUP BY 1
+        ),
+        s_day AS (
+            SELECT
+                (created_at AT TIME ZONE 'Asia/Kolkata')::date AS d,
+                COUNT(DISTINCT case_id) AS cases_cnt,
+                COUNT(*) AS pages_cnt
+            FROM case_documents
+            WHERE (ocr_data->>'source' = 'pdf_ingest' OR ocr_data ? 'scanned_by')
+              AND (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN :s_date AND :e_date
+            GROUP BY 1
+        )
+        SELECT
+            days.d AS day_date,
+            COALESCE(c_day.cnt, 0) AS created,
+            COALESCE(r_day.cnt, 0) AS certified,
+            COALESCE(s_day.cases_cnt, 0) AS cases_scanned,
+            COALESCE(s_day.pages_cnt, 0) AS pages_scanned
+        FROM days
+        LEFT JOIN c_day ON c_day.d = days.d
+        LEFT JOIN r_day ON r_day.d = days.d
+        LEFT JOIN s_day ON s_day.d = days.d
+        ORDER BY days.d ASC
+    """)
+    daily_rows = (await db.execute(daily_q, {"s_date": s_date, "e_date": e_date})).mappings().all()
+    date_wise = [
+        {
+            "date": r["day_date"].isoformat(),
+            "label": r["day_date"].strftime("%d-%b-%Y"),
+            "created": int(r["created"]),
+            "certified": int(r["certified"]),
+            "cases_scanned": int(r["cases_scanned"]),
+            "pages_scanned": int(r["pages_scanned"]),
+        }
+        for r in daily_rows
+    ]
+
+    # 5. Cumulative Reference: Previous Period (baseline .. prev_end) vs Current vs Grand Total
+    prev_created = prev_cert = prev_pages = 0
+    if prev_end >= b_date:
+        prev_q = text("""
+            SELECT
+                (SELECT COUNT(*) FROM loan_cases
+                 WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN :b_date AND :p_end) AS c_cnt,
+                (SELECT COUNT(DISTINCT case_id) FROM certified_reports
+                 WHERE (generated_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN :b_date AND :p_end) AS r_cnt,
+                (SELECT COUNT(*) FROM case_documents
+                 WHERE (ocr_data->>'source' = 'pdf_ingest' OR ocr_data ? 'scanned_by')
+                   AND (created_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN :b_date AND :p_end) AS p_cnt
+        """)
+        pr = (await db.execute(prev_q, {"b_date": b_date, "p_end": prev_end})).mappings().first()
+        prev_created = int(pr["c_cnt"] or 0)
+        prev_cert = int(pr["r_cnt"] or 0)
+        prev_pages = int(pr["p_cnt"] or 0)
+
+    cur_created = int(cr_row["cases_created"] or 0)
+    cur_pages = int(sc_row["pages_scanned"] or 0)
+
+    return {
+        "period_start": s_date.isoformat(),
+        "period_end": e_date.isoformat(),
+        "baseline_date": b_date.isoformat(),
+        "generated_at_ist": format_ist(datetime.now(timezone.utc)),
+        "summary": {
+            "cases_created": cur_created,
+            "cases_completed_of_created": int(cr_row["completed_of_created"] or 0),
+            "reports_certified_unique": cert_unique,
+            "pending_total": int(cr_row["pending_total"] or 0),
+            "pending_ca_review": int(cr_row["pending_ca_review"] or 0),
+            "pending_in_progress": int(cr_row["pending_in_progress"] or 0),
+            "pending_assigned": int(cr_row["pending_assigned"] or 0),
+            "cases_scanned_unique": int(sc_row["cases_scanned_unique"] or 0),
+            "pages_scanned": cur_pages,
+        },
+        "date_wise": date_wise,
+        "cumulative": {
+            "previous_period": {
+                "start": b_date.isoformat(),
+                "end": prev_end.isoformat() if prev_end >= b_date else None,
+                "created": prev_created,
+                "certified": prev_cert,
+                "pages_scanned": prev_pages,
+            },
+            "current_period": {
+                "start": s_date.isoformat(),
+                "end": e_date.isoformat(),
+                "created": cur_created,
+                "certified": cert_unique,
+                "pages_scanned": cur_pages,
+            },
+            "grand_total": {
+                "start": b_date.isoformat(),
+                "end": e_date.isoformat(),
+                "created": prev_created + cur_created,
+                "certified": prev_cert + cert_unique,
+                "pages_scanned": prev_pages + cur_pages,
+            },
+        },
+    }
+
+
