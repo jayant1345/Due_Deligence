@@ -1018,3 +1018,428 @@ async def get_billing_metrics(
     }
 
 
+def _desk_short_key(user: User) -> str:
+    em = (user.email or "").strip().lower()
+    if em.startswith("admin"):
+        return "admin"
+    if "@" in em:
+        return em.split("@", 1)[0]
+    return em or (user.full_name or "desk")
+
+
+def _parse_ist_date_bound(raw: Optional[str], end_of_day: bool = False) -> Optional[datetime]:
+    if not raw:
+        return None
+    s = str(raw).strip()
+    if not s:
+        return None
+    from datetime import timedelta as _td
+    ist = timezone(_td(hours=5, minutes=30))
+    for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"):
+        try:
+            d = datetime.strptime(s, fmt)
+            if end_of_day:
+                return d.replace(hour=23, minute=59, second=59, microsecond=999999, tzinfo=ist)
+            return d.replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=ist)
+        except ValueError:
+            continue
+    return None
+
+
+async def _compute_desk_work_report(
+    db: AsyncSession,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    user_filter: Optional[str] = None,
+    include_partial: bool = True,
+) -> Dict[str, Any]:
+    """
+    Internal CA Office Desk Work Report comparing work completed by admin vs user1/user2/user3.
+    100% read-only; never touches Bank Client PDF/DOCX reports or case data.
+    """
+    from collections import defaultdict
+    from datetime import timedelta as _td
+    from app.models.report import CertifiedReport
+    from app.models.user import UserRole
+
+    ist = timezone(_td(hours=5, minutes=30))
+
+    def _to_ist(dt: Optional[datetime]) -> Optional[datetime]:
+        if dt is None:
+            return None
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(ist)
+
+    start_ist = _parse_ist_date_bound(date_from, end_of_day=False)
+    end_ist = _parse_ist_date_bound(date_to, end_of_day=True)
+
+    all_users = (await db.execute(select(User))).scalars().all()
+    user_by_id: Dict[uuid.UUID, User] = {u.id: u for u in all_users}
+
+    desk_users: List[User] = [
+        u for u in all_users
+        if u.role != UserRole.FIELD_AGENT and not (u.email or "").lower().startswith("removed_")
+    ]
+    # Stable order: admin first, then user1, user2, user3, then any others alphabetically
+    def _desk_sort(u: User):
+        k = _desk_short_key(u)
+        if k == "admin":
+            return (0, k)
+        if k.startswith("user"):
+            return (1, k)
+        return (2, k)
+
+    desk_users.sort(key=_desk_sort)
+    desk_ids = {u.id for u in desk_users}
+    desk_key_by_id = {u.id: _desk_short_key(u) for u in desk_users}
+
+    all_cases = (await db.execute(select(LoanCase))).scalars().all()
+    case_by_id: Dict[uuid.UUID, LoanCase] = {c.id: c for c in all_cases}
+
+    all_reps = (await db.execute(select(CertifiedReport))).scalars().all()
+    desk_logs = (
+        await db.execute(select(AuditLog).where(AuditLog.user_id.in_(list(desk_ids))))
+    ).scalars().all() if desk_ids else []
+
+    # 1. Aggregate Certified Reports in date window (attribute each unique case to latest certifier in window)
+    latest_rep_by_case: Dict[uuid.UUID, tuple] = {}
+    rep_runs_by_user: Dict[str, int] = defaultdict(int)
+    cert_users_per_case: Dict[uuid.UUID, set] = defaultdict(set)
+
+    for r in all_reps:
+        if r.generated_by_id not in desk_ids:
+            continue
+        c_obj = case_by_id.get(r.case_id)
+        if not c_obj or (c_obj.case_no or "").upper() == "UBI-HL-2026-20L":
+            continue
+        dt = _to_ist(r.generated_at)
+        if start_ist and (not dt or dt < start_ist):
+            continue
+        if end_ist and (not dt or dt > end_ist):
+            continue
+        ukey = desk_key_by_id[r.generated_by_id]
+        rep_runs_by_user[ukey] += 1
+        cert_users_per_case[r.case_id].add(ukey)
+        prev = latest_rep_by_case.get(r.case_id)
+        if not prev or (dt and prev[0] and dt > prev[0]):
+            latest_rep_by_case[r.case_id] = (dt, r, ukey)
+
+    # 2. Aggregate Cases Created in date window per desk user
+    created_by_user: Dict[str, int] = defaultdict(int)
+    for c in all_cases:
+        if (c.case_no or "").upper() == "UBI-HL-2026-20L":
+            continue
+        if c.created_by_id not in desk_ids:
+            continue
+        dt = _to_ist(c.created_at)
+        if start_ist and (not dt or dt < start_ist):
+            continue
+        if end_ist and (not dt or dt > end_ist):
+            continue
+        created_by_user[desk_key_by_id[c.created_by_id]] += 1
+
+    # 3. Aggregate AuditLog actions in date window per desk user & per case
+    logs_by_user_action: Dict[str, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    case_user_actions: Dict[uuid.UUID, Dict[str, Dict[str, int]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
+    case_user_latest_ts: Dict[tuple, datetime] = {}
+
+    for lg in desk_logs:
+        ukey = desk_key_by_id.get(lg.user_id)
+        if not ukey:
+            continue
+        dt = _to_ist(lg.timestamp)
+        if start_ist and (not dt or dt < start_ist):
+            continue
+        if end_ist and (not dt or dt > end_ist):
+            continue
+        act = lg.action or "OTHER"
+        logs_by_user_action[ukey][act] += 1
+        if lg.case_id and lg.case_id in case_by_id:
+            c_obj = case_by_id[lg.case_id]
+            if (c_obj.case_no or "").upper() == "UBI-HL-2026-20L":
+                continue
+            case_user_actions[lg.case_id][ukey][act] += 1
+            prev_ts = case_user_latest_ts.get((lg.case_id, ukey))
+            if dt and (not prev_ts or dt > prev_ts):
+                case_user_latest_ts[(lg.case_id, ukey)] = dt
+
+    # 4. Build per-user summary & date-wise breakdown
+    certified_by_user: Dict[str, int] = defaultdict(int)
+    date_wise_map: Dict[str, Dict[str, int]] = defaultdict(lambda: defaultdict(int))
+
+    for cid, (dt, r, ukey) in latest_rep_by_case.items():
+        certified_by_user[ukey] += 1
+        if dt:
+            d_iso = dt.strftime("%Y-%m-%d")
+            date_wise_map[d_iso][ukey] += 1
+            date_wise_map[d_iso]["total"] += 1
+
+    # Identify partially worked cases (desk user scanned/edited in period, but did NOT certify that case in period)
+    partial_cases_by_user: Dict[str, set] = defaultdict(set)
+    WORK_ACTIONS = {"PDF_INGESTED_AND_SEPARATED", "IMAGES_INGESTED_AND_CLASSIFIED", "CASE_UPDATED", "PAN_VERIFICATION_REPORT_UPLOADED", "CASE_CREATED"}
+    for cid, u_acts_map in case_user_actions.items():
+        cert_tuple = latest_rep_by_case.get(cid)
+        cert_owner = cert_tuple[2] if cert_tuple else None
+        for ukey, acts in u_acts_map.items():
+            if ukey != cert_owner and any(a in WORK_ACTIONS for a in acts.keys()):
+                partial_cases_by_user[ukey].add(cid)
+
+    user_summaries = []
+    for u in desk_users:
+        ukey = desk_key_by_id[u.id]
+        u_acts = logs_by_user_action.get(ukey, {})
+        user_summaries.append({
+            "user_key": ukey,
+            "full_name": u.full_name,
+            "email": u.email,
+            "cases_certified": certified_by_user.get(ukey, 0),
+            "report_runs": rep_runs_by_user.get(ukey, 0),
+            "cases_created": created_by_user.get(ukey, 0),
+            "partial_only_cases": len(partial_cases_by_user.get(ukey, set())),
+            "pdf_scans": u_acts.get("PDF_INGESTED_AND_SEPARATED", 0) + u_acts.get("IMAGES_INGESTED_AND_CLASSIFIED", 0),
+            "case_updates": u_acts.get("CASE_UPDATED", 0),
+            "total_actions": sum(u_acts.values()),
+        })
+
+    # 5. Build case-wise rows (Certified + optional Partially Worked)
+    norm_u_filter = (user_filter or "all").strip().lower()
+    rows: List[Dict[str, Any]] = []
+    included_cids: set = set()
+
+    def _fmt_actions(acts_dict: Dict[str, int]) -> str:
+        parts = []
+        scans = acts_dict.get("PDF_INGESTED_AND_SEPARATED", 0) + acts_dict.get("IMAGES_INGESTED_AND_CLASSIFIED", 0)
+        if scans:
+            parts.append(f"{scans} scan{'s' if scans != 1 else ''}")
+        if acts_dict.get("PAN_VERIFICATION_REPORT_UPLOADED"):
+            parts.append(f"{acts_dict['PAN_VERIFICATION_REPORT_UPLOADED']} PAN")
+        if acts_dict.get("CASE_UPDATED"):
+            parts.append(f"{acts_dict['CASE_UPDATED']} edit{'s' if acts_dict['CASE_UPDATED'] != 1 else ''}")
+        if acts_dict.get("REPORT_CERTIFIED"):
+            parts.append(f"{acts_dict['REPORT_CERTIFIED']} report{'s' if acts_dict['REPORT_CERTIFIED'] != 1 else ''}")
+        return ", ".join(parts)
+
+    for cid, (dt, r, ukey) in latest_rep_by_case.items():
+        c = case_by_id[cid]
+        other_workers = [
+            k for k in sorted(case_user_actions.get(cid, {}).keys())
+            if k != ukey and any(a in WORK_ACTIONS for a in case_user_actions[cid][k].keys())
+        ]
+        if norm_u_filter != "all":
+            if ukey != norm_u_filter and not (include_partial and norm_u_filter in other_workers):
+                continue
+        included_cids.add(cid)
+        created_by_key = desk_key_by_id.get(c.created_by_id, "-") if c.created_by_id else "-"
+        act_user_key = norm_u_filter if (norm_u_filter != "all" and norm_u_filter in case_user_actions.get(cid, {})) else ukey
+        rows.append({
+            "case_id": str(c.id),
+            "case_no": c.case_no,
+            "applicant_name": c.applicant_name,
+            "branch": c.branch or "-",
+            "loan_type": c.loan_type or "-",
+            "case_status": c.status.value if hasattr(c.status, "value") else str(c.status),
+            "work_type": "CERTIFIED" if (norm_u_filter == "all" or ukey == norm_u_filter) else "PARTIAL_ONLY",
+            "certified_by": ukey,
+            "certified_by_name": user_by_id[r.generated_by_id].full_name if r.generated_by_id in user_by_id else ukey,
+            "also_worked_by": other_workers,
+            "created_by": created_by_key,
+            "completed_at_ist": dt.strftime("%d-%b-%Y %I:%M %p") if dt else "-",
+            "completed_date_iso": dt.strftime("%Y-%m-%d") if dt else "",
+            "sort_ts": dt.timestamp() if dt else 0.0,
+            "actions_summary": _fmt_actions(case_user_actions.get(cid, {}).get(act_user_key, {})),
+            "udin": r.udin or "-",
+        })
+
+    if include_partial:
+        for cid, u_acts_map in case_user_actions.items():
+            if cid in included_cids:
+                continue
+            c = case_by_id.get(cid)
+            if not c:
+                continue
+            workers = [k for k, acts in sorted(u_acts_map.items()) if any(a in WORK_ACTIONS for a in acts.keys())]
+            if not workers:
+                continue
+            if norm_u_filter != "all" and norm_u_filter not in workers:
+                continue
+            primary_w = norm_u_filter if norm_u_filter != "all" else workers[0]
+            ts_dt = case_user_latest_ts.get((cid, primary_w)) or _to_ist(c.updated_at or c.created_at)
+            created_by_key = desk_key_by_id.get(c.created_by_id, "-") if c.created_by_id else "-"
+            rows.append({
+                "case_id": str(c.id),
+                "case_no": c.case_no,
+                "applicant_name": c.applicant_name,
+                "branch": c.branch or "-",
+                "loan_type": c.loan_type or "-",
+                "case_status": c.status.value if hasattr(c.status, "value") else str(c.status),
+                "work_type": "PARTIAL_ONLY",
+                "certified_by": "-",
+                "certified_by_name": "Not Certified in Period",
+                "also_worked_by": workers,
+                "created_by": created_by_key,
+                "completed_at_ist": ts_dt.strftime("%d-%b-%Y %I:%M %p") if ts_dt else "-",
+                "completed_date_iso": ts_dt.strftime("%Y-%m-%d") if ts_dt else "",
+                "sort_ts": ts_dt.timestamp() if ts_dt else 0.0,
+                "actions_summary": _fmt_actions(u_acts_map.get(primary_w, {})),
+                "udin": "-",
+            })
+
+    rows.sort(key=lambda x: x["sort_ts"], reverse=True)
+
+    desk_keys_ordered = [u["user_key"] for u in user_summaries]
+    date_wise_rows = []
+    for d_iso in sorted(date_wise_map.keys(), reverse=True):
+        entry = {"date": d_iso, "total": date_wise_map[d_iso].get("total", 0), "by_user": {}}
+        for dk in desk_keys_ordered:
+            entry["by_user"][dk] = date_wise_map[d_iso].get(dk, 0)
+        date_wise_rows.append(entry)
+
+    return {
+        "generated_at_ist": format_ist(datetime.now(timezone.utc)),
+        "date_from": date_from or "",
+        "date_to": date_to or "",
+        "user_filter": norm_u_filter,
+        "include_partial": include_partial,
+        "total_certified_unique": len(latest_rep_by_case),
+        "desk_users": user_summaries,
+        "date_wise": date_wise_rows,
+        "cases": rows,
+    }
+
+
+@router.get("/desk-work-report")
+async def get_desk_work_report(
+    date_from: Optional[str] = Query(None, description="Start date YYYY-MM-DD (IST)"),
+    date_to: Optional[str] = Query(None, description="End date YYYY-MM-DD (IST)"),
+    user_filter: Optional[str] = Query("all", description="all, admin, user1, user2, user3"),
+    include_partial: bool = Query(True, description="Include cases scanned/edited without final certification"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_ca_user),
+):
+    """Internal CA Office report showing which desk user (admin vs user1/user2/user3) completed each case."""
+    return await _compute_desk_work_report(
+        db=db,
+        date_from=date_from,
+        date_to=date_to,
+        user_filter=user_filter,
+        include_partial=include_partial,
+    )
+
+
+@router.get("/desk-work-report/export")
+async def export_desk_work_report_excel(
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    user_filter: Optional[str] = Query("all"),
+    include_partial: bool = Query(True),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_ca_user),
+):
+    """Download an internal Excel (.xlsx) workbook of Desk Work (admin vs user1/user2/user3). Never affects bank reports."""
+    import io
+    from fastapi.responses import StreamingResponse
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    data = await _compute_desk_work_report(
+        db=db,
+        date_from=date_from,
+        date_to=date_to,
+        user_filter=user_filter,
+        include_partial=include_partial,
+    )
+
+    wb = Workbook()
+    hdr_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+    hdr_font = Font(bold=True, color="FFFFFF", size=10)
+    bold_font = Font(bold=True, size=10)
+
+    # Sheet 1: Desk Summary
+    ws1 = wb.active
+    ws1.title = "Desk Summary"
+    ws1.append(["CA OFFICE INTERNAL DESK WORK REPORT (admin vs user1 / user2 / user3)"])
+    ws1["A1"].font = Font(bold=True, size=13, color="1E3A8A")
+    period_label = f"{date_from or 'All Start'} to {date_to or 'Today'}"
+    ws1.append([f"Period: {period_label} | Filter: {data['user_filter']} | Generated: {data['generated_at_ist']} IST"])
+    ws1.append([])
+    s1_headers = ["Desk User", "Full Name", "Cases Certified (Completed)", "Report Runs", "Cases Created", "Partially Worked Only", "PDF / Image Scans", "Case Edits", "Total Actions"]
+    ws1.append(s1_headers)
+    for col_idx in range(1, len(s1_headers) + 1):
+        cell = ws1.cell(row=4, column=col_idx)
+        cell.fill = hdr_fill
+        cell.font = hdr_font
+        cell.alignment = Alignment(horizontal="center")
+
+    for u in data["desk_users"]:
+        ws1.append([
+            u["user_key"],
+            u["full_name"],
+            u["cases_certified"],
+            u["report_runs"],
+            u["cases_created"],
+            u["partial_only_cases"],
+            u["pdf_scans"],
+            u["case_updates"],
+            u["total_actions"],
+        ])
+    for col_letter, width in [("A", 14), ("B", 34), ("C", 24), ("D", 14), ("E", 15), ("F", 22), ("G", 18), ("H", 13), ("I", 15)]:
+        ws1.column_dimensions[col_letter].width = width
+
+    # Sheet 2: Date-Wise Comparison
+    ws2 = wb.create_sheet("Date-Wise Breakdown")
+    u_keys = [u["user_key"] for u in data["desk_users"]]
+    s2_headers = ["Date"] + [k.upper() for k in u_keys] + ["Total Certified"]
+    ws2.append(s2_headers)
+    for col_idx in range(1, len(s2_headers) + 1):
+        cell = ws2.cell(row=1, column=col_idx)
+        cell.fill = hdr_fill
+        cell.font = hdr_font
+        cell.alignment = Alignment(horizontal="center")
+    for dw in data["date_wise"]:
+        ws2.append([dw["date"]] + [dw["by_user"].get(k, 0) for k in u_keys] + [dw["total"]])
+    ws2.column_dimensions["A"].width = 16
+
+    # Sheet 3: Case-Wise Work Log
+    ws3 = wb.create_sheet("Case-Wise Work Log")
+    s3_headers = ["Sr No", "Date & Time (IST)", "Case Ref No.", "Applicant Name", "Branch", "Loan Type", "Case Status", "Work Type", "Report Certified By", "Also Worked By", "Created By", "Actions Summary"]
+    ws3.append(s3_headers)
+    for col_idx in range(1, len(s3_headers) + 1):
+        cell = ws3.cell(row=1, column=col_idx)
+        cell.fill = hdr_fill
+        cell.font = hdr_font
+        cell.alignment = Alignment(horizontal="center")
+    for idx, row in enumerate(data["cases"], 1):
+        ws3.append([
+            idx,
+            row["completed_at_ist"],
+            row["case_no"],
+            row["applicant_name"],
+            row["branch"],
+            row["loan_type"],
+            row["case_status"],
+            "Certified Report" if row["work_type"] == "CERTIFIED" else "Scanned / Edited Only",
+            row["certified_by"],
+            ", ".join(row["also_worked_by"]) if row["also_worked_by"] else "-",
+            row["created_by"],
+            row["actions_summary"] or "-",
+        ])
+    for col_letter, width in [("A", 8), ("B", 22), ("C", 24), ("D", 32), ("E", 24), ("F", 18), ("G", 18), ("H", 20), ("I", 18), ("J", 18), ("K", 14), ("L", 28)]:
+        ws3.column_dimensions[col_letter].width = width
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    tag = (data["user_filter"] or "all").upper()
+    fname = f"CA_Desk_Work_Report_{tag}_{date_from or 'ALL'}_to_{date_to or 'TODAY'}.xlsx"
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": f'attachment; filename="{fname}"',
+            "Cache-Control": "no-store, max-age=0",
+        },
+    )
+
+
+

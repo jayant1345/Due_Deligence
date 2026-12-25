@@ -7358,6 +7358,316 @@
   window.copyBranchCommEmail = copyBranchCommEmail;
   window.openBranchCommMailto = openBranchCommMailto;
 
+  // ───────────────────────────────────────────────────────────────────────────
+  // INTERNAL CA OFFICE DESK WORK TRACKER (admin vs user1 / user2 / user3)
+  // 100% internal audit/management view — NEVER alters Bank Client Reports or PWA.
+  // ───────────────────────────────────────────────────────────────────────────
+  let _dwrCache = null;
+  let _dwrInitialized = false;
+
+  function _dwrIstYmd(offsetDays) {
+    const ms = Date.now() + 5.5 * 3600 * 1000 + (offsetDays || 0) * 86400 * 1000;
+    return new Date(ms).toISOString().slice(0, 10);
+  }
+
+  function _dwrBadgeStyle(userKey) {
+    const k = String(userKey || "").toLowerCase();
+    if (k === "admin") return "background:#dbeafe;color:#1e3a8a;border:1px solid #93c5fd;";
+    if (k === "user1") return "background:#ede9fe;color:#5b21b6;border:1px solid #c4b5fd;";
+    if (k === "user2") return "background:#ccfbf1;color:#115e59;border:1px solid #5eead4;";
+    if (k === "user3") return "background:#fef3c7;color:#92400e;border:1px solid #fcd34d;";
+    return "background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;";
+  }
+
+  function openDeskWorkReportModal(defaultUser) {
+    const modal = document.getElementById("modalDeskWorkReport");
+    if (!modal) return;
+    modal.classList.remove("hidden");
+    if (!_dwrInitialized) {
+      _dwrInitialized = true;
+      // Default to current month so CA Office immediately sees this month's admin vs user1 work
+      const today = _dwrIstYmd(0);
+      const fromEl = document.getElementById("dwrDateFrom");
+      const toEl = document.getElementById("dwrDateTo");
+      if (fromEl && !fromEl.value) fromEl.value = today.slice(0, 8) + "01";
+      if (toEl && !toEl.value) toEl.value = today;
+    }
+    if (defaultUser) {
+      const sel = document.getElementById("dwrUserFilter");
+      if (sel) sel.value = String(defaultUser).toLowerCase();
+    }
+    loadDeskWorkReport();
+  }
+
+  function closeDeskWorkReportModal() {
+    const modal = document.getElementById("modalDeskWorkReport");
+    if (modal) modal.classList.add("hidden");
+  }
+
+  function applyDwrDatePreset(preset) {
+    const fromEl = document.getElementById("dwrDateFrom");
+    const toEl = document.getElementById("dwrDateTo");
+    const today = _dwrIstYmd(0);
+    if (preset === "all") {
+      if (fromEl) fromEl.value = "";
+      if (toEl) toEl.value = "";
+    } else if (preset === "this_month") {
+      if (fromEl) fromEl.value = today.slice(0, 8) + "01";
+      if (toEl) toEl.value = today;
+    } else if (preset === "last_7") {
+      if (fromEl) fromEl.value = _dwrIstYmd(-6);
+      if (toEl) toEl.value = today;
+    } else if (preset === "today") {
+      if (fromEl) fromEl.value = today;
+      if (toEl) toEl.value = today;
+    }
+    loadDeskWorkReport();
+  }
+
+  function selectDwrUserCard(userKey) {
+    const sel = document.getElementById("dwrUserFilter");
+    if (!sel) return;
+    const target = String(userKey || "all").toLowerCase();
+    sel.value = sel.value === target ? "all" : target;
+    loadDeskWorkReport();
+  }
+
+  function openCaseFromDeskWork(caseId) {
+    if (!caseId) return;
+    closeDeskWorkReportModal();
+    if (typeof window.openCaseFromCrmForScrutiny === "function") {
+      window.openCaseFromCrmForScrutiny(caseId);
+    } else if (typeof window.onCaseSelected === "function") {
+      const sel = document.getElementById("caseSelector");
+      if (sel) sel.value = caseId;
+      window.onCaseSelected();
+    }
+  }
+
+  function _dwrBuildQueryParams() {
+    const fromVal = (document.getElementById("dwrDateFrom") || {}).value || "";
+    const toVal = (document.getElementById("dwrDateTo") || {}).value || "";
+    const userVal = (document.getElementById("dwrUserFilter") || {}).value || "all";
+    const inclPartial = Boolean((document.getElementById("dwrIncludePartial") || {}).checked);
+    const qs = new URLSearchParams();
+    if (fromVal) qs.set("date_from", fromVal);
+    if (toVal) qs.set("date_to", toVal);
+    qs.set("user_filter", userVal);
+    qs.set("include_partial", inclPartial ? "true" : "false");
+    return qs.toString();
+  }
+
+  function renderDeskWorkTableFromCache() {
+    const tbody = document.getElementById("dwrCaseTableBody");
+    const cntEl = document.getElementById("dwrTableCount");
+    if (!tbody || !_dwrCache) return;
+    const q = String((document.getElementById("dwrSearchInput") || {}).value || "").trim().toLowerCase();
+    const allRows = Array.isArray(_dwrCache.cases) ? _dwrCache.cases : [];
+    const rows = q
+      ? allRows.filter((r) => {
+          const hay = `${r.case_no} ${r.applicant_name} ${r.branch} ${r.loan_type} ${r.certified_by} ${(r.also_worked_by || []).join(" ")}`.toLowerCase();
+          return hay.includes(q);
+        })
+      : allRows;
+
+    if (cntEl) cntEl.textContent = `${rows.length} case${rows.length === 1 ? "" : "s"}`;
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center font-mono text-xs text-slate-500">No cases found for the selected desk user &amp; date range.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = rows
+      .map((r, i) => {
+        const isCert = r.work_type === "CERTIFIED";
+        const certBadge =
+          r.certified_by && r.certified_by !== "-"
+            ? `<span style="${_dwrBadgeStyle(r.certified_by)}" class="inline-block px-2 py-0.5 rounded-full font-mono text-[10px] font-bold uppercase">${_escBranchHtml(r.certified_by)}</span>`
+            : `<span style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;" class="inline-block px-2 py-0.5 rounded-full font-mono text-[10px] font-bold">Pending / Partial</span>`;
+        const alsoHtml =
+          Array.isArray(r.also_worked_by) && r.also_worked_by.length
+            ? r.also_worked_by
+                .map(
+                  (u) =>
+                    `<span style="${_dwrBadgeStyle(u)}" class="inline-block px-1.5 py-0.5 rounded font-mono text-[9px] font-bold mr-1">${_escBranchHtml(u)}</span>`
+                )
+                .join("")
+            : `<span class="font-mono text-[10px] text-slate-400">—</span>`;
+        const safeCid = String(r.case_id || "").replace(/'/g, "\\'");
+        return `
+          <tr class="hover:bg-indigo-50/40 transition-colors">
+            <td class="px-3 py-2 font-mono text-[11px] text-slate-500">${i + 1}</td>
+            <td class="px-3 py-2 font-mono text-[11px] text-slate-700 whitespace-nowrap">${_escBranchHtml(r.completed_at_ist || "-")}</td>
+            <td class="px-3 py-2 font-mono text-xs font-bold whitespace-nowrap">
+              <button type="button" onclick="openCaseFromDeskWork('${safeCid}')" class="text-indigo-700 hover:text-indigo-950 hover:underline cursor-pointer">${_escBranchHtml(r.case_no)}</button>
+            </td>
+            <td class="px-3 py-2 font-semibold text-slate-900">${_escBranchHtml(r.applicant_name)}</td>
+            <td class="px-3 py-2 text-slate-700">
+              <div class="font-semibold text-[11px]">${_escBranchHtml(r.branch)}</div>
+              <div class="font-mono text-[10px] text-slate-500">${_escBranchHtml(r.loan_type)}</div>
+            </td>
+            <td class="px-3 py-2 whitespace-nowrap">
+              ${certBadge}
+              ${!isCert && r.certified_by !== "-" ? '<div class="font-mono text-[9px] text-amber-700 mt-0.5">Partial scan/edit only</div>' : ""}
+            </td>
+            <td class="px-3 py-2 whitespace-nowrap">${alsoHtml}</td>
+            <td class="px-3 py-2 font-mono text-[10px] text-slate-600">${_escBranchHtml(r.actions_summary || "—")}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  async function loadDeskWorkReport() {
+    const cardsEl = document.getElementById("dwrUserCards");
+    const tbody = document.getElementById("dwrCaseTableBody");
+    const subEl = document.getElementById("dwrSubtitle");
+    if (tbody) {
+      tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center font-mono text-xs text-indigo-700">Loading internal desk work report...</td></tr>`;
+    }
+    try {
+      const resp = await fetch(`/api/v1/activity-log/desk-work-report?${_dwrBuildQueryParams()}`, {
+        headers: _getAuthHeaders(),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      _dwrCache = data;
+
+      const periodStr = data.date_from || data.date_to ? `${data.date_from || "Start"} to ${data.date_to || "Today"}` : "All Time";
+      if (subEl) {
+        subEl.textContent = `Period: ${periodStr} • Total Unique Certified: ${data.total_certified_unique || 0} • Updated: ${data.generated_at_ist || ""}`;
+      }
+
+      // Render Per-User KPI cards
+      const activeFilter = String(data.user_filter || "all").toLowerCase();
+      const users = Array.isArray(data.desk_users) ? data.desk_users : [];
+      if (cardsEl) {
+        cardsEl.innerHTML = users
+          .map((u) => {
+            const isSel = activeFilter === String(u.user_key || "").toLowerCase();
+            const borderStyle = isSel ? "border:2px solid #4338ca;background:#eef2ff;" : "border:1px solid #cbd5e1;background:#ffffff;";
+            const safeKey = String(u.user_key || "").replace(/'/g, "\\'");
+            return `
+              <div onclick="selectDwrUserCard('${safeKey}')" style="${borderStyle}" class="rounded-xl p-3 cursor-pointer hover:shadow-sm transition-all">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span style="${_dwrBadgeStyle(u.user_key)}" class="px-2 py-0.5 rounded-full font-mono text-[10px] font-bold uppercase">${_escBranchHtml(u.user_key)}</span>
+                  <span class="font-mono text-[10px] text-slate-500">${isSel ? "✓ Filtered" : "Click to filter"}</span>
+                </div>
+                <div class="font-headline font-bold text-xs text-slate-800 truncate">${_escBranchHtml(u.full_name)}</div>
+                <div class="mt-2 flex items-baseline gap-2">
+                  <span class="font-headline font-bold text-2xl text-indigo-900">${u.cases_certified}</span>
+                  <span class="font-mono text-[10px] font-bold text-emerald-700">Reports Certified</span>
+                </div>
+                <div class="mt-1.5 pt-1.5 border-t border-slate-100 grid grid-cols-3 gap-1 font-mono text-[9px] text-slate-600">
+                  <div>Created: <b>${u.cases_created}</b></div>
+                  <div>Partial: <b>${u.partial_only_cases}</b></div>
+                  <div>Scans: <b>${u.pdf_scans}</b></div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      // Render Date-Wise Comparison Table
+      const dwHead = document.getElementById("dwrDateWiseHead");
+      const dwBody = document.getElementById("dwrDateWiseRows");
+      if (dwHead && dwBody) {
+        const uKeys = users.map((u) => u.user_key);
+        dwHead.innerHTML = `<tr><th class="px-3 py-1.5">Date</th>${uKeys
+          .map((k) => `<th class="px-3 py-1.5 text-center">${_escBranchHtml(k.toUpperCase())}</th>`)
+          .join("")}<th class="px-3 py-1.5 text-center">Total</th></tr>`;
+        const dwRows = Array.isArray(data.date_wise) ? data.date_wise : [];
+        dwBody.innerHTML = dwRows.length
+          ? dwRows
+              .map(
+                (r) =>
+                  `<tr class="hover:bg-slate-50"><td class="px-3 py-1.5 font-bold text-slate-800">${_escBranchHtml(r.date)}</td>${uKeys
+                    .map((k) => `<td class="px-3 py-1.5 text-center font-bold ${(r.by_user && r.by_user[k]) ? "text-indigo-800" : "text-slate-300"}">${(r.by_user && r.by_user[k]) || 0}</td>`)
+                    .join("")}<td class="px-3 py-1.5 text-center font-bold text-emerald-800">${r.total}</td></tr>`
+              )
+              .join("")
+          : `<tr><td colspan="${uKeys.length + 2}" class="px-3 py-4 text-center text-slate-400">No certified reports in this date range.</td></tr>`;
+      }
+
+      renderDeskWorkTableFromCache();
+    } catch (err) {
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-6 text-center font-mono text-xs text-rose-600">Failed to load Desk Work Report: ${_escBranchHtml(err.message)}</td></tr>`;
+      }
+    }
+  }
+
+  async function exportDeskWorkExcel() {
+    try {
+      const resp = await fetch(`/api/v1/activity-log/desk-work-report/export?${_dwrBuildQueryParams()}`, {
+        headers: _getAuthHeaders(),
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const blob = await resp.blob();
+      const cd = resp.headers.get("Content-Disposition") || "";
+      const m = cd.match(/filename="([^"]+)"/);
+      const fname = m ? m[1] : `CA_Desk_Work_Report_${_dwrIstYmd(0)}.xlsx`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      _showBranchToast(`Downloaded Excel: ${fname}`);
+    } catch (err) {
+      alert(`Could not export Desk Work Excel: ${err.message}`);
+    }
+  }
+
+  async function copyDeskWorkTextReport() {
+    if (!_dwrCache) {
+      await loadDeskWorkReport();
+    }
+    if (!_dwrCache) return;
+    const d = _dwrCache;
+    const period = d.date_from || d.date_to ? `${d.date_from || "Start"} to ${d.date_to || "Today"}` : "All Time";
+    const lines = [
+      "DUE DILIGENCE PORTAL — CA OFFICE DESK WORK REPORT (admin vs user1)",
+      `Period : ${period} | Filter: ${String(d.user_filter || "all").toUpperCase()}`,
+      `As of  : ${d.generated_at_ist || ""}`,
+      "--------------------------------------------------------------------------",
+      "DESK USER SUMMARY",
+    ];
+    (d.desk_users || []).forEach((u) => {
+      lines.push(
+        `- ${u.user_key.padEnd(7)} (${u.full_name}): ${u.cases_certified} Reports Certified | ${u.cases_created} Created | ${u.partial_only_cases} Partial Only | ${u.pdf_scans} Scans`
+      );
+    });
+    lines.push("--------------------------------------------------------------------------");
+    lines.push(`CASE-WISE LIST (${(d.cases || []).length} cases)`);
+    (d.cases || []).forEach((r, idx) => {
+      const also = r.also_worked_by && r.also_worked_by.length ? ` | Also: ${r.also_worked_by.join(",")}` : "";
+      lines.push(
+        `${String(idx + 1).padStart(2)}. ${r.completed_at_ist} | ${r.case_no} | ${r.applicant_name} | ${r.branch} | Certified By: ${r.certified_by}${also}`
+      );
+    });
+    lines.push("--------------------------------------------------------------------------");
+    const txt = lines.join("\n");
+    try {
+      await navigator.clipboard.writeText(txt);
+      _showBranchToast("Copied Desk Work Report to clipboard!");
+    } catch (_) {
+      window.prompt("Copy Desk Work Report:", txt);
+    }
+  }
+
+  window.openDeskWorkReportModal = openDeskWorkReportModal;
+  window.closeDeskWorkReportModal = closeDeskWorkReportModal;
+  window.applyDwrDatePreset = applyDwrDatePreset;
+  window.selectDwrUserCard = selectDwrUserCard;
+  window.openCaseFromDeskWork = openCaseFromDeskWork;
+  window.loadDeskWorkReport = loadDeskWorkReport;
+  window.renderDeskWorkTableFromCache = renderDeskWorkTableFromCache;
+  window.exportDeskWorkExcel = exportDeskWorkExcel;
+  window.copyDeskWorkTextReport = copyDeskWorkTextReport;
+
   window.loadCrmDashboardData = loadCrmDashboardData;
   window.onCrmScopeDropdownChanged = onCrmScopeDropdownChanged;
   window.onCrmCustomDateChanged = onCrmCustomDateChanged;
